@@ -55,7 +55,7 @@ public class UpdateArtifactTool extends DefinedToolHandler {
                   },
                   "content": {
                     "type": "string",
-                    "description": "The whole new content, instead of edits."
+                    "description": "The whole new content, instead of edits. Leave it out when you send edits."
                   },
                   "title": {
                     "type": "string",

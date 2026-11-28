@@ -452,6 +452,19 @@ class ArtifactServiceTest {
     }
 
     @Test
+    void update_blankContentWithEdits_appliesTheEdits() throws GendoxException {
+        Artifact artifact = existing(3, "<h1>Old</h1>");
+
+        Artifact updated = artifactService.update(threadId, artifact.getId(), messageId, null, null, " ",
+                List.of(edit("Old", "New")));
+
+        assertEquals(4, updated.getLatestVersion());
+        ArgumentCaptor<ArtifactVersion> saved = ArgumentCaptor.forClass(ArtifactVersion.class);
+        verify(artifactVersionRepository).save(saved.capture());
+        assertEquals("<h1>New</h1>", saved.getValue().getContent());
+    }
+
+    @Test
     void update_nothingToChange_fails() {
         GendoxException e = assertThrows(GendoxException.class,
                 () -> artifactService.update(threadId, UUID.randomUUID(), messageId, " ", null, null, List.of()));

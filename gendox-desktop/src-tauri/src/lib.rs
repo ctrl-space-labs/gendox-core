@@ -39,6 +39,12 @@ const WINDOW_CONTROLS_SCRIPT: &str = include_str!("window-controls.js");
 use url::Url;
 
 const SERVER_PAGE: &str = "/server/";
+
+/// The artifact shell (gendox-core#523) and its own policy, the one in its `<meta>`. Tauri's policy would add a nonce
+/// and hashes to style-src and script-src, which turn off 'unsafe-inline' there; the artifact's document inherits the
+/// shell's policy, so its styles and scripts would not run.
+const ARTIFACT_SHELL: &str = "/artifact-sandbox/index.html";
+const ARTIFACT_SHELL_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
 #[cfg(mobile)]
 const SERVER_SHORTCUT_URL: &str = "gendox://server";
 
@@ -406,6 +412,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 *response.body_mut() = Cow::Borrowed(page);
                 response.headers_mut().insert("Content-Type", "text/html; charset=utf-8".parse().unwrap());
                 response.headers_mut().insert("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'".parse().unwrap());
+            } else if request.uri().path() == ARTIFACT_SHELL {
+                response.headers_mut().insert("Content-Security-Policy", ARTIFACT_SHELL_CSP.parse().unwrap());
             } else if let Some(header) = response.headers_mut().get_mut("Content-Security-Policy") {
                 // The selected self-hosted server is only known at runtime.
                 if let Ok(policy) = header.to_str() {
@@ -479,6 +487,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn artifact_shell_policy_is_the_shells_own() {
+        let shell = include_str!("../../../gendox-frontend-v2/public/artifact-sandbox/index.html");
+        assert!(shell.contains(&format!("content=\"{}\"", super::ARTIFACT_SHELL_CSP)));
+    }
+
     /// Against a running server: GENDOX_TEST_SERVER=http://localhost:8107 cargo test -- --ignored
     #[test]
     #[ignore]

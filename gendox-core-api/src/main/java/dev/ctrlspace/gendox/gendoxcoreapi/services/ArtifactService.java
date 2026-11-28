@@ -116,7 +116,8 @@ public class ArtifactService {
     }
 
     /**
-     * A new version from the whole {@code content} or from {@code edits} on the latest one, never both.
+     * A new version from the whole {@code content} or from {@code edits} on the latest one, never both; a blank
+     * {@code content} counts as none.
      * A new {@code title} or new {@code capabilities} alone change the artifact and add no version; an empty list of
      * capabilities takes them all away.
      */
@@ -124,13 +125,16 @@ public class ArtifactService {
     public Artifact update(UUID threadId, UUID artifactId, @Nullable UUID messageId, @Nullable String title,
                            @Nullable List<String> capabilities, @Nullable String content,
                            @Nullable List<ArtifactEditDTO> edits) throws GendoxException {
-        boolean hasContent = content != null;
+        // a blank content is no content: models fill every optional field, often with an empty string
+        boolean hasContent = content != null && !content.isBlank();
         boolean hasEdits = edits != null && !edits.isEmpty();
         boolean hasTitle = title != null && !title.isBlank();
         boolean hasCapabilities = capabilities != null;
         if (hasContent && hasEdits) {
             throw new GendoxException("ARTIFACT_UPDATE_AMBIGUOUS",
-                    "Give either edits or the whole content, not both", HttpStatus.BAD_REQUEST);
+                    "Both edits and the whole content were given, and nothing was changed. Send the call again with "
+                            + "only one of them: leave out content to apply the edits, or leave out edits to replace "
+                            + "the whole content", HttpStatus.BAD_REQUEST);
         }
         if (!hasContent && !hasEdits && !hasTitle && !hasCapabilities) {
             throw new GendoxException("ARTIFACT_UPDATE_EMPTY",
