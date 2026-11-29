@@ -33,13 +33,15 @@ const useOrganizationProjectGuard = (authProviderOption, pageConfig) => {
       router.push('/gendox/create-organization')
       return
     }
-    // Validate URL organization ID before computing effective organization.
-    if (urlOrgId && !organizations.find(o => o.id === urlOrgId)) {
+    // An unknown organization in the URL is a missing page, unless it is the one remembered from before
+    // (on another server, or one the user has left): that one is dropped and the first organization taken.
+    const localOrgId = window.localStorage.getItem(localStorageConstants.selectedOrganizationId)
+    const staleOrg = Boolean(urlOrgId) && !organizations.find(o => o.id === urlOrgId)
+    if (staleOrg && urlOrgId !== localOrgId) {
       router.push('/404')
       return
     }
-    const localOrgId = window.localStorage.getItem(localStorageConstants.selectedOrganizationId)
-    const candidateOrgId = urlOrgId || localOrgId
+    const candidateOrgId = staleOrg ? null : urlOrgId || localOrgId
     const effectiveOrg = organizations.find(o => o.id === candidateOrgId) || organizations[0]
     window.localStorage.setItem(localStorageConstants.selectedOrganizationId, effectiveOrg.id)
 
@@ -52,14 +54,14 @@ const useOrganizationProjectGuard = (authProviderOption, pageConfig) => {
       return
     }
 
-    // Validate URL project ID before computing effective project.
-    if (urlProjId && !projects.find(p => p.id === urlProjId)) {
+    // The same for the project; after a dropped organization its project is dropped too.
+    const localProjId = window.localStorage.getItem(localStorageConstants.selectedProjectId)
+    const urlProjMissing = Boolean(urlProjId) && !projects.find(p => p.id === urlProjId)
+    if (urlProjMissing && !staleOrg && urlProjId !== localProjId) {
       router.push('/404')
       return
     }
-
-    const localProjId = window.localStorage.getItem(localStorageConstants.selectedProjectId)
-    const candidateProjId = urlProjId || localProjId
+    const candidateProjId = staleOrg || urlProjMissing ? null : urlProjId || localProjId
     const effectiveProj = projects.find(p => p.id === candidateProjId) || projects[0]
     window.localStorage.setItem(localStorageConstants.selectedProjectId, effectiveProj.id)
 
@@ -71,7 +73,8 @@ const useOrganizationProjectGuard = (authProviderOption, pageConfig) => {
       const { organizationId, projectId, ...pageParams } = router.query
       const params = new URLSearchParams({ organizationId: effectiveOrg.id, projectId: effectiveProj.id, ...pageParams })
       const newUrl = `${redirectPath}${slash}?${params}${window.location.hash}`
-      router.push(newUrl)
+      // replace, so Back does not return to the corrected URL
+      router.replace(newUrl)
       return
     }
 

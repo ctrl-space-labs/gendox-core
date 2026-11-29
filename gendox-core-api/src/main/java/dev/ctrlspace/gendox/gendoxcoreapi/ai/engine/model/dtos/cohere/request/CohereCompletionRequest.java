@@ -24,6 +24,18 @@ public class CohereCompletionRequest {
     private List<OpenAiCompletionRequest.ToolDto> tools;
     // REQUIRED or NONE; left out, the model decides
     private String tool_choice;
+    private ResponseFormat response_format;
+
+    // { "type": "json_object", "json_schema": { ... } }: the schema itself, without OpenAI's { name, schema } wrapper
+    @Data
+    @Builder(toBuilder = true)
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public static class ResponseFormat {
+        private String type;
+        private JsonNode json_schema;
+    }
 
     @Data
     @Builder(toBuilder = true)

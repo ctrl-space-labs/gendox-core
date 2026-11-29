@@ -1,5 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.services.cohere.aiengine.aiengine;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming.CompletionDelta;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming.ProviderStreamClient;
@@ -150,6 +151,9 @@ public class CohereAiServiceAdapter implements AiModelApiAdapterService {
                     .tool_choice(cohereToolChoice(toolChoice));
         }
 
+        if (responseJsonSchema != null) {
+            cohereCommandRequestBuilder.response_format(toResponseFormat(responseJsonSchema));
+        }
 
 
         CohereCompletionRequest cohereCompletionRequest = cohereCommandRequestBuilder.build();
@@ -178,6 +182,17 @@ public class CohereAiServiceAdapter implements AiModelApiAdapterService {
             cohereMessage.tool_calls(message.getToolCalls()).tool_plan(message.getReasoningContent());
         }
         return cohereMessage.build();
+    }
+
+    // Callers pass OpenAI's { name, schema } wrapper; Cohere takes the schema itself
+    static CohereCompletionRequest.ResponseFormat toResponseFormat(ObjectNode responseJsonSchema) {
+        JsonNode schema = responseJsonSchema.has("schema") && responseJsonSchema.get("schema").isObject()
+                ? responseJsonSchema.get("schema")
+                : responseJsonSchema;
+        return CohereCompletionRequest.ResponseFormat.builder()
+                .type("json_object")
+                .json_schema(schema)
+                .build();
     }
 
     // Cohere has no "auto": the model decides when tool_choice is left out
