@@ -203,6 +203,7 @@ public class EmbeddingService {
         Type embeddingType = typeService.getAuditLogTypeByName("EMBEDDING_RESPONSE");
         AuditLogs auditLogs = auditLogsService.createDefaultAuditLogs(embeddingType);
         auditLogs.setTokenCount((long) embeddingResponse.getUsage().getTotalTokens());
+        auditLogs.setAiModelId(aiModel.getId());
         auditLogs.setOrganizationId(agent.getProject().getOrganizationId());
         auditLogs.setProjectId(agent.getProject().getId());
         auditLogsService.saveAuditLogs(auditLogs);

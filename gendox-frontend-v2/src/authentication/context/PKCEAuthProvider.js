@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect } from 'react'
+import React, { createContext, useState, useEffect, useRef } from 'react'
 import { useDispatch } from 'react-redux'
 import { useRouter } from 'next/router'
 import axios from 'axios'
@@ -16,6 +16,8 @@ const PKCEAuthProvider = ({ children, initialAuth }) => {
   const [user, setUser] = useState(initialAuth.user)
   const [loading, setLoading] = useState(initialAuth.loading)
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  // the signed-in user whose profile is loaded: a renewed token for them needs no reload
+  const loadedSubject = useRef(null)
   const router = useRouter()
   const dispatch = useDispatch()
   const [authState, setAuthState] = React.useState({
@@ -147,8 +149,16 @@ const PKCEAuthProvider = ({ children, initialAuth }) => {
     if (authState.isLoading) {
       return
     }
+    // A renewed token (every few minutes): store it and keep the page as it is, without the loader that would remount it
+    const renewed = authState.user?.profile?.sub
+    if (renewed && renewed === loadedSubject.current) {
+      window.localStorage.setItem(localStorageConstants.accessTokenKey, authState.user.access_token)
+      window.localStorage.setItem(localStorageConstants.refreshTokenKey, authState.user.refresh_token)
+      return
+    }
     setLoading(true)
     if (!authState.user || authState.user === null) {
+      loadedSubject.current = null
       setLoading(false)
       clearAuthState()
       return
@@ -169,6 +179,7 @@ const PKCEAuthProvider = ({ children, initialAuth }) => {
       })
 
       setUser(userDataResponse.data)
+      loadedSubject.current = user.profile?.sub
       window.localStorage.setItem(localStorageConstants.userDataKey, JSON.stringify(userDataResponse.data))
 
       // Store userData in Redux

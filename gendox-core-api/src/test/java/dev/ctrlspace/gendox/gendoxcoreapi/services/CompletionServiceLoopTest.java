@@ -105,6 +105,7 @@ class CompletionServiceLoopTest extends CompletionServiceFixture {
         for (AuditLogs log : logs.getAllValues()) {
             assertEquals(project.getId(), log.getProjectId());
             assertEquals(project.getOrganizationId(), log.getOrganizationId());
+            assertEquals(model.getId(), log.getAiModelId());
         }
     }
 

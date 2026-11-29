@@ -82,7 +82,7 @@ public class ChatThreadNamingService {
             logger.info("Naming chat thread {} with {}", question.getThreadId(), model.getModel());
             CompletionResponse response = aiModelUtils.askCompletion(
                     new ArrayList<>(List.of(message)), INSTRUCTIONS, model, params, apiKey, List.of(), null, null, null);
-            saveAuditLogs(response, project);
+            saveAuditLogs(response, project, model);
 
             String name = cleanName(response.getChoices().getFirst().getMessage().getContent());
             if (!name.isEmpty()) {
@@ -122,7 +122,7 @@ public class ChatThreadNamingService {
     }
 
     // Audited like any completion: the input tokens as COMPLETION_REQUEST, the output tokens as COMPLETION_RESPONSE
-    private void saveAuditLogs(CompletionResponse response, Project project) {
+    private void saveAuditLogs(CompletionResponse response, Project project, AiModel model) {
         if (response.getUsage() == null) {
             return;
         }
@@ -131,6 +131,7 @@ public class ChatThreadNamingService {
         request.setCachedTokenCount((long) Optional.ofNullable(response.getUsage().getPromptTokensDetail())
                 .map(d -> d.getCachedTokens())
                 .orElse(0));
+        request.setAiModelId(model.getId());
         request.setProjectId(project.getId());
         request.setOrganizationId(project.getOrganizationId());
         auditLogsService.saveAuditLogs(request);
@@ -140,6 +141,7 @@ public class ChatThreadNamingService {
         completion.setReasoningTokenCount((long) Optional.ofNullable(response.getUsage().getCompletionTokensDetail())
                 .map(d -> d.getReasoningTokens())
                 .orElse(0));
+        completion.setAiModelId(model.getId());
         completion.setProjectId(project.getId());
         completion.setOrganizationId(project.getOrganizationId());
         auditLogsService.saveAuditLogs(completion);

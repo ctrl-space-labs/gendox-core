@@ -70,6 +70,8 @@ export function saveSession(origin, orgId, projId, { threadId, isOpen }, timeout
  */
 export function updateSessionThreadId(origin, orgId, projId, threadId) {
   if (!origin || !orgId || !projId || !threadId) return
+  // only a chat in an iframe has a session; the desktop's main page would hand its thread to the in-app assistant
+  if (window.top === window) return
 
   const data = readStorage()
   const sessions = data.sessions || {}

@@ -61,7 +61,7 @@ public class DecisionService {
         Long outputTokens = usage != null ? usage.getOutputTokens() : null;
         Long totalTokens = inputTokens != null && outputTokens != null ? inputTokens + outputTokens : null;
 
-        saveDecisionAuditLogs(agent.getProject(), usage, requestAuditType, responseAuditType);
+        saveDecisionAuditLogs(agent.getProject(), model, usage, requestAuditType, responseAuditType);
         logger.debug("Received decision reply from {} using {}. Input tokens: {}, Output tokens: {}, Total: {}, Questions: {}, Duration: {} ms",
                 model.getUrl(), response.getModel(), inputTokens, outputTokens,
                 totalTokens, request.getQuestions().size(), durationMs);
@@ -70,6 +70,7 @@ public class DecisionService {
     }
 
     private void saveDecisionAuditLogs(Project project,
+                                       AiModel model,
                                        DecisionUsage usage,
                                        Type requestAuditType,
                                        Type responseAuditType) {
@@ -78,11 +79,11 @@ public class DecisionService {
             return;
         }
 
-        saveDecisionAuditLog(project, requestAuditType, usage.getInputTokens(), "input");
-        saveDecisionAuditLog(project, responseAuditType, usage.getOutputTokens(), "output");
+        saveDecisionAuditLog(project, model, requestAuditType, usage.getInputTokens(), "input");
+        saveDecisionAuditLog(project, model, responseAuditType, usage.getOutputTokens(), "output");
     }
 
-    private void saveDecisionAuditLog(Project project, Type auditType, Long tokenCount, String tokenType) {
+    private void saveDecisionAuditLog(Project project, AiModel model, Type auditType, Long tokenCount, String tokenType) {
         if (tokenCount == null) {
             logger.warn("Decision model response did not include {} token usage; that token audit log was not created", tokenType);
             return;
@@ -90,6 +91,7 @@ public class DecisionService {
 
         AuditLogs auditLog = auditLogsService.createDefaultAuditLogs(auditType);
         auditLog.setTokenCount(tokenCount);
+        auditLog.setAiModelId(model.getId());
         auditLog.setProjectId(project.getId());
         auditLog.setOrganizationId(project.getOrganizationId());
         auditLogsService.saveAuditLogs(auditLog);
