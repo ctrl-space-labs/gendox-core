@@ -19,6 +19,7 @@
     "allow-set-working-directory",
     "allow-notification-permission",
     "allow-request-notification-permission",
+    "notification:allow-is-permission-granted",
     "allow-notify",
     "allow-badge",
     "allow-activity",
