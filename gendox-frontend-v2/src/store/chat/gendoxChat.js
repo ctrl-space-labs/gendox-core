@@ -268,8 +268,9 @@ export const sendMessage = createAsyncThunk(
 
     const desktopContext = desktopMessageContext(isDesktopApp(), getState().clientDevice)
     if (desktopContext) chatLocalContextResponses = [...chatLocalContextResponses, desktopContext]
-    // the website widget says so: the server leaves out the tools it doesn't offer there (web search)
-    if (window.location.pathname.startsWith('/gendox/embed/embedded-chat')) {
+    // the website widget (an iframe on another site, not the in-app assistant) says so: the server leaves out
+    // the tools it doesn't offer there (web search)
+    if (window.top !== window && iFrameMessageManager.originUrl !== window.location.origin) {
       chatLocalContextResponses = [...chatLocalContextResponses, { contextType: 'GENDOX_WIDGET', value: JSON.stringify({ source: 'gendox-widget' }) }]
     }
 
