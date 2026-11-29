@@ -176,6 +176,17 @@ gendox:
       firecrawl:
         base-url: https://api.firecrawl.dev/v2
         api-key: ${FIRECRAWL_KEY:}
+    web-search:
+      max-results: 10
+      # web_page_read sections, in tokens: the first read, and a read of given lines; pages are read with Firecrawl
+      first-section-tokens: 1000
+      max-section-tokens: 4000
+      perplexity:
+        base-url: https://api.perplexity.ai
+        api-key: ${PERPLEXITY_KEY:}
+      brave:
+        base-url: https://api.search.brave.com/res/v1
+        api-key: ${BRAVE_SEARCH_KEY:}
   maintenance:
     daily-usage-aggregator:
       fixed-delay: 10s

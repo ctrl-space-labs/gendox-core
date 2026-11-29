@@ -7,6 +7,8 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.Type;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.OrganizationConnectorDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.OrganizationConnectorRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.ConnectorTypesConstants;
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.WebScrapeConstants;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,6 +44,22 @@ public class OrganizationConnectorService {
                         "ORGANIZATION_CONNECTOR_NOT_FOUND",
                         "Connector of type '" + connectorTypeName + "' not found for organization " + organizationId,
                         HttpStatus.NOT_FOUND));
+    }
+
+    /**
+     * The API key of the organization's own active connector of this type, or null when it has none: the
+     * caller then uses Gendox's key.
+     */
+    @Nullable
+    public String getActiveApiKey(UUID organizationId, String connectorTypeName) throws GendoxException {
+        Optional<OrganizationConnector> connector = organizationConnectorRepository
+                .findByOrganizationIdAndConnectorType_Name(organizationId, connectorTypeName)
+                .filter(found -> Boolean.TRUE.equals(found.getActive()));
+        if (connector.isEmpty()) {
+            return null;
+        }
+        Object apiKey = organizationConnectorConverter.toDTO(connector.get()).getConfig().get(WebScrapeConstants.Config.API_KEY);
+        return apiKey == null || apiKey.toString().isBlank() ? null : apiKey.toString();
     }
 
     /**

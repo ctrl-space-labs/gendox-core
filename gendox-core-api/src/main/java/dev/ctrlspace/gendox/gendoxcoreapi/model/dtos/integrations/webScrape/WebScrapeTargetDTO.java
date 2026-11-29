@@ -24,4 +24,6 @@ public class WebScrapeTargetDTO {
     private List<String> includePaths = new ArrayList<>();
     @Builder.Default
     private List<String> excludePaths = new ArrayList<>();
+    // for a scrape: how old Firecrawl's cached copy may be, in ms; null keeps its default
+    private Long maxAge;
 }

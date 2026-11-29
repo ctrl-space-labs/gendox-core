@@ -136,6 +136,15 @@ public class ProjectAgent {
     @Column(name = "auto_digitization")
     private Boolean autoDigitization;
 
+    // Whether the agent gets web_search, and from which search provider (WebSearchProvider)
+    @Basic
+    @Column(name = "web_search_enabled")
+    private Boolean webSearchEnabled;
+
+    @Basic
+    @Column(name = "web_search_provider")
+    private String webSearchProvider;
+
     // How the agent's chat looks in the widget, the agent home and Try it (#527)
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "chat_settings")
@@ -387,6 +396,12 @@ public class ProjectAgent {
         if (advancedSearchMode == null) {
             advancedSearchMode = "ALWAYS";
         }
+        if (webSearchEnabled == null) {
+            webSearchEnabled = true;
+        }
+        if (webSearchProvider == null) {
+            webSearchProvider = "PERPLEXITY";
+        }
     }
 
     public ChatSettings getChatSettings() {
@@ -411,6 +426,22 @@ public class ProjectAgent {
 
     public void setAutoDigitization(Boolean autoDigitization) {
         this.autoDigitization = autoDigitization;
+    }
+
+    public Boolean getWebSearchEnabled() {
+        return webSearchEnabled;
+    }
+
+    public void setWebSearchEnabled(Boolean webSearchEnabled) {
+        this.webSearchEnabled = webSearchEnabled;
+    }
+
+    public String getWebSearchProvider() {
+        return webSearchProvider;
+    }
+
+    public void setWebSearchProvider(String webSearchProvider) {
+        this.webSearchProvider = webSearchProvider;
     }
 
     @Override

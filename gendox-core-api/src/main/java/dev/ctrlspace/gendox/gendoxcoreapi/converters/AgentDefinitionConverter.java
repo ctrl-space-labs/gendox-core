@@ -69,6 +69,8 @@ public class AgentDefinitionConverter {
                         .autoTraining(project.getAutoTraining())
                         .autoDigitization(agent.getAutoDigitization())
                         .documentSplitter(agent.getDocumentSplitterType() != null ? agent.getDocumentSplitterType().getName() : null)
+                        .webSearchEnabled(agent.getWebSearchEnabled())
+                        .webSearchProvider(agent.getWebSearchProvider())
                         .build())
                 .chatSettings(agent.getChatSettings())
                 .tools(agent.getAiTools().stream()

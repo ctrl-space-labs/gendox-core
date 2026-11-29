@@ -125,7 +125,7 @@ abstract class CompletionServiceFixture {
 
         CompletionRuntimeContextResolver contextResolver = new CompletionRuntimeContextResolver(templateRepository, typeService,
                 embeddingService, mock(DocumentUtils.class), mapper, aiModelService, aiToolRegistry, mock(SkillService.class),
-                mock(MessageLocalContextService.class), null, mock(ArtifactService.class));
+                mock(MessageLocalContextService.class), null, mock(ArtifactService.class), null, null);
         service = new CompletionService(null, mock(ProjectService.class), new MessageAiMessageConverter(),
                 mock(ProjectAgentRepository.class), typeService, aiModelUtils, mock(ProjectAgentService.class),
                 trainingService, organizationModelKeyService, messageService, auditLogsService,

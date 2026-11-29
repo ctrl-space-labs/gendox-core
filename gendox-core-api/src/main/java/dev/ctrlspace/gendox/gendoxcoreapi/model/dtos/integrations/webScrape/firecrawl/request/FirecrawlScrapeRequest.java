@@ -17,4 +17,6 @@ public class FirecrawlScrapeRequest {
     private String url;
     private List<String> formats;
     private Boolean onlyMainContent;
+    // how old a copy from Firecrawl's cache may be, in ms; null keeps Firecrawl's default (2 days), 0 always fetches
+    private Long maxAge;
 }

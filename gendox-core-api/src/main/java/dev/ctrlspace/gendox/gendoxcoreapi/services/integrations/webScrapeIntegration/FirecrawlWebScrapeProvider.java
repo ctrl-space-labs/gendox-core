@@ -153,6 +153,7 @@ public class FirecrawlWebScrapeProvider implements WebScrapeProvider {
                 .url(url)
                 .formats(List.of(FirecrawlConfig.FORMAT_MARKDOWN))
                 .onlyMainContent(true)
+                .maxAge(target.getMaxAge())
                 .build();
 
 

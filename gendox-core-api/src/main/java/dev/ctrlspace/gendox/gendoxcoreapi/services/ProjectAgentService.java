@@ -18,6 +18,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.utils.CryptographyUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.ProjectAgentPredicates;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.skills.SkillMarkdownParser;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.skills.SkillService;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.webSearch.WebSearchService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.AiModelConstants;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.UserNamesConstants;
 import dev.ctrlspace.provenai.ssi.issuer.VerifiablePresentationBuilder;
@@ -67,6 +68,7 @@ public class ProjectAgentService {
 
     private AiToolsRepository aiToolsRepository;
     private SkillService skillService;
+    private WebSearchService webSearchService;
     private SecurityUtils securityUtils;
 
 
@@ -81,8 +83,8 @@ public class ProjectAgentService {
                                SubscriptionAiModelTierService subscriptionAiModelTierService,
                                OrganizationPlanService organizationPlanService,
                                AiToolsRepository aiToolsRepository,
-                               SkillService skillService
-
+                               SkillService skillService,
+                               @Lazy WebSearchService webSearchService
     ) {
         this.authenticationService = authenticationService;
         this.projectAgentRepository = projectAgentRepository;
@@ -95,6 +97,7 @@ public class ProjectAgentService {
         this.organizationPlanService = organizationPlanService;
         this.aiToolsRepository = aiToolsRepository;
         this.skillService = skillService;
+        this.webSearchService = webSearchService;
     }
 
     @Autowired
@@ -221,6 +224,9 @@ public class ProjectAgentService {
         }
         if (projectAgent.getAutoDigitization() == null) {
             projectAgent.setAutoDigitization(false);
+        }
+        if (projectAgent.getWebSearchProvider() != null) {
+            validateWebSearchProvider(projectAgent.getWebSearchProvider());
         }
         if (projectAgent.getChatTemplateId() == null) {
             projectAgent.setChatTemplateId(templateRepository.findIdByIsDefaultTrueAndTemplateTypeName("CHAT_TEMPLATE"));
@@ -353,6 +359,13 @@ public class ProjectAgentService {
         if (projectAgent.getAutoDigitization() != null) {
             existingProjectAgent.setAutoDigitization(projectAgent.getAutoDigitization());
         }
+        if (projectAgent.getWebSearchEnabled() != null) {
+            existingProjectAgent.setWebSearchEnabled(projectAgent.getWebSearchEnabled());
+        }
+        if (projectAgent.getWebSearchProvider() != null) {
+            validateWebSearchProvider(projectAgent.getWebSearchProvider());
+            existingProjectAgent.setWebSearchProvider(projectAgent.getWebSearchProvider());
+        }
         if (projectAgent.getChatSettings() != null) {
             validateChatSettings(projectAgent.getChatSettings(), existingProjectAgent.getChatSettings());
             existingProjectAgent.setChatSettings(projectAgent.getChatSettings());
@@ -390,6 +403,13 @@ public class ProjectAgentService {
         boolean hadNoBranding = current != null && "NONE".equals(current.branding());
         if ("NONE".equals(branding) && !hadNoBranding && !securityUtils.isSuperAdmin()) {
             throw new GendoxRuntimeException(HttpStatus.FORBIDDEN, "BRANDING_NOT_IN_PLAN", "Only Gendox can remove the branding");
+        }
+    }
+
+    private void validateWebSearchProvider(String provider) {
+        if (!webSearchService.getProviderNames().contains(provider)) {
+            throw new GendoxRuntimeException(HttpStatus.BAD_REQUEST, "INVALID_WEB_SEARCH_PROVIDER",
+                    "Web search provider must be one of " + webSearchService.getProviderNames());
         }
     }
 

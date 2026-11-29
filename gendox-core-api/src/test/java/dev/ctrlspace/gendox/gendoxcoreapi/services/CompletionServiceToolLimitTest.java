@@ -74,7 +74,7 @@ class CompletionServiceToolLimitTest {
     void setUp() throws Exception {
         CompletionRuntimeContextResolver contextResolver = new CompletionRuntimeContextResolver(null, typeService, null, null,
                 objectMapper, aiModelService, aiToolRegistry, new SkillService(null, null, null, null, null, null), null, null,
-                mock(ArtifactService.class));
+                mock(ArtifactService.class), null, null);
         completionService = new CompletionService(null, null, messageAiMessageConverter, null, typeService,
                 aiModelUtils, null, null, null, messageService, auditLogsService, objectMapper,
                 aiToolRegistry, contextResolver, new ToolExecutionService(aiToolRegistry, objectMapper, new ToolsHandlerAdvice()));

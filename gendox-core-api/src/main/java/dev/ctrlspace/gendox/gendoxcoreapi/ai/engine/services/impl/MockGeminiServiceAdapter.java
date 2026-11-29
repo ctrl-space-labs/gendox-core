@@ -89,24 +89,25 @@ public class MockGeminiServiceAdapter implements AiModelApiAdapterService {
 
         // Honor the chat contract in ALWAYS mode. CompletionService executes the real tool;
         // only the provider decision is deterministic. The next call returns the final answer.
-        boolean searchTool = tools.stream().anyMatch(tool -> tool.getJsonSchema() != null
-                && tool.getJsonSchema().contains("\"advanced_search\""));
-        if ("required".equals(toolChoice) && searchTool) {
+        if ("required".equals(toolChoice) && offers(tools, "advanced_search")) {
             ObjectNode arguments = JsonNodeFactory.instance.objectNode();
             String question = messages.stream().filter(m -> "user".equals(m.getRole()))
                     .map(AiModelMessage::getContent).filter(java.util.Objects::nonNull)
                     .reduce((first, second) -> second).orElse("test document");
             arguments.put("search_query", question.substring(0, Math.min(4000, question.length())));
-            ObjectNode call = JsonNodeFactory.instance.objectNode();
-            call.put("id", "mock-search-" + UUID.randomUUID());
-            call.put("type", "function");
-            call.putObject("function").put("name", "advanced_search").put("arguments", arguments.toString());
-            return CompletionResponse.builder().model(aiModel.getModel())
-                    .usage(Usage.builder().completionTokens(1).promptTokens(1).totalTokens(2).build())
-                    .choices(List.of(Choice.builder().index(0).finishReason("tool_calls")
-                            .message(AiModelMessage.builder().role("assistant").content("Searching project documents.")
-                                    .toolCalls(JsonNodeFactory.instance.arrayNode().add(call)).build()).build()))
-                    .build();
+            return toolCall(aiModel, "advanced_search", arguments, "Searching project documents.");
+        }
+
+        // "search the web" in the question calls web_search once, when it is offered
+        int question = java.util.stream.IntStream.range(0, messages.size())
+                .filter(i -> "user".equals(messages.get(i).getRole())).max().orElse(-1);
+        boolean asksTheWeb = question >= 0
+                && String.valueOf(messages.get(question).getContent()).toLowerCase().contains("search the web");
+        boolean searched = messages.subList(question + 1, messages.size()).stream()
+                .anyMatch(m -> String.valueOf(m.getToolCalls()).contains("\"web_search\""));
+        if (offers(tools, "web_search") && asksTheWeb && !searched) {
+            return toolCall(aiModel, "web_search", JsonNodeFactory.instance.objectNode().put("query", "mock web search"),
+                    "Searching the web.");
         }
 
         String mockContent = generateMockGeminiResponse(messages, agentRole);
@@ -151,6 +152,24 @@ public class MockGeminiServiceAdapter implements AiModelApiAdapterService {
                                 .reasoningContent(generateMockReasoning(messages))
                                 .build())
                         .build()))
+                .build();
+    }
+
+    private static boolean offers(List<AiTools> tools, String name) {
+        return tools.stream().anyMatch(tool -> tool.getJsonSchema() != null && tool.getJsonSchema().contains("\"" + name + "\""));
+    }
+
+    // One call of a tool, then CompletionService runs the real tool
+    private static CompletionResponse toolCall(AiModel aiModel, String name, ObjectNode arguments, String content) {
+        ObjectNode call = JsonNodeFactory.instance.objectNode();
+        call.put("id", "mock-" + name + "-" + UUID.randomUUID());
+        call.put("type", "function");
+        call.putObject("function").put("name", name).put("arguments", arguments.toString());
+        return CompletionResponse.builder().model(aiModel.getModel())
+                .usage(Usage.builder().completionTokens(1).promptTokens(1).totalTokens(2).build())
+                .choices(List.of(Choice.builder().index(0).finishReason("tool_calls")
+                        .message(AiModelMessage.builder().role("assistant").content(content)
+                                .toolCalls(JsonNodeFactory.instance.arrayNode().add(call)).build()).build()))
                 .build();
     }
 

@@ -114,6 +114,19 @@ export default function ToolCallDetails({ name, input, responses }) {
           return <p className='muted sm' key={key}>Cancelled when you sent a new message.</p>
         }
         if (isCommand) return <CommandResult key={key} value={value} />
+        if (name === 'web_search' && Array.isArray(value?.results)) {
+          return (
+            <ul className='sm' key={key}>
+              {value.results.map(result => (
+                <li key={result.url}>
+                  <a className='link' href={result.url} target='_blank' rel='noopener noreferrer'>
+                    {result.title || result.url}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )
+        }
         if (name === 'read_skill' && typeof value?.content === 'string') {
           return (
             <p className='muted sm' key={key}>

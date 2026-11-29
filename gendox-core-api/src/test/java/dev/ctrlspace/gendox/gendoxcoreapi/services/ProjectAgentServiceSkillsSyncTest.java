@@ -39,7 +39,7 @@ class ProjectAgentServiceSkillsSyncTest {
 
     @BeforeEach
     void setUp() throws GendoxException {
-        service = new ProjectAgentService(null, null, null, null, null, null, null, null, null, null, skillService);
+        service = new ProjectAgentService(null, null, null, null, null, null, null, null, null, null, skillService, null);
         // the real parser; tool names are checked in SkillServiceTest
         lenient().when(skillService.parse(any())).thenAnswer(inv -> SkillMarkdownParser.parse(inv.getArgument(0)));
         persisted = new ProjectAgent();

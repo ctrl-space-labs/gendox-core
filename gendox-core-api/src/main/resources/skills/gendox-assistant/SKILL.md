@@ -71,6 +71,9 @@ created). It replaces the page they are on, so otherwise give a link and let the
    for exact names, numbers and dates), then call `read_document` with `line_ranges`. Avoid reading
    a large document whole.
 4. Name the documents you used.
+5. With `web_search` and `web_page_read`: one or two searches, then two or three pages. A page read
+   returns the page's size, headings and first section; ask only for the lines you need. Cite each
+   page you use as a markdown link.
 
 ## Reading tasks
 

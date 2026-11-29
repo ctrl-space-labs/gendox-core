@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { ChevronRight, CircleCheck, Info, RotateCcw } from 'lucide-react'
 import useHasOrgRole from 'src/authentication/hooks/useHasOrgRole'
@@ -35,6 +36,12 @@ const SEARCH_MODES = [
   ['OFF', 'Never', 'Answers without searching the documents.']
 ]
 
+// the search providers of the web_search tool (the backend's webSearchProvider)
+const WEB_SEARCH_PROVIDERS = [
+  ['PERPLEXITY', 'Perplexity'],
+  ['BRAVE', 'Brave']
+]
+
 // the agent's fields this page edits; models are kept by name
 const draftOf = agent => ({
   agentBehavior: agent.agentBehavior || '',
@@ -48,6 +55,8 @@ const draftOf = agent => ({
   maxCompletionLimit: agent.maxCompletionLimit ?? 5,
   rerankEnable: Boolean(agent.rerankEnable),
   advancedSearchMode: agent.advancedSearchMode || 'ALWAYS',
+  webSearchEnabled: agent.webSearchEnabled !== false,
+  webSearchProvider: agent.webSearchProvider || 'PERPLEXITY',
   moderationCheck: Boolean(agent.moderationCheck),
   maxToken: agent.maxToken ?? '',
   temperature: agent.temperature ?? 0.2,
@@ -158,6 +167,8 @@ const AgentBehaviorPage = () => {
           maxCompletionLimit: Number(draft.maxCompletionLimit),
           rerankEnable: draft.rerankEnable,
           advancedSearchMode: draft.advancedSearchMode,
+          webSearchEnabled: draft.webSearchEnabled,
+          webSearchProvider: draft.webSearchProvider,
           moderationCheck: draft.moderationCheck,
           maxToken: draft.maxToken === '' ? null : Number(draft.maxToken),
           temperature: Number(draft.temperature),
@@ -360,6 +371,41 @@ const AgentBehaviorPage = () => {
                   checked={draft.rerankEnable}
                   disabled={!canEdit}
                   onChange={value => set({ rerankEnable: value })}
+                />
+              </div>
+              <div className='toggle-row'>
+                <div>
+                  <b>Search the web</b>
+                  <p>The agent can search the web for what its documents don’t cover, and links the pages it used.</p>
+                  {draft.webSearchEnabled && (
+                    <>
+                      <div className='pill-tabs' style={{ marginTop: 8 }}>
+                        {WEB_SEARCH_PROVIDERS.map(([value, label]) => (
+                          <button
+                            key={value}
+                            className={draft.webSearchProvider === value ? 'on' : ''}
+                            disabled={!canEdit}
+                            onClick={() => set({ webSearchProvider: value })}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <p style={{ marginTop: 8 }}>
+                        Searches with Gendox’s account, or with your own key from{' '}
+                        <Link className='link' href={href('/gendox/connectors')}>
+                          Connected services
+                        </Link>
+                        .
+                      </p>
+                    </>
+                  )}
+                </div>
+                <Switch
+                  label='Search the web'
+                  checked={draft.webSearchEnabled}
+                  disabled={!canEdit}
+                  onChange={value => set({ webSearchEnabled: value })}
                 />
               </div>
             </div>

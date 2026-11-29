@@ -32,6 +32,8 @@ Two files per topic, no more: **the original, which never changes, and the curre
 
 - [Gendox as an agentic platform — roadmap](.ai/agentic-platform-roadmap-2026-11-10.md) — the workstreams, their order and status; each task gets its own plan before code is written. Implemented plans are removed and what remains of them lives here, including the desktop and mobile apps (CLIENT-2, CLIENT-3) and secrets at rest (SEC-1).
 
+- [Web search tool for agents — #599](.ai/issue-599-web-search-2026-11-29.md) — implemented on branch `feature-599-web-search`, not committed. Perplexity and Brave behind one interface, a per-agent switch and provider (default on, Perplexity), offered per channel from one rule (widget off for now), keys like Firecrawl's connector, searches counted in the audit log.
+
 - [Use your own AI subscription](.ai/ai-subscription-usage-2026-11-17.md) — planned, nothing implemented; comes after the agentic platform roadmap. A ChatGPT plan through OpenAI's sign-in in Gendox's own loop (workstream PLAN), then the Claude Code and Codex CLIs on the user's machine (workstream LOCAL). The plan as first written.
 
 ## Common Development Commands

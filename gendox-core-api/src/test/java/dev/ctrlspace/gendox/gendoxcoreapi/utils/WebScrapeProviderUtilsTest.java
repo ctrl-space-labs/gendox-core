@@ -7,7 +7,6 @@ import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.webScrapeIntegra
 import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.webScrapeIntegration.utils.constants.FirecrawlConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
@@ -36,7 +35,7 @@ class WebScrapeProviderUtilsTest {
         organizationConnectorService = mock(OrganizationConnectorService.class);
 
         webScrapeProviderUtils = new WebScrapeProviderUtils(
-                List.of(firecrawlProvider), organizationConnectorService, null, PLATFORM_API_KEY);
+                List.of(firecrawlProvider), organizationConnectorService, PLATFORM_API_KEY);
     }
 
     @Test
@@ -57,9 +56,7 @@ class WebScrapeProviderUtilsTest {
     @Test
     void resolveApiKey_usesThePlatformKeyWhenTheOrganizationHasNoConnector() throws Exception {
         UUID organizationId = UUID.randomUUID();
-        when(organizationConnectorService.getByOrganizationAndType(eq(organizationId), any()))
-                .thenThrow(new GendoxException("ORGANIZATION_CONNECTOR_NOT_FOUND",
-                        "Connector not found", HttpStatus.NOT_FOUND));
+        when(organizationConnectorService.getActiveApiKey(eq(organizationId), any())).thenReturn(null);
 
         assertEquals(PLATFORM_API_KEY, webScrapeProviderUtils.resolveApiKey(organizationId));
     }
