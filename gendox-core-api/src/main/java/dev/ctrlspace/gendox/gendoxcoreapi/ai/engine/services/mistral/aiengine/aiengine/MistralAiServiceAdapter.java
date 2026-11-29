@@ -1,6 +1,8 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.services.mistral.aiengine.aiengine;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming.CompletionDelta;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming.ProviderStreamClient;
 import java.util.function.Consumer;
@@ -33,6 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -150,6 +153,10 @@ public class MistralAiServiceAdapter implements AiModelApiAdapterService {
                     .tool_choice(Optional.ofNullable(toolChoice).orElse("auto"));
         }
 
+        if (responseJsonSchema != null) {
+            completionRequestBuilder.response_format(toResponseFormat(responseJsonSchema));
+        }
+
         if (aiModel.getSupportsReasoning()) {
             String effort = aiModelRequestParams.getReasoningEffort() != null
                     ? aiModelRequestParams.getReasoningEffort()
@@ -170,6 +177,21 @@ public class MistralAiServiceAdapter implements AiModelApiAdapterService {
         CompletionResponse completionResponse = mistralCompletionResponseConverter.toCompletionResponse(mistralCompletionResponse);
 
         return completionResponse;
+    }
+
+    // Callers pass OpenAI's { name, schema } wrapper, the shape Mistral's json_schema takes as well
+    @SuppressWarnings("unchecked")
+    static MistralCompletionRequest.ResponseFormat toResponseFormat(ObjectNode responseJsonSchema) {
+        boolean wrapped = responseJsonSchema.has("schema") && responseJsonSchema.get("schema").isObject();
+        JsonNode schema = wrapped ? responseJsonSchema.get("schema") : responseJsonSchema;
+        String name = wrapped && responseJsonSchema.hasNonNull("name") ? responseJsonSchema.get("name").asString() : "response";
+        return MistralCompletionRequest.ResponseFormat.builder()
+                .type("json_schema")
+                .json_schema(MistralCompletionRequest.ResponseFormat.JsonSchema.builder()
+                        .name(name)
+                        .schema(JsonMapper.shared().convertValue(schema, Map.class))
+                        .build())
+                .build();
     }
 
 
