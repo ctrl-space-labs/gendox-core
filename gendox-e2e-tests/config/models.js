@@ -17,11 +17,11 @@ const tiers = {
     },
     small: {
         openai: { completion: 'gpt-6-luna', embedding: 'text-embedding-3-small' },
-        anthropic: { completion: 'claude-haiku-4-5', embedding: 'voyage-4-lite' },
+        anthropic: { completion: 'claude-haiku-5-5', embedding: 'voyage-4-lite' },
         gemini: { completion: 'gemini-3.5-flash-lite', embedding: 'gemini-embedding-001' },
         mistral: { completion: 'mistral-small-latest', embedding: 'mistral-embed' },
         cohere: { completion: 'command-r7b-12-2024', embedding: 'embed-v5.0-fast' },
-        xai: { completion: 'grok-4.3', embedding: 'voyage-4-lite' },
+        xai: { completion: 'grok-4.7', embedding: 'voyage-4-lite' },
         nebius: { completion: 'Qwen/Qwen3-30B-A3B-Instruct-2507', embedding: 'voyage-4-lite' },
     },
     large: {
