@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { BookOpen, Earth, Flame, TriangleAlert } from 'lucide-react'
+import { BookOpen, Earth, Flame, Search, TriangleAlert } from 'lucide-react'
 import useActiveScope from 'src/hooks/useActiveScope'
 import commonConfig from 'src/configs/common.config'
 import useHasOrgRole from 'src/authentication/hooks/useHasOrgRole'
@@ -14,7 +14,7 @@ import ConfirmDialog from 'src/components/ui/ConfirmDialog'
 import Dialog from 'src/components/ui/Dialog'
 
 // the services Gendox can hold settings for; `field` is the config key the backend reads.
-// Earth Engine needs a project to run at full rate; a Firecrawl key is optional (Gendox reads with its own account).
+// Earth Engine needs a project to run at full rate; a Firecrawl or web search key is optional (Gendox uses its own account).
 const SERVICES = {
   GOOGLE_EARTH_ENGINE: {
     title: 'Google Earth Engine',
@@ -56,6 +56,48 @@ const SERVICES = {
     removeTitle: 'Remove your Firecrawl key?',
     saved: 'Saved. Websites are now read with your Firecrawl account.',
     removeText: 'Websites are read with Gendox’s account again.'
+  },
+  WEB_SEARCH_PERPLEXITY: {
+    title: 'Perplexity',
+    dialogTitle: 'Perplexity API key',
+    icon: Search,
+    hue: 180,
+    field: 'apiKey',
+    label: 'API key',
+    placeholder: 'pplx-…',
+    subtitle: org => `Used when the agents of ${org} search the web with Perplexity.`,
+    help: 'From perplexity.ai → API → API keys. Only its last 4 characters are shown after saving.',
+    secret: true,
+    about: 'Searches the web for agents that use Perplexity.',
+    aboutSet: 'Agents search the web with your Perplexity account.',
+    missing: 'Gendox uses its own account. Add your key to search with your own Perplexity account instead.',
+    unset: 'Gendox’s account',
+    setUp: 'Use my key',
+    change: 'Change key',
+    removeTitle: 'Remove your Perplexity key?',
+    saved: 'Saved. Agents now search the web with your Perplexity account.',
+    removeText: 'Agents search the web with Gendox’s account again.'
+  },
+  WEB_SEARCH_BRAVE: {
+    title: 'Brave Search',
+    dialogTitle: 'Brave Search API key',
+    icon: Search,
+    hue: 15,
+    field: 'apiKey',
+    label: 'API key',
+    placeholder: 'BSA…',
+    subtitle: org => `Used when the agents of ${org} search the web with Brave.`,
+    help: 'From api-dashboard.search.brave.com → API keys. Only its last 4 characters are shown after saving.',
+    secret: true,
+    about: 'Searches the web for agents that use Brave.',
+    aboutSet: 'Agents search the web with your Brave Search account.',
+    missing: 'Add your key so agents that use Brave can search the web.',
+    unset: 'Not set up',
+    setUp: 'Set up',
+    change: 'Change key',
+    removeTitle: 'Remove your Brave Search key?',
+    saved: 'Saved. Agents now search the web with your Brave Search account.',
+    removeText: 'Agents that use Brave won’t search the web without a key.'
   }
 }
 

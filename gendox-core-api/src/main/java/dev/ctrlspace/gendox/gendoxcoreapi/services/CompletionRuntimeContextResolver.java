@@ -4,12 +4,17 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.AiModelRequestParams;
+import dev.ctrlspace.gendox.authentication.ApiKeyAuthenticationToken;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.ClientTools;
+import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.WebPageReadTool;
+import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.WebSearchTool;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.AiToolRegistry;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.*;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ChatThreadRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.TemplateRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.webSearch.WebSearchService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.skills.SkillService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CancellationToken;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.DocumentUtils;
@@ -26,6 +31,7 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -51,6 +57,26 @@ public class CompletionRuntimeContextResolver {
     private final MessageLocalContextService messageLocalContextService;
     private final SubscriptionValidationService subscriptionValidationService;
     private final ArtifactService artifactService;
+    private final WebSearchService webSearchService;
+    private final ChatThreadRepository chatThreadRepository;
+
+    /** Where a prompt comes from, for the tools offered only in some places. */
+    enum Channel {
+        /** the Gendox app, and what Gendox runs itself: task runs, sub-agents */
+        APP,
+        /** the chat widget on a website */
+        WIDGET,
+        /** the desktop app */
+        DESKTOP,
+        /** the REST API, with an API key */
+        API
+    }
+
+    /** The channels where an agent with web search on gets web_search and web_page_read. A channel is added or removed here. */
+    static final Set<Channel> WEB_SEARCH_CHANNELS = EnumSet.of(Channel.APP, Channel.DESKTOP, Channel.API);
+
+    /** The local context the widget sends with every prompt. */
+    public static final String GENDOX_WIDGET_CONTEXT = "GENDOX_WIDGET";
 
     static final Set<String> ARTIFACT_WRITING_TOOLS = Set.of(CreateArtifactTool.NAME, UpdateArtifactTool.NAME);
     // widgets go with artifacts: the same skill brings them and the same plan allows them
@@ -73,13 +99,17 @@ public class CompletionRuntimeContextResolver {
                                             SkillService skillService,
                                             MessageLocalContextService messageLocalContextService,
                                             SubscriptionValidationService subscriptionValidationService,
-                                            ArtifactService artifactService) {
+                                            ArtifactService artifactService,
+                                            WebSearchService webSearchService,
+                                            ChatThreadRepository chatThreadRepository) {
         this.templateRepository = templateRepository;
         this.typeService = typeService;
         this.embeddingService = embeddingService;
         this.documentUtils = documentUtils;
         this.objectMapper = objectMapper;
         this.artifactService = artifactService;
+        this.webSearchService = webSearchService;
+        this.chatThreadRepository = chatThreadRepository;
         this.subscriptionValidationService = subscriptionValidationService;
         this.aiModelService = aiModelService;
         this.aiToolRegistry = aiToolRegistry;
@@ -109,7 +139,9 @@ public class CompletionRuntimeContextResolver {
         // the tools before the output limit: the floor depends on which tools remain
         List<AiTools> availableTools = withoutArtifactToolsInPublicThreads(
                 withArtifactToolsIfPlanAllows(
-                        resolveAvailableTools(agent, overrides, agentSkills, clientToolNames(message, overrides)),
+                        withWebTools(
+                                resolveAvailableTools(agent, overrides, agentSkills, clientToolNames(message, overrides)),
+                                agent, message, organizationId),
                         organizationId),
                 message.getThreadId());
         Long maxTokens = withArtifactOutputFloor(resolveMaxTokens(agent, overrides), availableTools);
@@ -417,6 +449,53 @@ public class CompletionRuntimeContextResolver {
         return tools.stream()
                 .filter(tool -> !ARTIFACT_TOOLS.contains(toolName(tool)))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * web_search and web_page_read for an agent with web search on, in the channels of {@link #WEB_SEARCH_CHANNELS},
+     * each when there is a key for it. An agent that lists one of them among its own tools keeps it everywhere.
+     */
+    // package-private for tests
+    List<AiTools> withWebTools(List<AiTools> tools, @Nullable ProjectAgent agent, Message prompt,
+                               UUID organizationId) throws GendoxException {
+        if (agent == null || !Boolean.TRUE.equals(agent.getWebSearchEnabled()) || !WEB_SEARCH_CHANNELS.contains(channelOf(prompt))) {
+            return tools;
+        }
+        List<AiTools> withWebTools = new ArrayList<>(tools);
+        if (webSearchService.isAvailable(organizationId, agent.getWebSearchProvider())) {
+            addBuiltInTool(withWebTools, WebSearchTool.TOOL_NAME);
+        }
+        if (webSearchService.canReadPages(organizationId)) {
+            addBuiltInTool(withWebTools, WebPageReadTool.TOOL_NAME);
+        }
+        return withWebTools;
+    }
+
+    // a tool the agent already has is not added twice
+    private void addBuiltInTool(List<AiTools> tools, String name) {
+        if (tools.stream().map(this::toolName).anyMatch(name::equals)) {
+            return;
+        }
+        aiToolRegistry.getDefinition(name).ifPresent(json -> tools.add(AiTools.builder()
+                .type("function")
+                .jsonSchema(json)
+                .build()));
+    }
+
+    // package-private for tests
+    Channel channelOf(Message prompt) {
+        // a public thread is a visitor's who is not signed in, and only the widget lets one chat
+        if (messageLocalContextService.contextValue(prompt, GENDOX_WIDGET_CONTEXT).isPresent()
+                || (prompt.getThreadId() != null && chatThreadRepository.existsByIdAndPublicThreadIsTrue(prompt.getThreadId()))) {
+            return Channel.WIDGET;
+        }
+        if (messageLocalContextService.contextValue(prompt, SkillService.GENDOX_DESKTOP_CONTEXT).isPresent()) {
+            return Channel.DESKTOP;
+        }
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof ApiKeyAuthenticationToken) {
+            return Channel.API;
+        }
+        return Channel.APP;
     }
 
     private Double resolveTemperature(@Nullable ProjectAgent agent,

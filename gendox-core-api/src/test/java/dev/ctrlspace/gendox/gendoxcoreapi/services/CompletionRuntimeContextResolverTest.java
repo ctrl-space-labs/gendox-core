@@ -8,7 +8,10 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.AgentSkill;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiTools;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.ProjectAgent;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionRuntimeOverridesDTO;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.AgentSkillRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ChatThreadRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.webSearch.WebSearchService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.skills.SkillService;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -42,6 +45,12 @@ class CompletionRuntimeContextResolverTest {
     private SubscriptionValidationService subscriptionValidationService;
     @Mock
     private ArtifactService artifactService;
+    @Mock
+    private WebSearchService webSearchService;
+    @Mock
+    private ChatThreadRepository chatThreadRepository;
+    @Mock
+    private MessageLocalContextService messageLocalContextService;
 
     private CompletionRuntimeContextResolver resolver;
     private final ProjectAgent agent = new ProjectAgent();
@@ -59,8 +68,8 @@ class CompletionRuntimeContextResolverTest {
     @BeforeEach
     void setUp() {
         resolver = new CompletionRuntimeContextResolver(null, typeService, null, null, JsonMapper.shared(), null, aiToolRegistry,
-                new SkillService(null, agentSkillRepository, aiToolRegistry, null, typeService, null), null,
-                subscriptionValidationService, artifactService);
+                new SkillService(null, agentSkillRepository, aiToolRegistry, null, typeService, null), messageLocalContextService,
+                subscriptionValidationService, artifactService, webSearchService, chatThreadRepository);
         agent.setId(UUID.randomUUID());
         agent.setAiTools(new ArrayList<>(List.of(tool("advanced_search"))));
         lenient().when(aiToolRegistry.getDefinition(anyString()))
@@ -83,7 +92,7 @@ class CompletionRuntimeContextResolverTest {
         MessageLocalContextService contexts = mock(MessageLocalContextService.class);
         CompletionRuntimeContextResolver withContexts = new CompletionRuntimeContextResolver(null, typeService, null, null,
                 JsonMapper.shared(), null, aiToolRegistry, new SkillService(null, agentSkillRepository, aiToolRegistry, null, typeService, null), contexts,
-                subscriptionValidationService, artifactService);
+                subscriptionValidationService, artifactService, null, null);
         dev.ctrlspace.gendox.gendoxcoreapi.model.Message desktop = new dev.ctrlspace.gendox.gendoxcoreapi.model.Message();
         dev.ctrlspace.gendox.gendoxcoreapi.model.Message browser = new dev.ctrlspace.gendox.gendoxcoreapi.model.Message();
         desktop.setValue("From the desktop app");
@@ -226,6 +235,55 @@ class CompletionRuntimeContextResolverTest {
         List<AiTools> tools = resolver.withoutArtifactToolsInPublicThreads(List.of(tool("create_artifact")), thread);
 
         assertEquals(List.of("create_artifact"), names(tools));
+    }
+
+    @Test
+    void anAgentWithWebSearchOnGetsBothWebToolsInTheApp_andNotInTheWidget() throws Exception {
+        UUID organizationId = UUID.randomUUID();
+        agent.setWebSearchEnabled(true);
+        agent.setWebSearchProvider("PERPLEXITY");
+        when(webSearchService.isAvailable(organizationId, "PERPLEXITY")).thenReturn(true);
+        when(webSearchService.canReadPages(organizationId)).thenReturn(true);
+        Message inApp = new Message();
+        Message inWidget = new Message();
+        inApp.setValue("From the app");
+        inWidget.setValue("From the widget");
+        lenient().when(messageLocalContextService.contextValue(inWidget, CompletionRuntimeContextResolver.GENDOX_WIDGET_CONTEXT))
+                .thenReturn(Optional.of("{\"source\":\"gendox-widget\"}"));
+
+        assertEquals(List.of("advanced_search", "web_search", "web_page_read"),
+                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, inApp, organizationId)));
+        assertEquals(List.of("advanced_search"),
+                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, inWidget, organizationId)));
+    }
+
+    @Test
+    void aVisitorsPublicThreadCountsAsTheWidget() {
+        Message visitor = new Message();
+        visitor.setThreadId(UUID.randomUUID());
+        when(chatThreadRepository.existsByIdAndPublicThreadIsTrue(visitor.getThreadId())).thenReturn(true);
+
+        assertEquals(CompletionRuntimeContextResolver.Channel.WIDGET, resolver.channelOf(visitor));
+    }
+
+    @Test
+    void noWebSearchWhenItIsOffOrHasNoKey_andAToolAddedByHandStays() throws Exception {
+        UUID organizationId = UUID.randomUUID();
+        agent.setWebSearchProvider("BRAVE");
+        Message prompt = new Message();
+
+        agent.setWebSearchEnabled(false);
+        assertEquals(List.of("advanced_search"),
+                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, prompt, organizationId)));
+
+        agent.setWebSearchEnabled(true);
+        when(webSearchService.isAvailable(organizationId, "BRAVE")).thenReturn(false);
+        assertEquals(List.of("advanced_search"),
+                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, prompt, organizationId)));
+
+        // the agent's own web_search is never added twice, nor removed
+        assertEquals(List.of("web_search"),
+                names(resolver.withWebTools(List.of(tool("web_search")), agent, prompt, organizationId)));
     }
 
     @Test

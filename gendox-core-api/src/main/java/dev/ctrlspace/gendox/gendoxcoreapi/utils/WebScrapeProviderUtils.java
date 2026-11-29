@@ -1,12 +1,9 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.utils;
 
-import dev.ctrlspace.gendox.gendoxcoreapi.converters.OrganizationConnectorConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.OrganizationConnector;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.OrganizationConnectorService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.webScrapeIntegration.WebScrapeProvider;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.ConnectorTypesConstants;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.WebScrapeConstants;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -20,7 +17,6 @@ public class WebScrapeProviderUtils {
 
     private final List<WebScrapeProvider> webScrapeProviders;
     private OrganizationConnectorService organizationConnectorService;
-    private OrganizationConnectorConverter organizationConnectorConverter;
     private String platformApiKey;
 
 
@@ -28,11 +24,9 @@ public class WebScrapeProviderUtils {
     @Autowired
     public WebScrapeProviderUtils(List<WebScrapeProvider> webScrapeProviders,
                                   OrganizationConnectorService organizationConnectorService,
-                                  OrganizationConnectorConverter organizationConnectorConverter,
                                   @Value("${gendox.integrations.web-scrape.firecrawl.api-key:}") String platformApiKey) {
         this.webScrapeProviders = webScrapeProviders;
         this.organizationConnectorService = organizationConnectorService;
-        this.organizationConnectorConverter = organizationConnectorConverter;
         this.platformApiKey = platformApiKey;
     }
 
@@ -49,9 +43,10 @@ public class WebScrapeProviderUtils {
     }
 
     public String resolveApiKey(UUID organizationId) throws GendoxException {
-        String organizationApiKey = getOrganizationApiKey(organizationId);
+        String organizationApiKey = organizationConnectorService.getActiveApiKey(
+                organizationId, ConnectorTypesConstants.WEB_SCRAPE_FIRECRAWL);
 
-        if (organizationApiKey != null && !organizationApiKey.isBlank()) {
+        if (organizationApiKey != null) {
             return organizationApiKey;
         }
 
@@ -62,28 +57,5 @@ public class WebScrapeProviderUtils {
         }
 
         return platformApiKey;
-    }
-
-
-    private String getOrganizationApiKey(UUID organizationId) throws GendoxException {
-        OrganizationConnector connector;
-
-        try {
-            connector = organizationConnectorService.getByOrganizationAndType(
-                    organizationId, ConnectorTypesConstants.WEB_SCRAPE_FIRECRAWL);
-        } catch (GendoxException e) {
-            if ("ORGANIZATION_CONNECTOR_NOT_FOUND".equals(e.getErrorCode())) {
-                return null;
-            }
-            throw e;
-        }
-
-        if (!Boolean.TRUE.equals(connector.getActive())) {
-            return null;
-        }
-
-        Object apiKey = organizationConnectorConverter.toDTO(connector).getConfig().get(WebScrapeConstants.Config.API_KEY);
-
-        return apiKey == null ? null : apiKey.toString();
     }
 }

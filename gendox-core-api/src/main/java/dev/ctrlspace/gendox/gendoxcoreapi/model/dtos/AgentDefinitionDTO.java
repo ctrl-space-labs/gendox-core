@@ -68,6 +68,8 @@ public class AgentDefinitionDTO {
         private Boolean autoTraining;
         private Boolean autoDigitization;
         private String documentSplitter;
+        private Boolean webSearchEnabled;
+        private String webSearchProvider;
     }
 
     @Data

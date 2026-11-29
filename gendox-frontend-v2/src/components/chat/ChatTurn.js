@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CircleAlert,
   Copy,
+  Globe,
   Lightbulb,
   RefreshCw,
   SquareTerminal,
@@ -91,6 +92,14 @@ const ToolCalls = ({ batches: allBatches, live, recovered = new Set(), onOpenArt
                   icon = SquareTerminal
                   if (typeof value?.description === 'string' && value.description.trim())
                     label = value.description.trim()
+                }
+                if (name === 'web_search') {
+                  icon = Globe
+                  if (typeof value?.query === 'string' && value.query.trim()) label = `Searched the web · ${value.query.trim()}`
+                }
+                if (name === 'web_page_read') {
+                  icon = Globe
+                  if (typeof value?.url === 'string' && value.url.trim()) label = `Read a web page · ${value.url.trim()}`
                 }
                 if (name === 'read_skill') {
                   icon = BookMarked

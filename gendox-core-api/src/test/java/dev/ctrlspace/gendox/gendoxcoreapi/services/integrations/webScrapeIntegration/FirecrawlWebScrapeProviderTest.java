@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -82,6 +83,8 @@ class FirecrawlWebScrapeProviderTest {
         server.expect(requestTo(BASE_URL + "/scrape"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + API_KEY))
+                // a website sync keeps Firecrawl's default cache: no maxAge is sent
+                .andExpect(jsonPath("$.maxAge").doesNotExist())
                 .andRespond(withSuccess(fixture("firecrawl/scrape-document-digitization.json"),
                         MediaType.APPLICATION_JSON));
 
