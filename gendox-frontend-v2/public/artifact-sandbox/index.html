@@ -6,11 +6,22 @@
       The first thing in the page, so nothing an artifact writes can come before it. The artifact's own document
       (the inner frame, srcdoc) inherits this policy and can only add to it: no network of any kind, no outside
       scripts, styles, fonts or images.
+      Images are narrowed right below, by a second policy: a page obeys both, so an image loads only where both allow.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'"
     />
+    <script>
+      // Images from no server, or, for a widget in a website's chat, from that website only (?images=its origin): its
+      // own photos, from the server that already serves the visitor the page. Written while the head is parsed, before
+      // anything else loads; a policy cannot be loosened once in place, so nothing later can widen it.
+      ;(function () {
+        var origin = new URLSearchParams(location.search).get('images') || ''
+        var allowed = /^https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/i.test(origin) ? ' ' + origin : ''
+        document.write('<meta http-equiv="Content-Security-Policy" content="img-src data: blob:' + allowed + '">')
+      })()
+    </script>
     <title>Artifact</title>
     <style>
       /* light dark: the frame follows the page's scheme, so a transparent artifact shows the page behind it */

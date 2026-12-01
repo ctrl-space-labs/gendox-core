@@ -23,6 +23,8 @@ const parseNonNegativeInt = (value, fallback) => {
 export const IFrameMessageManagerProvider = ({ children }) => {
     const [messageManager, setMessageManager] = useState(new MessageManagerService());
     const [originUrl, setOriginUrl] = useState(null);
+    // the embedding website's origin once it answered from there: the ?origin= parameter alone is only a claim
+    const [siteOrigin, setSiteOrigin] = useState(null);
     const [isEmbedded, setIsEmbedded] = useState(false);
     const [iFrameConfiguration, setIFrameConfiguration] = useState(DEFAULT_IFRAME_CONFIGURATION);
 
@@ -35,6 +37,8 @@ export const IFrameMessageManagerProvider = ({ children }) => {
             return;
         }
         const payload = data.payload || data;
+        // only messages from the trusted origin reach a handler, so the parameter is now confirmed
+        if (_inIframe()) setSiteOrigin(messageManager.targetOrigin);
         setIFrameConfiguration({
             externalToken: payload.externalToken || payload.accessToken || null,
             chatInitialState: normalizeChatInitialState(payload.chatInitialState),
@@ -121,7 +125,8 @@ export const IFrameMessageManagerProvider = ({ children }) => {
         messageManager,
         isEmbedded,
         iFrameConfiguration,
-        originUrl
+        originUrl,
+        siteOrigin
     };
 
     return (

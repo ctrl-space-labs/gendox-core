@@ -3,6 +3,7 @@ import { CircleAlert, LoaderCircle } from 'lucide-react'
 import ArtifactContent from 'src/components/artifacts/ArtifactContent'
 import ArtifactError from 'src/components/artifacts/ArtifactError'
 import { fixRequestOf } from 'src/components/artifacts/artifactUtils'
+import { useIFrameMessageManager } from 'src/authentication/context/IFrameMessageManagerContext'
 
 // a tool error in plain words; the code stays small, for support
 const errorText = error =>
@@ -23,6 +24,8 @@ const errorText = error =>
 const WidgetCard = ({ call, isLatest, onAsk }) => {
   const { args, shown, error, pending } = call
   const [raised, setRaised] = useState(null) // the widget's first unhandled error
+  // in a website's chat, the website's own photos may show: its origin, once the website itself answered from it
+  const { siteOrigin } = useIFrameMessageManager() ?? {}
   const title = args.title || 'the widget'
 
   if (error) {
@@ -52,6 +55,7 @@ const WidgetCard = ({ call, isLatest, onAsk }) => {
         fit
         minHeight={32}
         onError={setRaised}
+        imageOrigin={siteOrigin}
       />
       {raised && (
         <ArtifactError
