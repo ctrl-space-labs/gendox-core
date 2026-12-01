@@ -213,9 +213,20 @@ class CompletionRuntimeContextResolverTest {
         when(artifactService.artifactsAllowedIn(publicThread)).thenReturn(false);
 
         List<AiTools> tools = resolver.withoutArtifactToolsInPublicThreads(List.of(tool("advanced_search"),
-                tool("create_artifact"), tool("read_artifact_data"), tool("show_widget")), publicThread);
+                tool("create_artifact"), tool("update_artifact"), tool("read_artifact"), tool("read_artifact_data"),
+                tool("show_widget")), publicThread);
 
-        assertEquals(List.of("advanced_search"), names(tools));
+        assertEquals(List.of("advanced_search", "show_widget"), names(tools));
+    }
+
+    @Test
+    void theWidgetToolAloneIsKept_withoutAskingWhetherTheThreadIsPublic() {
+        UUID thread = UUID.randomUUID();
+
+        List<AiTools> tools = resolver.withoutArtifactToolsInPublicThreads(List.of(tool("show_widget")), thread);
+
+        assertEquals(List.of("show_widget"), names(tools));
+        verify(artifactService, never()).artifactsAllowedIn(any());
     }
 
     @Test

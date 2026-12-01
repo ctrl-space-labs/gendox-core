@@ -56,6 +56,9 @@ public class CompletionRuntimeContextResolver {
     // widgets go with artifacts: the same skill brings them and the same plan allows them
     static final Set<String> ARTIFACT_TOOLS = Set.of(CreateArtifactTool.NAME, UpdateArtifactTool.NAME, ReadArtifactTool.NAME,
             ReadArtifactDataTool.NAME, ShowWidgetTool.NAME);
+    // what a public thread must not get: tools that store artifacts or read them back. A widget stores nothing
+    static final Set<String> STORED_ARTIFACT_TOOLS = Set.of(CreateArtifactTool.NAME, UpdateArtifactTool.NAME,
+            ReadArtifactTool.NAME, ReadArtifactDataTool.NAME);
 
     /**
      * Output tokens a completion gets at least when it may write an artifact.
@@ -403,19 +406,20 @@ public class CompletionRuntimeContextResolver {
     }
 
     /**
-     * No artifact tools in a public thread, where anyone who knows it may write: see ArtifactService.artifactsAllowedIn.
-     * Asked only when an artifact tool is offered at all.
+     * No stored-artifact tools in a public thread, where anyone who knows it may write: see
+     * ArtifactService.artifactsAllowedIn. A widget stays: it stores nothing and reaches no data.
+     * Asked only when such a tool is offered at all.
      */
     // package-private for tests
     List<AiTools> withoutArtifactToolsInPublicThreads(List<AiTools> tools, @Nullable UUID threadId) {
-        boolean offersArtifactTools = tools.stream()
+        boolean offersStoredArtifactTools = tools.stream()
                 .map(this::toolName)
-                .anyMatch(ARTIFACT_TOOLS::contains);
-        if (!offersArtifactTools || threadId == null || artifactService.artifactsAllowedIn(threadId)) {
+                .anyMatch(STORED_ARTIFACT_TOOLS::contains);
+        if (!offersStoredArtifactTools || threadId == null || artifactService.artifactsAllowedIn(threadId)) {
             return tools;
         }
         return tools.stream()
-                .filter(tool -> !ARTIFACT_TOOLS.contains(toolName(tool)))
+                .filter(tool -> !STORED_ARTIFACT_TOOLS.contains(toolName(tool)))
                 .collect(Collectors.toList());
     }
 

@@ -5,6 +5,7 @@ import { useAuth } from 'src/authentication/useAuth'
 import {
   MAIN_CHAT,
   chatActions,
+  fetchAgents,
   fetchThreads,
   hydrateAttachmentPreviews,
   loadThread,
@@ -55,6 +56,7 @@ export const useChatSession = ({ chatKey = MAIN_CHAT, organizationId, projectId,
   created.current = onThreadCreated
   const shown = useRef(null)
   shown.current = isLoadingMessages ? null : currentThread
+  const refetchedAgentsFor = useRef(null)
 
   useChatThreads(organizationId, { authProviderOption })
 
@@ -74,12 +76,18 @@ export const useChatSession = ({ chatKey = MAIN_CHAT, organizationId, projectId,
   useEffect(() => {
     if (!currentThread) return
     if (agents && currentThread.projectId !== currentThread.agent?.projectId) {
-      dispatch(chatActions.updateCurrentThreadWithAgent(chatKey))
+      // the agents are loaded once per organization: a project made since then (a new one) is not among them yet
+      const known = agents.some(agent => agent.projectId === currentThread.projectId)
+      if (known) dispatch(chatActions.updateCurrentThreadWithAgent(chatKey))
+      else if (currentThread.projectId && refetchedAgentsFor.current !== currentThread.projectId) {
+        refetchedAgentsFor.current = currentThread.projectId
+        dispatch(fetchAgents({ organizationId, token }))
+      }
     }
     if (threads && currentThread.threadId !== currentThread.thread?.id) {
       dispatch(chatActions.updateCurrentThreadWithThreadObj(chatKey))
     }
-  }, [currentThread, agents, threads, dispatch, chatKey])
+  }, [currentThread, agents, threads, dispatch, chatKey, organizationId, token])
 
   useEffect(() => {
     if (!newlyCreatedThreadId) return
