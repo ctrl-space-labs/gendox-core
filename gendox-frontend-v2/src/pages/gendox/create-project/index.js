@@ -62,6 +62,8 @@ const CreateProjectPage = () => {
       }
       await refreshProfile()
       setCreated(project)
+      // the sidebar names the agent in the URL: point it at the new one, not the agent selected before
+      router.replace(href('/gendox/create-project', { projectId: project.id }), undefined, { shallow: true })
     } catch (error) {
       toast.error(`Couldn’t create the agent. ${getErrorMessage(error)}`)
     } finally {
