@@ -14,7 +14,7 @@ import ConfirmDialog from 'src/components/ui/ConfirmDialog'
 import Dialog from 'src/components/ui/Dialog'
 
 // the services Gendox can hold settings for; `field` is the config key the backend reads.
-// Earth Engine needs a project to run at full rate; a Firecrawl key is optional (Gendox reads with its own account).
+// Earth Engine needs a project to run at full rate; Firecrawl reads websites with the organization's own key (whether Gendox has a key of its own depends on the installation, so the page promises none).
 const SERVICES = {
   GOOGLE_EARTH_ENGINE: {
     title: 'Google Earth Engine',
@@ -49,13 +49,13 @@ const SERVICES = {
     secret: true,
     about: 'Reads the websites you add under Integrations.',
     aboutSet: 'Pages are read with your Firecrawl account. Your plan’s monthly page allowance still applies.',
-    missing: 'Gendox uses its own account. Add your key to read with your own Firecrawl account instead.',
-    unset: 'Gendox’s account',
+    missing: 'Add your Firecrawl API key to read websites with your own Firecrawl account.',
+    unset: 'Not set up',
     setUp: 'Use my key',
     change: 'Change key',
     removeTitle: 'Remove your Firecrawl key?',
     saved: 'Saved. Websites are now read with your Firecrawl account.',
-    removeText: 'Websites are read with Gendox’s account again.'
+    removeText: 'Websites will no longer be read with your Firecrawl account.'
   }
 }
 

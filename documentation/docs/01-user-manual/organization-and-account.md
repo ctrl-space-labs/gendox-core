@@ -73,7 +73,7 @@ By default, every provider (OpenAI, Anthropic, Gemini, Mistral, Groq, Cohere, Vo
 Outside services your agents and tasks can use:
 
 - **Google Earth Engine**: used by [Earth observation](../06-earth-observation/02-user-guide.md) tasks. Set up your own Google Cloud project to bill Earth Engine usage to it ([GEE project setup](../06-earth-observation/05-gee-project-setup.md)); without one, tasks run on a shared, rate-limited tier.
-- **Firecrawl**: reads the websites you add as knowledge. Gendox uses its own account; **Use my key** reads with your own Firecrawl account instead.
+- **Firecrawl**: reads the websites you add as knowledge, with your own Firecrawl account. Add its API key with **Use my key**.
 
 ![Connected services](./img/v2/org-connectors.jpg)
 
