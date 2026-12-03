@@ -1108,7 +1108,18 @@ async function _streamCompletion(context) {
       }
     )
     if (response.status === 202) {
-      completionEvent(dispatch, chatKey, projectId, 'status', { ...response.data, requestId })
+      const data = { ...response.data, requestId }
+      // A tool result sent again after the host page changed can find the turn already over. Its answer was saved
+      // after this page loaded the thread, so the status comes with the messages, as when a turn is recovered.
+      if (!ACTIVE_COMPLETION_STATUSES.includes(data.status) && threadId) {
+        try {
+          const { messages } = await _fetchExistingThreadWithMessages(threadId, projectId, organizationId, dispatch, token)
+          data.messages = messages
+        } catch (_) {
+          // without them the status still ends the turn; the thread shows its answer when opened again
+        }
+      }
+      completionEvent(dispatch, chatKey, projectId, 'status', data)
     }
 
     return response
