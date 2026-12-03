@@ -49,7 +49,7 @@ Click **Write** to type or paste a document directly in Gendox. The editor uses 
 
 ### Connect WordPress
 
-From **Add website**, click **Back** to see all integration types, then **WordPress**. The Gendox WordPress plugin chooses which posts and pages each agent gets. See [WordPress plugin](../03-website-widget/04-wordpress-plugin.md).
+From **Add website**, click **Back** to see all integration types, then **WordPress**. The Gendox plugin for WordPress chooses which posts and pages each agent gets. See [Plugin for WordPress](../03-website-widget/04-wordpress-plugin.md).
 
 ![The integration types](./img/v2/integration-types.jpg)
 

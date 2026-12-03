@@ -13,7 +13,7 @@ Everything that belongs to the whole team is in the **organization**. Open it fr
 | [General](#general) | Name, invoice details, deleting the organization |
 | [Members](#members) | People, their roles, invitations, seats |
 | [Plan & usage](#plan--usage) | Your plan, what you used this period, its limits |
-| [API keys](#api-keys) | Keys for your apps and the WordPress plugin |
+| [API keys](#api-keys) | Keys for your apps and the plugin for WordPress |
 | [Model providers](#model-providers) | Your own keys for AI providers |
 | [Connected services](#connected-services) | Google Earth Engine, Firecrawl |
 
@@ -45,7 +45,7 @@ Shows your current plan, and how much of it you used this period: seats, agents,
 
 ## API keys
 
-API keys let your own apps, and the WordPress plugin, use the organization's agents. **A key has access to every agent in the organization**, so keep it secret.
+API keys let your own apps, and the plugin for WordPress, use the organization's agents. **A key has access to every agent in the organization**, so keep it secret.
 
 1. Click **Create key** and name it after where it will be used (for example, the website's address), so you know what to revoke later.
 2. Copy the key when it is shown.
@@ -99,7 +99,7 @@ Git repository and AWS S3 integrations are described in [Import Data Integration
 
 ![WordPress](./img/v2/wordpress.jpg)
 
-Full guide: [WordPress plugin](../03-website-widget/04-wordpress-plugin.md).
+Full guide: [Plugin for WordPress](../03-website-widget/04-wordpress-plugin.md).
 
 ---
 
