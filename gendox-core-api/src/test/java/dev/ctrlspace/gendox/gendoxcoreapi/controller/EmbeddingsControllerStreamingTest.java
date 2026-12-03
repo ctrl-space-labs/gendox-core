@@ -175,6 +175,29 @@ class EmbeddingsControllerStreamingTest {
     }
 
     @Test
+    void anAnonymousSessionGetsItsResumeTokenWithTheStartEvent() throws Exception {
+        when(turns.startToken(saved)).thenReturn("start-token");
+        MvcResult result = mvc.perform(post("/messages/completions").param("projectId", projectId.toString())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"value\":\"question\",\"stream\":true,\"clientToolResults\":true}"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        background.forEach(Runnable::run);
+
+        mvc.perform(asyncDispatch(result))
+                .andExpect(content().string(containsString("\"resumeToken\":\"start-token\"")));
+        verify(completions).getCompletionSearch(eq(saved), eq(project),
+                argThat(listener -> "start-token".equals(listener.getResumeToken())));
+    }
+
+    @Test
+    void aClientThatRunsNoToolsGetsNoResumeToken() throws Exception {
+        mvc.perform(post("/messages/completions").param("projectId", projectId.toString())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"value\":\"question\"}"))
+                .andExpect(status().isOk());
+        verify(turns, never()).startToken(any());
+    }
+
+    @Test
     void aToolResultThatIsNotTheLastReturnsTheWaitingStatus() throws Exception {
         when(turns.saveResult(threadId, "call", "{\"status\":\"shipped\"}", projectId, "session")).thenReturn(Optional.empty());
         when(turns.getStatus(threadId, "session")).thenReturn(CompletionStatusDTO.of(threadId, CompletionTurn.WAITING_FOR_TOOLS));

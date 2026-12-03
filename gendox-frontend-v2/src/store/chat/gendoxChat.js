@@ -1076,7 +1076,9 @@ async function _streamCompletion(context) {
           const previousSession = readCompletionSession(threadId)
           saveCompletionSession(threadId, {
             turnId,
-            ...(previousSession.turnId !== turnId ? { dispatchedCalls: [], approvalDecisions: {} } : {})
+            ...(previousSession.turnId !== turnId ? { dispatchedCalls: [], approvalDecisions: {} } : {}),
+            // an anonymous session gets its resume token as the turn starts, so a reload before it waits can answer
+            ...(data.resumeToken ? { resumeToken: data.resumeToken } : {})
           })
           if (previousSession.turnId && previousSession.turnId !== turnId) {
             for (const approval of getState().toolApprovals.pending) {

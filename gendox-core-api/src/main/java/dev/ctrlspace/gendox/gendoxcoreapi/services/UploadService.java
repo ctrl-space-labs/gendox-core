@@ -110,8 +110,12 @@ public class UploadService {
 
 
     public DocumentInstance upsertDocumentInstance(UUID projectId, DocumentInstanceDTO documentInstanceDTO, Boolean isMessageAttachment, @Nullable UUID threadId) throws GendoxException, IOException {
-        DocumentInstance existingInstance =
-                documentService.getDocumentByRemoteUrl(documentInstanceDTO.getOrganizationId(), documentInstanceDTO.getRemoteUrl());
+        // A knowledge document is looked up in its own project: content assigned to two projects (the same
+        // WordPress post for two agents) gets one instance in each, so removing it from one keeps the other.
+        // An attachment belongs to a thread, not to the project's documents.
+        DocumentInstance existingInstance = Boolean.TRUE.equals(isMessageAttachment)
+                ? documentService.getDocumentByRemoteUrl(documentInstanceDTO.getOrganizationId(), documentInstanceDTO.getRemoteUrl())
+                : documentService.getProjectDocumentByRemoteUrl(projectId, documentInstanceDTO.getRemoteUrl());
 
         if (existingInstance == null) {
             return createNewDocumentInstance(projectId, documentInstanceDTO, isMessageAttachment, threadId);

@@ -112,6 +112,32 @@ class CompletionTurnServiceTest {
     }
 
     @Test
+    void anAnonymousSessionGetsItsTokenWhenTheTurnStartsAndCanAnswerWithIt() throws Exception {
+        String token = service.startToken(question);
+        List<PendingCall> calls = List.of(new PendingCall("a", assistant.getId(), "lookup", "{}", "CLIENT", false));
+        CompletionTurn turn = service.suspend(question, assistant, calls, 1, token);
+
+        assertNotNull(token);
+        assertEquals(token, turn.getResumeToken());
+        assertNotEquals(token, turn.getSessionHash());
+        // a page reloaded before the turn waited holds only the start token: it sees the calls and answers them
+        assertEquals(1, service.getStatus(threadId, token).pendingCalls().size());
+        assertTrue(answer("a", "1", token).isPresent());
+    }
+
+    @Test
+    void noStartTokenForASignedInUserOrForATurnThatAlreadyExists() {
+        when(turnRepository.existsById(question.getId())).thenAnswer(invocation -> turns.containsKey(question.getId()));
+        suspendWithTwoCalls();
+        assertNull(service.startToken(question));
+
+        Message another = new Message();
+        another.setId(UUID.randomUUID());
+        when(securityUtils.getUserId()).thenReturn(UUID.randomUUID());
+        assertNull(service.startToken(another));
+    }
+
+    @Test
     void theTurnResumesOnlyWhenEveryCallHasAResult() throws Exception {
         String token = suspendWithTwoCalls().getResumeToken();
 

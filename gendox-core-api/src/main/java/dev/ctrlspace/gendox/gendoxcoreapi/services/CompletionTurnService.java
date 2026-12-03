@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -69,7 +70,17 @@ public class CompletionTurnService {
      */
     @Transactional
     public CompletionTurn suspend(Message userMessage, Message assistant, List<PendingCall> calls, int iteration) {
-        CompletionTurn turn = turnRepository.findById(userMessage.getId()).orElseGet(() -> newTurn(userMessage));
+        return suspend(userMessage, assistant, calls, iteration, null);
+    }
+
+    /**
+     * As {@link #suspend(Message, Message, List, int)}, for a turn whose anonymous session was given
+     * {@code startToken} when it started ({@link #startToken(Message)}); a new turn keeps that token's hash.
+     */
+    @Transactional
+    public CompletionTurn suspend(Message userMessage, Message assistant, List<PendingCall> calls, int iteration,
+                                  @Nullable String startToken) {
+        CompletionTurn turn = turnRepository.findById(userMessage.getId()).orElseGet(() -> newTurn(userMessage, startToken));
         turn.setAssistantMessageId(assistant.getId());
         turn.setStatus(CompletionTurn.WAITING_FOR_TOOLS);
         turn.setPendingCalls(new ArrayList<>(calls));
@@ -81,7 +92,7 @@ public class CompletionTurnService {
     }
 
     // The turn row reuses the id of its user message: one turn per user message
-    private CompletionTurn newTurn(Message userMessage) {
+    private CompletionTurn newTurn(Message userMessage, @Nullable String startToken) {
         CompletionTurn turn = new CompletionTurn();
         turn.setId(userMessage.getId());
         turn.setThreadId(userMessage.getThreadId());
@@ -90,11 +101,27 @@ public class CompletionTurnService {
         turn.setCreatedAt(Instant.now());
         turn.setActorId(securityUtils.getUserId());
         if (turn.getActorId() == null) {
-            String resumeToken = UUID.randomUUID() + "." + UUID.randomUUID();
+            String resumeToken = startToken != null ? startToken : newResumeToken();
             turn.setResumeToken(resumeToken);
             turn.setSessionHash(sha256(resumeToken));
         }
         return turn;
+    }
+
+    /**
+     * The resume token an anonymous session gets when its turn starts, so a page reloaded before the turn
+     * waits for tools can still answer them. Null for a signed-in user (checked by user), and for a turn that
+     * already exists: its session got its token before.
+     */
+    public @Nullable String startToken(Message userMessage) {
+        if (securityUtils.getUserId() != null || turnRepository.existsById(userMessage.getId())) {
+            return null;
+        }
+        return newResumeToken();
+    }
+
+    private static String newResumeToken() {
+        return UUID.randomUUID() + "." + UUID.randomUUID();
     }
 
     /**
@@ -174,7 +201,7 @@ public class CompletionTurnService {
      */
     public void fail(Message question) {
         try {
-            CompletionTurn turn = turnRepository.findById(question.getId()).orElseGet(() -> newTurn(question));
+            CompletionTurn turn = turnRepository.findById(question.getId()).orElseGet(() -> newTurn(question, null));
             turn.setStatus(CompletionTurn.FAILED);
             turn.setPendingCalls(new ArrayList<>());
             turnRepository.save(turn);

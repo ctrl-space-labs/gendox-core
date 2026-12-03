@@ -446,7 +446,8 @@ public class CompletionService {
 
                 // The turn stops here until the client posts the results.
                 if (!round.pending().isEmpty()) {
-                    CompletionTurn turn = completionTurnService.suspend(message, completionResponseMessage, round.pending(), iteration + 1);
+                    CompletionTurn turn = completionTurnService.suspend(message, completionResponseMessage, round.pending(), iteration + 1,
+                            listener.getResumeToken());
                     listener.onWaitingForTools(turn);
                     return allResponseMessages;
                 }
