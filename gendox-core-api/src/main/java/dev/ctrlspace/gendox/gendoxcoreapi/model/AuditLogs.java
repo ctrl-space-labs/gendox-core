@@ -68,6 +68,10 @@ public class AuditLogs {
     @Basic
     @Column(name = "reasoning_token_count")
     private Long reasoningTokenCount;
+    // The model that used tokenCount. No foreign key: it may point to a deleted model.
+    @Basic
+    @Column(name = "ai_model_id")
+    private UUID aiModelId;
 
     public Long getId() {
         return id;
@@ -185,16 +189,24 @@ public class AuditLogs {
         this.reasoningTokenCount = reasoningTokenCount;
     }
 
+    public UUID getAiModelId() {
+        return aiModelId;
+    }
+
+    public void setAiModelId(UUID aiModelId) {
+        this.aiModelId = aiModelId;
+    }
+
 
     @Override
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
         AuditLogs auditLogs = (AuditLogs) o;
-        return Objects.equals(id, auditLogs.id) && Objects.equals(projectId, auditLogs.projectId) && Objects.equals(userId, auditLogs.userId) && Objects.equals(tokenCount, auditLogs.tokenCount) && Objects.equals(type, auditLogs.type) && Objects.equals(traceId, auditLogs.traceId) && Objects.equals(spanId, auditLogs.spanId) && Objects.equals(organizationId, auditLogs.organizationId) && Objects.equals(auditValue, auditLogs.auditValue) && Objects.equals(createdAt, auditLogs.createdAt) && Objects.equals(updatedAt, auditLogs.updatedAt) && Objects.equals(createdBy, auditLogs.createdBy) && Objects.equals(updatedBy, auditLogs.updatedBy) && Objects.equals(cachedTokenCount, auditLogs.cachedTokenCount) && Objects.equals(reasoningTokenCount, auditLogs.reasoningTokenCount);
+        return Objects.equals(id, auditLogs.id) && Objects.equals(projectId, auditLogs.projectId) && Objects.equals(userId, auditLogs.userId) && Objects.equals(tokenCount, auditLogs.tokenCount) && Objects.equals(type, auditLogs.type) && Objects.equals(traceId, auditLogs.traceId) && Objects.equals(spanId, auditLogs.spanId) && Objects.equals(organizationId, auditLogs.organizationId) && Objects.equals(auditValue, auditLogs.auditValue) && Objects.equals(createdAt, auditLogs.createdAt) && Objects.equals(updatedAt, auditLogs.updatedAt) && Objects.equals(createdBy, auditLogs.createdBy) && Objects.equals(updatedBy, auditLogs.updatedBy) && Objects.equals(cachedTokenCount, auditLogs.cachedTokenCount) && Objects.equals(reasoningTokenCount, auditLogs.reasoningTokenCount) && Objects.equals(aiModelId, auditLogs.aiModelId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, projectId, userId, tokenCount, type, traceId, spanId, organizationId, auditValue, createdAt, updatedAt, createdBy, updatedBy, cachedTokenCount, reasoningTokenCount);
+        return Objects.hash(id, projectId, userId, tokenCount, type, traceId, spanId, organizationId, auditValue, createdAt, updatedAt, createdBy, updatedBy, cachedTokenCount, reasoningTokenCount, aiModelId);
     }
 }

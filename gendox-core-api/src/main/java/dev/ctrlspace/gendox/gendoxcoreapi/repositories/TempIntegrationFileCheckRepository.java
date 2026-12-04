@@ -53,8 +53,9 @@ public interface TempIntegrationFileCheckRepository extends JpaRepository<TempIn
 
 
     /**
-     * Finds DocumentInstance IDs to delete: API integration docs in the given projects
-     * that are no longer present in TempIntegrationFileCheck for this integration.
+     * Finds DocumentInstance IDs to delete: this site's content, in any project of the organization, that this run
+     * no longer lists for that project. A project the site no longer lists at all (its last post was removed) is
+     * included; content of another site of the organization is not (its remote URL starts differently).
      */
     @Query(nativeQuery = true, value = """
             SELECT DISTINCT di.id
@@ -67,14 +68,16 @@ public interface TempIntegrationFileCheckRepository extends JpaRepository<TempIn
                     ON temp.project_id = pd.project_id
                         AND temp.content_id = di.content_id
                         AND temp.integration_id = :integrationId
+                        AND temp.trace_id = :traceId
             WHERE di.organization_id = :organizationId
               AND t.name = 'API_INTEGRATION_FILE'
+              AND LEFT(di.remote_url, CHAR_LENGTH(:contentUrlPrefix)) = :contentUrlPrefix
               AND temp.id IS NULL
-              AND pd.project_id IN (:projectIds)
             """)
-    List<UUID> findDocsToDeleteByOrganizationId(@Param("integrationId") UUID integrationId,
-                                                @Param("organizationId") UUID organizationId,
-                                                @Param("projectIds") List<UUID> projectIds);
+    List<UUID> findSiteDocsToDelete(@Param("integrationId") UUID integrationId,
+                                    @Param("traceId") String traceId,
+                                    @Param("organizationId") UUID organizationId,
+                                    @Param("contentUrlPrefix") String contentUrlPrefix);
 
 
 

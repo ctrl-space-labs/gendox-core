@@ -446,7 +446,8 @@ public class CompletionService {
 
                 // The turn stops here until the client posts the results.
                 if (!round.pending().isEmpty()) {
-                    CompletionTurn turn = completionTurnService.suspend(message, completionResponseMessage, round.pending(), iteration + 1);
+                    CompletionTurn turn = completionTurnService.suspend(message, completionResponseMessage, round.pending(), iteration + 1,
+                            listener.getResumeToken());
                     listener.onWaitingForTools(turn);
                     return allResponseMessages;
                 }
@@ -540,6 +541,7 @@ public class CompletionService {
                 .map(u -> u.getPromptTokensDetail())
                 .map(d -> d.getCachedTokens())
                 .orElse(0));
+        requestAuditLogs.setAiModelId(runtimeContext.completionModel().getId());
         requestAuditLogs.setProjectId(runtimeContext.projectId());
         requestAuditLogs.setOrganizationId(runtimeContext.organizationId());
         auditLogsService.saveAuditLogs(requestAuditLogs);
@@ -550,6 +552,7 @@ public class CompletionService {
                 .map(u -> u.getCompletionTokensDetail())
                 .map(d -> d.getReasoningTokens())
                 .orElse(0));
+        completionAuditLogs.setAiModelId(runtimeContext.completionModel().getId());
         completionAuditLogs.setProjectId(runtimeContext.projectId());
         completionAuditLogs.setOrganizationId(runtimeContext.organizationId());
         auditLogsService.saveAuditLogs(completionAuditLogs);

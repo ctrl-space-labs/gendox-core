@@ -108,6 +108,11 @@ public class DocumentService {
                 .orElse(null);
     }
 
+    /** The project's own instance of the content at {@code remoteUrl}, or null when the project has none. */
+    public DocumentInstance getProjectDocumentByRemoteUrl(UUID projectId, String remoteUrl) {
+        return documentInstanceRepository.findByProjectIdAndRemoteUrl(projectId, remoteUrl).orElse(null);
+    }
+
     public DocumentInstance getDocumentByRemoteUrl(UUID organizationId, String remoteUrl) throws GendoxException {
         return documentInstanceRepository.findByOrganizationIdAndRemoteUrl(organizationId, remoteUrl)
                 .orElse(null);

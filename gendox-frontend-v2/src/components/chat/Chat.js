@@ -479,7 +479,12 @@ const Chat = ({
     inputRef.current?.focus()
   }
 
-  const groupedThreads = useMemo(() => groupThreadsByDate(threads || []), [threads])
+  // the drawer belongs to one agent's widget: the organization's other agents keep their conversations to themselves
+  const drawerProjectId = currentThread?.projectId || projectId
+  const groupedThreads = useMemo(
+    () => groupThreadsByDate((threads || []).filter(thread => !drawerProjectId || thread.agent?.projectId === drawerProjectId)),
+    [threads, drawerProjectId]
+  )
   const lastTurnIndex = turns.length - 1
   const turnActive = isBusy || ACTIVE_COMPLETION_STATUSES.includes(completionStatus)
 

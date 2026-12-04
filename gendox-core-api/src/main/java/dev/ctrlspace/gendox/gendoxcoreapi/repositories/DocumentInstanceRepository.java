@@ -25,6 +25,19 @@ public interface DocumentInstanceRepository extends JpaRepository<DocumentInstan
 
     Optional<DocumentInstance> findByOrganizationIdAndRemoteUrl(UUID organizationId, String remoteUrl);
 
+    // A project's own copy of a document: the same remote content can be in several projects, one instance each
+    @Query(nativeQuery = true, value = """
+            SELECT di.*
+            FROM gendox_core.document_instance di
+                INNER JOIN gendox_core.project_documents pd ON pd.document_id = di.id
+            WHERE pd.project_id = :projectId
+              AND di.remote_url = :remoteUrl
+            ORDER BY di.updated_at DESC
+            LIMIT 1
+            """)
+    Optional<DocumentInstance> findByProjectIdAndRemoteUrl(@Param("projectId") UUID projectId,
+                                                           @Param("remoteUrl") String remoteUrl);
+
 
     @Query(nativeQuery = true, value = "SELECT di.* " +
             "FROM gendox_core.document_instance di " +

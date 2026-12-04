@@ -34,6 +34,16 @@ const hostContextOf = element => {
   return { theme: style.getPropertyValue('--scheme').trim() === 'light' ? 'light' : 'dark', styles: { variables } }
 }
 
+// the shell, told which server its images may come from: an https origin, or none
+const shellFor = imageOrigin => {
+  try {
+    const origin = imageOrigin ? new URL(imageOrigin) : null
+    if (origin?.protocol === 'https:') return `${SHELL}?images=${encodeURIComponent(origin.origin)}`
+  } catch (_) {}
+
+  return SHELL
+}
+
 const openLink = url => {
   let target
   try {
@@ -62,6 +72,8 @@ const openLink = url => {
  * @param onError({ message, line }) - the artifact's first unhandled error; null again when other content is shown
  * @param artifactId, capabilities - a stored artifact and what it declared: its data and who is viewing reach it
  *   through gendox.use (gendox-core#600); without them, as for a widget or a public page, it gets nothing
+ * @param imageOrigin - the one server it may load images from: only a widget in a website's chat, which shows that
+ *   website's own photos. A stored artifact, which can reach data, never gets one
  */
 const ArtifactFrame = ({
   kind,
@@ -72,7 +84,8 @@ const ArtifactFrame = ({
   maxHeight,
   onError,
   artifactId,
-  capabilities
+  capabilities,
+  imageOrigin
 }) => {
   const frameRef = useRef(null)
   const { user } = useAuth() ?? {}
@@ -201,7 +214,7 @@ const ArtifactFrame = ({
   return (
     <iframe
       ref={frameRef}
-      src={SHELL}
+      src={artifactId ? SHELL : shellFor(imageOrigin)}
       title={title}
       sandbox='allow-scripts'
       referrerPolicy='no-referrer'

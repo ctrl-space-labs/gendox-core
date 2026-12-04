@@ -105,6 +105,7 @@ class CompletionServiceLoopTest extends CompletionServiceFixture {
         for (AuditLogs log : logs.getAllValues()) {
             assertEquals(project.getId(), log.getProjectId());
             assertEquals(project.getOrganizationId(), log.getOrganizationId());
+            assertEquals(model.getId(), log.getAiModelId());
         }
     }
 
@@ -385,7 +386,7 @@ class CompletionServiceLoopTest extends CompletionServiceFixture {
         List<Message> messages = service.getCompletion(question, List.of(), project, null, null, new CompletionListener(true));
 
         assertEquals(List.of("assistant"), roles(messages));
-        verify(completionTurnService).suspend(eq(question), eq(messages.getFirst()), anyList(), eq(1));
+        verify(completionTurnService).suspend(eq(question), eq(messages.getFirst()), anyList(), eq(1), any());
     }
 
     // ------------------------------------------------------------------ the listener

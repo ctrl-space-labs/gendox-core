@@ -24,7 +24,7 @@ Give an agent your files, websites or WordPress content and tell it how to behav
 | Ask the same questions of many documents | **Document insights** tasks | [Document Insights](./07-document-insights/01-document-insights.md) |
 | Turn scans into text or structured data | **Digitization** tasks | [Document Digitization](./08-document-digitization/01-document-digitization.md) |
 | Analyse satellite imagery | **Earth observation** tasks | [Earth Observation](./06-earth-observation/02-user-guide.md) |
-| Make your website agentic: an agent that answers and acts on the page | The chat **widget** with tools, or the **WordPress** plugin | [Website Widget](./03-website-widget/01-website-widget-installation.md) |
+| Make your website agentic: an agent that answers and acts on the page | The chat **widget** with tools, or the **plugin for WordPress** | [Website Widget](./03-website-widget/01-website-widget-installation.md) |
 | Call the agent from your app | The **API** with an API key | [Gendox API](./02-api/01-gendox-api.md) |
 | Work as a team | **Organizations**, **members** and **roles** | [Invite people](./01-user-manual/invite-user.md) |
 
@@ -82,7 +82,7 @@ For WordPress, also install `gendox-wordpress-integration` (one `SKILL.md`) next
 | Skill | What it covers |
 |-------|---------------|
 | <a href="/skills/gendox-widget-integration/SKILL.md" target="_self">gendox-widget-integration</a> | Embed the Gendox chat widget, wire up local page context, and register browser-side agent tools. See the [Website Widget docs](./03-website-widget/01-website-widget-installation.md) for the descriptive human guides. |
-| <a href="/skills/gendox-wordpress-integration/SKILL.md" target="_self">gendox-wordpress-integration</a> | Set up the Gendox WP AI Agent plugin, and register agent tools/local context on WordPress specifically. See the [WordPress Plugin docs](./03-website-widget/04-wordpress-plugin.md) for the descriptive human guide. |
+| <a href="/skills/gendox-wordpress-integration/SKILL.md" target="_self">gendox-wordpress-integration</a> | Set up the Gendox WP AI Agent plugin, and register agent tools/local context on WordPress specifically. See the [Plugin for WordPress docs](./03-website-widget/04-wordpress-plugin.md) for the descriptive human guide. |
 
 ### How to invoke a skill
 

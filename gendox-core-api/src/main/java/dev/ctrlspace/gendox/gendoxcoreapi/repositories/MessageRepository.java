@@ -63,6 +63,11 @@ public interface MessageRepository extends JpaRepository<Message, UUID>, Queryds
                         ROW_NUMBER() OVER (PARTITION BY thread_id ORDER BY created_at DESC) AS row_number
                     FROM gendox_core.message
                     WHERE thread_id IN :threadIds
+                      -- the preview line of a conversation: what a person reads, never a tool call or a tool result
+                      AND role IN ('user', 'assistant')
+                      AND (tool_calls IS NULL OR jsonb_typeof(tool_calls) <> 'array' OR jsonb_array_length(tool_calls) = 0)
+                      AND COALESCE(TRIM(value), '') <> ''
+                      AND (name IS NULL OR name <> 'completion_limit_warning')
                 )
                 SELECT id,
                         value,

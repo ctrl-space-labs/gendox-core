@@ -69,5 +69,5 @@ The same agent can answer:
 
 - **On every page of the app**, through the [Gendox assistant](./workspace-tour.md#gendox-assistant).
 - **In the Try it panel** of the agent's Behavior settings, to test changes before visitors see them ([Configure the agent](./configure-the-agent.md#behavior)).
-- **On your website**, through the chat widget or the WordPress plugin ([Deploy](./configure-the-agent.md#deploy)).
+- **On your website**, through the chat widget or the plugin for WordPress ([Deploy](./configure-the-agent.md#deploy)).
 - **From your own app**, through the API ([Gendox API](../02-api/01-gendox-api.md)).

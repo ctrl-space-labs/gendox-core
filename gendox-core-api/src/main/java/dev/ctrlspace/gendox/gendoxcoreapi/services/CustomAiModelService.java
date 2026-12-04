@@ -250,7 +250,7 @@ public class CustomAiModelService {
         model.setAiModelType(typeService.getByCategoryAndName("AI_MODEL_TYPE", type));
         // Gendox does not pay for the organization's own models, so every plan can use them
         model.setModelTierType(typeService.getByCategoryAndName("MODEL_TIER", "FREE_MODEL"));
-        model.setPrice(BigDecimal.ZERO);
+        model.setInputPricePer1m(BigDecimal.ZERO);
         model.setSystemRoleName("system");
         applyEditableFields(model, request);
         return model;

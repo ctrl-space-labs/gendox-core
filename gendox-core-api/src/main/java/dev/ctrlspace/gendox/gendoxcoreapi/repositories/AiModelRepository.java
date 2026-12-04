@@ -45,7 +45,7 @@ public interface AiModelRepository extends JpaRepository<AiModel, UUID>, Queryds
     @EntityGraph(attributePaths = { "aiModelProvider", "modelTierType", "aiModelType", "apiType" })
     @Query("SELECT a FROM AiModel a WHERE a.aiModelProvider.id = :providerId and a.aiModelType.name = 'COMPLETION_MODEL' " +
             "and a.isActive = true and (a.organizationId = :organizationId or a.organizationId is null) " +
-            "ORDER BY a.price ASC NULLS LAST, a.name ASC")
+            "ORDER BY a.inputPricePer1m ASC, a.name ASC")
     List<AiModel> findActiveCompletionModelsByProviderCheapestFirst(@Param("providerId") UUID providerId,
                                                                     @Param("organizationId") UUID organizationId);
 
