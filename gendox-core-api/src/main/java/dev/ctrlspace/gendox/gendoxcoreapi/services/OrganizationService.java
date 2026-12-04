@@ -18,12 +18,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.ModelUsageDTO;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.OrganizationDailyUsageRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -42,6 +46,7 @@ public class OrganizationService {
     private AuditLogsService auditLogsService;
     private OrganizationProfileConverter organizationProfileConverter;
     private ApiKeyService apiKeyService;
+    private OrganizationDailyUsageRepository organizationDailyUsageRepository;
 
     @Value("${walt-id.default-key.type}")
     private String keyTypeName;
@@ -58,7 +63,8 @@ public class OrganizationService {
                                ProjectService projectService,
                                AuditLogsService auditLogsService,
                                OrganizationProfileConverter organizationProfileConverter,
-                               ApiKeyService apiKeyService) {
+                               ApiKeyService apiKeyService,
+                               OrganizationDailyUsageRepository organizationDailyUsageRepository) {
         this.organizationRepository = organizationRepository;
         this.userOrganizationService = userOrganizationService;
         this.organizationDidService = organizationDidService;
@@ -68,7 +74,22 @@ public class OrganizationService {
         this.auditLogsService = auditLogsService;
         this.organizationProfileConverter = organizationProfileConverter;
         this.apiKeyService = apiKeyService;
+        this.organizationDailyUsageRepository = organizationDailyUsageRepository;
 
+    }
+
+    /**
+     * The organization's usage per day, project and model, {@code from} and {@code to} included.
+     */
+    public List<ModelUsageDTO> getModelUsage(UUID organizationId, LocalDate from, LocalDate to) throws GendoxException {
+        if (from.isAfter(to) || from.plusYears(1).isBefore(to)) {
+            throw new GendoxException("INVALID_USAGE_RANGE", "The range must be at most a year, start date first", HttpStatus.BAD_REQUEST);
+        }
+        return organizationDailyUsageRepository.findModelUsage(organizationId, from, to).stream()
+                .map(row -> new ModelUsageDTO((LocalDate) row[0], (UUID) row[1], (String) row[2], (String) row[3],
+                        ((Number) row[4]).longValue(), ((Number) row[5]).longValue(), ((Number) row[6]).longValue(),
+                        ((Number) row[7]).longValue(), (BigDecimal) row[8]))
+                .toList();
     }
 
     /**

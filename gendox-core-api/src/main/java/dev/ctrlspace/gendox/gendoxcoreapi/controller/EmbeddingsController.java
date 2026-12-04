@@ -275,7 +275,7 @@ public class EmbeddingsController {
             return ResponseEntity.accepted().body(response);
         }
 
-        return respond(completionRequestDTO.isStream(), completionRequestDTO.isClientToolResults(), savedMessage, listener -> {
+        return respond(completionRequestDTO.isStream(), completionRequestDTO.isClientToolResults(), completionRequestDTO.isApprovals(), savedMessage, listener -> {
             cancelled.forEach(listener::onMessage);
             return completionService.getCompletionSearch(savedMessage, project, listener);
         });
@@ -295,7 +295,7 @@ public class EmbeddingsController {
 
         CompletionTurn turn = resumed.get();
         Message question = messageService.getMessageById(turn.getUserMessageId());
-        return respond(toolResult.isStream(), true, question, listener -> completionService.resumeCompletionSearch(turn, listener));
+        return respond(toolResult.isStream(), true, true, question, listener -> completionService.resumeCompletionSearch(turn, listener));
     }
 
     @PreAuthorize("(@securityUtils.hasAuthority('OP_READ_DOCUMENT', 'getRequestedThreadIdFromPathVariable') && @securityUtils.hasThreadMemberAccess(#threadId)) || @securityUtils.isPublicThread(#threadId)")
@@ -311,7 +311,7 @@ public class EmbeddingsController {
      * Answers with JSON, or with Server-Sent Events while the completion runs in the background,
      * where it continues even if the browser goes away.
      */
-    private ResponseEntity<?> respond(boolean stream, boolean waitsForClientTools, Message question,
+    private ResponseEntity<?> respond(boolean stream, boolean waitsForClientTools, boolean answersApprovals, Message question,
                                       SseCompletionListener.ChatCompletion completion) throws Exception {
         // A turn that fails is saved as FAILED, so a reloaded page sees it at once instead of a turn still running
         SseCompletionListener.ChatCompletion recordsFailure = listener -> {
@@ -323,12 +323,14 @@ public class EmbeddingsController {
             }
         };
         // An anonymous session gets its resume token now: a page reloaded before the turn waits can still answer
-        String resumeToken = waitsForClientTools ? completionTurnService.startToken(question) : null;
+        String resumeToken = waitsForClientTools || answersApprovals ? completionTurnService.startToken(question) : null;
         if (!stream) {
-            return ResponseEntity.ok(recordsFailure.run(new CompletionListener(waitsForClientTools, resumeToken)));
+            return ResponseEntity.ok(recordsFailure.run(new CompletionListener(waitsForClientTools, resumeToken)
+                    .answeringApprovals(answersApprovals)));
         }
 
         SseCompletionListener events = new SseCompletionListener(question, waitsForClientTools, resumeToken);
+        events.answeringApprovals(answersApprovals);
         taskExecutor.execute(new DelegatingSecurityContextRunnable(() -> events.run(recordsFailure)));
         return ResponseEntity.ok()
                 .contentType(MediaType.TEXT_EVENT_STREAM)

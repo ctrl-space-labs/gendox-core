@@ -18,15 +18,15 @@ else here is a primitive it reuses.
 
 **Status, 2026-12-04:** CORE-1 through CORE-4 (#579), SRCH-1 and SRCH-3 (#550, #559), SEC-1 (#561), the
 desktop app (CLIENT-2; its signed releases are handled separately), artifacts and widgets (ART-1, ART-2: #568, #569, #570, #600) and web
-search (SRCH-4, #599) are implemented. APPR-1 is implemented for the tools the app or page runs, and APPR-2 for those
-tools: the switch on Agent → Tools and the approval card. The mobile apps have development builds (CLIENT-3a). PACK-1
-is partly implemented: agent definitions export as JSON or YAML; import and connection requirements remain pending.
-Outside the task list, organizations can add their own and local models (#597), and every token count in the audit
-log now names its model (groundwork for GOV-2). Other roadmap tasks remain pending. Each workstream
+search (SRCH-4, #599), steering during a turn (CORE-5), approval before a tool runs (APPR-1, APPR-2), usage (GOV-2)
+and agent import (PACK-1, apart from the connections an agent needs) are implemented. The mobile apps have development
+builds (CLIENT-3a). Outside the task list, organizations can add their own and local models (#597). Other roadmap
+tasks remain pending. Each workstream
 gets its own plan file in `.ai/` before code is written; once a plan is implemented, its file is removed and what
 remains of it is kept in this roadmap.
 
-This status reflects committed code on `feature-agent-platform-roadmap`; uncommitted changes are not counted. "Done" below means implemented, with the remaining validation stated separately; it does not imply a
+This status reflects committed code on `feature-approval-usage-import`, which branches from
+`feature-agent-platform-roadmap`; uncommitted changes are not counted. "Done" below means implemented, with the remaining validation stated separately; it does not imply a
 release or that the corresponding GitHub issue is closed.
 
 | Task | State | Commit evidence |
@@ -34,12 +34,14 @@ release or that the corresponding GitHub issue is closed.
 | CORE-1 … CORE-4 | Done (2026-11-11) | `36b77d20` (loop tests), `dff7944a` (runtime resolver), `9f8839bd` (tool execution and unknown-tool result). |
 | SRCH-1 | Done (2026-11-14) | `8fd48244`, `7fa123ef`, `ae3f8083`: thread file listings, automatic `gendox-files` skill, document-tool access, `list_files`, `view_page` and sub-agent file context. |
 | SRCH-3 | Done (2026-11-14) | `8fd48244`, `7fa123ef`, `ae3f8083`: modified time and line ranges in search hits, file metadata in section templates, and the updated date on v2 citations. |
-| PACK-1 | Partial (2026-11-12) | `0ba53f4e`, `fd2cf34b`, `7a2986fa`: JSON/YAML export, v2 preview and download, YAML string preservation and Jackson 3 compatibility. Import and connection requirements remain pending. |
+| PACK-1 | Done except connection requirements (2026-12-04) | `0ba53f4e`, `fd2cf34b`, `7a2986fa`: JSON/YAML export, v2 preview and download. `dae7054d`: import of a definition as a new agent (#567). Declaring the connections an agent needs waits for CONN-1. |
 | SEC-1 | Done (2026-11-17) | `301c3fa3`, `5acd8e18`: every stored secret encrypted two-way, API keys found by hash and revealed on request, a re-encryption job. Operator guide: `documentation/docs/05-maintenance/secrets-encryption.md`. |
-| APPR-1 | Partial (2026-11-21) | `f5753268`: `ai_tools.requires_approval` and one approval flow for `CLIENT` and `ACTION` tools and for desktop commands; a declined call runs nothing. Approval of server-side tools remains pending. |
+| APPR-1 | Done (2026-12-04) | `f5753268`: `ai_tools.requires_approval` and one approval flow for `CLIENT` and `ACTION` tools and for desktop commands. `dae7054d`: tools Gendox runs too; an allowed call runs when the turn resumes. A declined call runs nothing. |
 | CLIENT-2 | Done (2026-11-22) | `f3dfc900`, `7b1e55a4`, `6f387242`, `5c6ed60a`, `f5753268`, `08134bbb`: the Tauri shell (#584), `run_command` (#585, #592), settings and allowed folders (#589), notifications, tray, deep links and launch at login (#590), system-browser sign-in and session renewal (#591, #593). Signed releases and updates (#586–#588) are handled separately, outside this roadmap; the checks by hand listed under CLIENT remain. |
 | CLIENT-3a | Done (2026-11-22, polished 2026-11-23) | `ad79fe26`, `362e82a1`, `9ee0883b`, `b8ccfd2f`: iOS and Android development builds from the same Tauri project, phone-sized chat, Android tester APKs, safe areas, swipeable workspace tabs and a Server quick action on the app icon (#595). |
-| APPR-2 | Partial (2026-11-21) | `f5753268`, `a19a38c2`: "Ask before running" on Agent → Tools for client and action tools, one approval card for the chat and the desktop app; a pending call and its decision survive navigation (#518). The card in the embedded chat and server-side tools wait for APPR-1. |
+| APPR-2 | Done (2026-12-04) | `f5753268`, `a19a38c2`, `dae7054d`: "Ask before running" on Agent → Tools for every tool, one approval card for the web app, the embedded chat and the desktop app; a pending call and its decision survive navigation (#518). |
+| CORE-5 | Done (2026-12-04) | `dae7054d`: a message sent while a turn runs stops it and starts a new turn; the v2 input stays open. |
+| GOV-2 | Done (2026-12-04) | `dae7054d`: `daily_model_usage`, filled by the audit log batch with `organization_daily_usage`; `GET /organizations/{id}/usage`; Organization → Usage (#531). |
 | ART-1, ART-2 | Done (2026-11-26) | `59d492a4`, `0c01d248`, `3838fa14`, `d0aa7174`, `9c9791ce`, `3750915a`, `4e98417e`: artifacts with versions, the Artifacts page, shared artifacts with roles, *Change it in a chat*, *Restore this version*, public links, artifact data, and widgets apart from artifacts (#568, #569, #570, #600). Plan: [issue-523-artifacts-2026-11-25.md](issue-523-artifacts-2026-11-25.md). |
 | SRCH-4 | Done (2026-11-29) | `2385b9bd`: `web_search` (Perplexity or Brave) and `web_page_read` (Firecrawl), a per-agent switch, a per-channel rule, the organization's own key, every search counted in the audit log (#599). Plan: [issue-599-web-search-2026-11-29.md](issue-599-web-search-2026-11-29.md). |
 
@@ -53,7 +55,7 @@ Also built between 2026-11-22 and 2026-12-04, outside the task list:
 - **Custom and local models per organization (#597).** An organization adds its own servers (a base URL and a key)
   with chat, embedding and rerank models on them, tested before they are saved.
 - **Usage groundwork.** `audit_logs.ai_model_id` records the model behind every token count; model prices are split
-  into input, cached and output per 1M tokens. GOV-2 reads these.
+  into input, cached and output per 1M tokens. GOV-2 is built on these.
 - **Deep Thinking is deprecated** in favour of the standard completion with streaming. Its endpoints remain, marked
   deprecated.
 - **The chat is sturdier:** waiting client calls and their approvals are recovered after navigation (#518); an
@@ -79,7 +81,7 @@ Checked in code and in the running `local-development-test` stack with the v2 fr
 | **Record of a turn** | Every assistant message, tool call and tool result is saved as a message in the thread. |
 | **Skills** | `SKILL.md` with `allowed-tools`, a system library, per-agent copies, `read_skill` on demand. System skills: `gendox-assistant` and `gendox-files`; the latter attaches automatically when the thread has files. A skill may list built-in tools only. |
 | **Knowledge** | Upload, write, crawled websites, WordPress, Git, S3, API integration. Google Drive and Dropbox exist as type names only. Search mode `ALWAYS` / `AUTO` / `OFF`, rerank, sources on answers. Thread uploads are listed in context and read through tools without embeddings; search hits include line ranges and modified time, and v2 citations show the updated date. |
-| **Agent definitions** | JSON/YAML export of behaviour, named models, settings, chat settings, tools and skills, with preview and download in v2. Import and connection requirements are pending (PACK-1). |
+| **Agent definitions** | JSON/YAML export of behaviour, named models, settings, chat settings, tools and skills, with preview and download in v2. A definition file creates a new agent (Create agent → Start from a file). Declaring the connections an agent needs is pending (PACK-1). |
 | **Tasks** | Document Insights, Digitization, Earth Observation; deep thinking as a Spring Batch job, deprecated since 2026-11-27 in favour of streaming completions. |
 | **Channels** | v2 web app (agent home is a dock of tabbed windows; its layout is kept in the browser; it can switch Gendox servers where allowed), chat on every page, white-label widget with host-page tools, WordPress plugin, REST API with API keys, Python SDK, the desktop app (macOS, Windows, Linux) and development builds for iOS and Android. Discord exists but is poorly implemented and tested: not a base to build on. |
 | **Org services** | `organization_connectors`, one row per organization and type: Google Earth Engine, Firecrawl, Perplexity, Brave Search. Model provider keys per organization. |
@@ -91,7 +93,7 @@ been rechecked):
 
 - **Done:** #519, #518, #493, #525, #503, #548, #549, #452, #521, #512, #527, #562, #542, #529.
 - **Implemented since review:** #559 / #550 attached documents (SRCH-1; validation limits above); #561 secrets at rest; #583 and its sub-issues, the desktop app apart from releases; #595 mobile development builds; #568, #569, #570, #600 artifacts and widgets; #599 web search; #597 custom and local models; #518 recovery of waiting client calls.
-- **Split export/import work:** #554 export is implemented; import is tracked separately in [#567](https://github.com/ctrl-space-labs/gendox-core/issues/567), open and assigned to `gyfantidis` as of 2026-11-14. PACK-1 remains partial; connection requirements are additional roadmap scope, not part of #567.
+- **Export and import:** #554 export and [#567](https://github.com/ctrl-space-labs/gendox-core/issues/567) import are implemented. Connection requirements are additional roadmap scope, not part of #567.
 - **Pending and used below:** #522 browser code execution, #523 artifacts phases 3 to 6 (#571–#574) and the follow-ups #601, #602, #604, #524 document generation, #528 speech, #530 MCP, #531 usage, #532 plugin architecture and adapters, #555 unanswered questions, #558 ask before running a tool (server-side tools), #563 visitor conversations, #564 search, #484 roles, #586–#588 desktop releases, #596 mobile sign-in.
 
 One gap found while reading the code: the chat inside the Gendox app does not answer `CLIENT` tool calls itself; only the embedded widget does, through its host page, and the desktop app, which runs `run_command` as a native host. The browser sandbox needs the web app to do it, so CODE-1 adds it.
@@ -104,7 +106,7 @@ Looked at: Meta Muse, xAI Grok Bot and Team Bots, ChatGPT Enterprise, Claude, Mi
 |---|---|---|
 | Connectors to work apps | Yes, the headline feature | No |
 | Custom connectors (MCP, or an API the user supplies) | Yes | Client-side tools only |
-| Approval before anything is sent, published or spent | Yes | For client tools and desktop commands; not server-side tools (#558) |
+| Approval before anything is sent, published or spent | Yes | Yes, for every tool (#558) |
 | Agent inside Slack / Teams with its own handle | Yes, Slack first | Discord, poorly |
 | Code execution, hosted VM or local | Yes | Local only: commands in the desktop app (#592); no server sandbox (#522) |
 | Artifacts and files (docx, xlsx, pptx, pdf, html) | Yes | Artifacts and widgets (#523); office files no (#524) |
@@ -113,7 +115,7 @@ Looked at: Meta Muse, xAI Grok Bot and Team Bots, ChatGPT Enterprise, Claude, Mi
 | Scheduled and triggered runs, notifications | Yes | Integration schedules only |
 | Shared skills, memory | Yes | Skills only |
 | Admin view of what agents did, usage | Yes | Partly |
-| Agent templates | Yes | Partial: JSON/YAML definition export (#554); import pending (#567) |
+| Agent templates | Yes | JSON/YAML definition export and import (#554, #567) |
 | Voice | Some | No (#528) |
 | Computer use | Muse, Manus | Not planned |
 
@@ -173,7 +175,7 @@ that touches a core file says which and why.
 
 ### Workstream CORE
 
-One owner, in series, reviewed line by line. Deliberately small. Done: #579 (implemented in the order CORE-1, CORE-3, CORE-2, CORE-4). CORE-5 was added on 2026-11-17 and is partly built.
+One owner, in series, reviewed line by line. Deliberately small. Done: #579 (implemented in the order CORE-1, CORE-3, CORE-2, CORE-4). CORE-5 was added on 2026-11-17 and is done.
 
 | Task | What | Why |
 |---|---|---|
@@ -181,7 +183,7 @@ One owner, in series, reviewed line by line. Deliberately small. Done: #579 (imp
 | CORE-2 | Tool execution moves out of `CompletionService` into one class, which is also the single place for the policy and security check. Per call it returns a result or pending. | Decision D5. Approval, MCP and code execution hook here instead of into the loop. |
 | CORE-3 | The `resolve*` family moves into a runtime-context resolver; the loop file keeps the loop and the chat entry points. | Decision D5. The file is 966 lines; the loop is about 150. |
 | CORE-4 | A tool name the model invents returns an error result to the model instead of ending the turn. | More tools from more sources make this common. |
-| CORE-5 | Steering during a turn. **Decided on 2026-12-04:** a message the user sends while a turn runs is sent at once; the running turn stops and a new turn starts with the message. (The first design queued the message into the running turn after its next tool round; it is dropped.) **Partial:** a new message already ends a turn that waits for tools: its unanswered calls are saved as cancelled (`CompletionTurnService.cancelWaitingTurn`). Left: while a turn is running, the v2 input is disabled; it should stay open, and sending should stop the running turn on the server and start the new one. | A long, tool-heavy turn can be corrected without waiting for it to finish. |
+| CORE-5 | Steering during a turn. **Decided on 2026-12-04:** a message the user sends while a turn runs is sent at once; the running turn stops and a new turn starts with the message. (The first design queued the message into the running turn after its next tool round; it is dropped.) **Done (2026-12-04):** the v2 input stays open while the agent works. A turn that waits for tools is cancelled by the new message (`CompletionTurnService.cancelWaitingTurn`); a running turn checks for a newer question in its thread before and after each model call and stops, without saving a reply to the older question. The model call already running is not interrupted, so its tokens are still spent. | A long, tool-heavy turn can be corrected without waiting for it to finish. |
 
 **Done on 2026-11-11.** `CompletionService` went from 966 to 533 lines. The runtime context is resolved by
 `CompletionRuntimeContextResolver`, tool calls run through `ToolExecutionService`, and 25 loop tests pin the behaviour.
@@ -197,8 +199,8 @@ New screens are in `gendox-frontend-v2` only. Task ids match the architecture ma
 
 ### APPROVAL — ask before a tool runs (#558)
 
-- **APPR-1 Backend.** `ai_tools.requires_approval`; a pending call waiting for a yes; the answer is a `role: "tool"` message on the existing endpoint; a declined call gives the model "declined by the user". Checked in the CORE-2 class. Waits for CORE-2. Implemented for `CLIENT` and `ACTION` tools and desktop commands (#592): the pending call carries its execution and whether it needs approval, and the approval card is shared by the chat and the desktop app. Server-side tools remain.
-- **APPR-2 v2.** "Ask before running" switch on Agent → Tools; an approval card in chat and widget with the tool and its arguments in readable form. Waits for APPR-1. Partial: the switch and the card exist for client and action tools (#592), and a decision survives navigation (#518). Server-side tools, such as `web_search`, follow APPR-1.
+- **APPR-1 Backend.** `ai_tools.requires_approval`; a pending call waiting for a yes; the answer is a `role: "tool"` message on the existing endpoint; a declined call gives the model "declined by the user". Checked in the CORE-2 class. Waits for CORE-2. **Done.** The pending call carries its execution (`CLIENT`, `ACTION` or `SERVER`) and whether it needs approval. An allowed `SERVER` call stays on the waiting turn and runs when the turn resumes. A client that runs no `CLIENT` tools (the web app) sends `approvals: true`, so a tool Gendox runs can still wait for its answer.
+- **APPR-2 v2.** "Ask before running" switch on Agent → Tools; an approval card in chat and widget with the tool and its arguments in readable form. **Done.** The switch is offered for every tool, Gendox's own included, and a decision survives navigation (#518). Later: "allow for this conversation".
 - Later: "allow for this conversation".
 
 ### CONNECT — connections to work apps
@@ -322,17 +324,17 @@ Both are implemented (#550, #559, 2026-11-14); remaining validation is listed at
 ### GOVERN (#531, #563, #555, #561, #484)
 
 - **GOV-1 Activity.** "What the agent did" per thread and per organization, read from the saved messages. No new table.
-- **GOV-2 Usage** (#531). The data is ready: the audit log names the model behind every token count, model prices are per 1M input, cached and output tokens, and web searches and page reads are counted. The screens are not built. **GOV-3 Visitor conversations** (#563, #555).
+- **GOV-2 Usage — Done** (#531). `daily_model_usage` keeps model calls, tokens and web searches per day, organization, project and model; the batch that fills `organization_daily_usage` from the audit log queue fills it too, so reports never read `audit_logs`. `GET /organizations/{id}/usage` returns those rows with an estimated cost at the models' current prices; Organization → Usage shows totals, tokens per day, and the figures by agent and by model. Later: usage measured against plan limits. **GOV-3 Visitor conversations** (#563, #555).
 - **GOV-4 Policies.** Which tool sources and connections an organization and an agent may use; enforced in the CORE-2 check.
 - **GOV-5.** Several roles per member (#484). The API keys part moved to SEC-1.
 - **SEC-1 Secrets at rest.** Every stored secret, API keys included, is encrypted two-way, with a key provider per deployment (environment, file, AWS KMS). Decided on 2026-11-13 in place of "API keys stored as a hash" (#561). Implemented; keys are listed in `GENDOX_SECRETS_KEYS`, the first one encrypts, and `secretsReencryptJob` moves stored values to it. Operator guide: `documentation/docs/05-maintenance/secrets-encryption.md`. CONN-1 can build on it.
 
 ### PACKS (#554 export, #567 import)
 
-- **PACK-1 — Partial.** Export and import an agent: behaviour, model, tools, skills, the connections it needs.
+- **PACK-1 — Done except connection requirements.** Export and import an agent: behaviour, model, tools, skills, the connections it needs.
   - **Done:** JSON/YAML definition export, including behaviour, named models, settings, chat settings, tools and skills; v2 preview, copy and download. Commits: `0ba53f4e`, `fd2cf34b`, `7a2986fa` (2026-11-12).
-  - **Pending:** import of a definition is tracked in [#567](https://github.com/ctrl-space-labs/gendox-core/issues/567): create a new agent from JSON/YAML, with a preview, model fallback, format-version and plan-limit checks, and transactional creation of its tools and skills. It excludes integrations and updating an existing agent. The file shape is an open decision to settle before import is built, per #554's export comment.
-  - **Additional roadmap scope:** declaration of the connections an agent needs. This is not included in #567. PACK-1 as a whole remains open.
+  - **Done: import** ([#567](https://github.com/ctrl-space-labs/gendox-core/issues/567), 2026-12-04). `POST /organizations/{id}/projects/definition` takes the export's JSON or YAML and creates a new agent as any new agent is created, then applies the file through the agent update, so the existing checks apply (models by name and plan tier, settings, chat settings, tools, skills); one transaction, so a refusal leaves no agent. Only `formatVersion` 1 is read. v2: Create agent → "Start from a file". The file keeps the export's shape. Not built: a preview before creating and a fallback for a model the organization can't use (it is refused), and updating an existing agent from a file.
+  - **Left:** declaration of the connections an agent needs, once connections exist (CONN-1). Not part of #567.
 - **PACK-2.** Skill packs for the domains Gendox is used in: contract review, financial analysis, historical ship-log digitization, briefing.
 
 ### MCP-SERVER (#530)
@@ -355,7 +357,7 @@ Both are implemented (#550, #559, 2026-11-14); remaining validation is listed at
 | Phase | Tasks |
 |---|---|
 | 0 | Done: CORE-1 … CORE-4, SRCH-1, SRCH-3, SEC-1. (APP-1 was folded into CODE-1 on 2026-12-04.) |
-| 1 | Done: ART-1, ART-2 (with widgets), SRCH-4 (added when built), CLIENT-2 (#583, moved from phase 2 on 2026-11-19; releases #586–#588 handled separately). Partial: CORE-5 (a waiting turn ends on a new message; a running one does not yet), APPR-1 and APPR-2 (client and action tools done; server-side tools left), PACK-1 (export done; import and connection requirements left). Not started: CONN-1, MCP-1, MCP-2, CODE-1, CHAN-1, GOV-1, GOV-2 (data ready), GOV-3. |
+| 1 | Done: CORE-5, APPR-1, APPR-2, ART-1, ART-2 (with widgets), SRCH-4 (added when built), CLIENT-2 (#583, moved from phase 2 on 2026-11-19; releases #586–#588 handled separately), GOV-2. Partial: PACK-1 (connection requirements left, waiting for CONN-1). Not started: CONN-1, MCP-1, MCP-2, CODE-1, CHAN-1, GOV-1, GOV-3. |
 | 2 | CONN-2, CONN-3, CONN-4, SKILL-1, SKILL-2, BOARD-1, BOARD-2, BOARD-3, RUN-1, RUN-2, RUN-3, MEM-1, CODE-2, ART-3, CHAN-2, CHAN-3, MCPS-1, PACK-2, SRCH-2 |
 | 3 | DSS-1, CHAN-4, CLIENT-3 (3a done early, on 2026-11-22), CODE-3, VAULT-1, GOV-4, GOV-5, VOICE-1 |
 

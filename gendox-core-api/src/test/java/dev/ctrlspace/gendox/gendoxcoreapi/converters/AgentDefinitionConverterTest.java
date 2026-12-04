@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class AgentDefinitionConverterTest {
 
     private final ObjectMapper json = JsonMapper.builder().build();
-    private final AgentDefinitionConverter converter = new AgentDefinitionConverter(json);
+    private final AgentDefinitionConverter converter = new AgentDefinitionConverter(json, null);
 
     @Test
     void yamlReadsBackWithTheSameTypesAsJson() throws Exception {

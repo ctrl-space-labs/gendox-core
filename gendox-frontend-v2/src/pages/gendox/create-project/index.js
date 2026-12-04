@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import toast from 'react-hot-toast'
-import { ArrowRight, FilePenLine, Globe, Upload } from 'lucide-react'
+import { ArrowRight, FilePenLine, FileUp, Globe, Upload } from 'lucide-react'
 import useActiveScope from 'src/hooks/useActiveScope'
 import projectService from 'src/gendox-sdk/projectService'
 import { getErrorMessage } from 'src/utils/errorHandler'
@@ -38,6 +38,31 @@ const CreateProjectPage = () => {
   const [created, setCreated] = useState(null)
   const [firstKnowledge, setFirstKnowledge] = useState('upload')
 
+  const ready = async project => {
+    await refreshProfile()
+    setCreated(project)
+    // the sidebar names the agent in the URL: point it at the new one, not the agent selected before
+    router.replace(href('/gendox/create-project', { projectId: project.id }), undefined, { shallow: true })
+  }
+
+  // an exported agent definition, JSON or YAML
+  const createFromFile = async event => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setIsCreating(true)
+    try {
+      const text = await file.text()
+      const contentType = /\.ya?ml$/i.test(file.name) ? 'application/yaml' : 'application/json'
+      const response = await projectService.createProjectFromDefinition(organizationId, text, contentType, getToken())
+      await ready(response.data)
+    } catch (error) {
+      toast.error(`Couldn’t create the agent from ${file.name}. ${getErrorMessage(error)}`)
+    } finally {
+      setIsCreating(false)
+    }
+  }
+
   const create = async () => {
     if (!name.trim()) return setNameError(true)
     setIsCreating(true)
@@ -60,10 +85,7 @@ const CreateProjectPage = () => {
           )
           .catch(() => {})
       }
-      await refreshProfile()
-      setCreated(project)
-      // the sidebar names the agent in the URL: point it at the new one, not the agent selected before
-      router.replace(href('/gendox/create-project', { projectId: project.id }), undefined, { shallow: true })
+      await ready(project)
     } catch (error) {
       toast.error(`Couldn’t create the agent. ${getErrorMessage(error)}`)
     } finally {
@@ -87,7 +109,12 @@ const CreateProjectPage = () => {
             <h1>Create an agent</h1>
             <p className='muted' style={{ margin: '8px 0 24px' }}>
               An agent answers questions from the knowledge you give it, and shows where each answer comes from.
-              {organization ? ` It belongs to ${organization.name}.` : ''}
+              {organization ? ` It belongs to ${organization.name}.` : ''}{' '}
+              <label className='btn ghost s'>
+                <FileUp className='lucide' />
+                Start from a file
+                <input type='file' accept='.json,.yaml,.yml' hidden disabled={isCreating} onChange={createFromFile} />
+              </label>
             </p>
             <div className='card card-b form'>
               <fieldset className='lock' disabled={isCreating}>

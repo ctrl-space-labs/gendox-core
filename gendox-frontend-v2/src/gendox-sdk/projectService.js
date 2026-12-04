@@ -108,6 +108,23 @@ const updateProject = async (organizationId, projectId, updatedProjectPayload, t
  * @param token
  * @returns {Promise<axios.AxiosResponse<Project>>}
  */
+/**
+ * Create a new agent from a definition file
+ * @param organizationId
+ * @param file the file's text
+ * @param contentType application/json or application/yaml
+ * @param token
+ * @returns {Promise<axios.AxiosResponse<Project>>}
+ */
+const createProjectFromDefinition = async (organizationId, file, contentType, token) => {
+  return axios.post(apiRequests.createProjectFromDefinition(organizationId), file, {
+    headers: {
+      'Content-Type': contentType,
+      Authorization: `Bearer ${token}`
+    }
+  })
+}
+
 const createProject = async (organizationId, newProjectPayload, token) => {
   return axios.post(apiRequests.createProject(organizationId), newProjectPayload, {
     headers: {
@@ -212,6 +229,7 @@ export default {
   getProjectMembers,
   updateProject,
   createProject,
+  createProjectFromDefinition,
   addProjectMember,
   removeProjectMember,
   getAiModels,

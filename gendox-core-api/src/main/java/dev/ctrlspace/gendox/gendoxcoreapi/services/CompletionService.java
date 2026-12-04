@@ -183,6 +183,7 @@ public class CompletionService {
         CompletionRuntimeOverridesDTO overrides = chatOverrides(message, project).toBuilder()
                 .turnMessages(turnMessages(message))
                 .turnIterations(turn.getIteration())
+                .approvedToolCalls(CompletionTurnService.approvedCalls(turn))
                 .build();
         List<Message> completions = self.getCompletion(message, List.of(), project, null, overrides, listener);
 
@@ -370,6 +371,23 @@ public class CompletionService {
 
         List<Message> allResponseMessages = new ArrayList<>();
 
+        // Run the server tool calls the user allowed
+        if (overrides != null && overrides.getApprovedToolCalls() != null && !overrides.getApprovedToolCalls().isEmpty()) {
+            List<CompletionTurn.PendingCall> approved = overrides.getApprovedToolCalls();
+            Message assistant = messageService.getMessageById(approved.getFirst().messageId());
+            ToolExecutionService.ToolRound round = toolExecutionService.runApproved(assistant, approved, previousMessages,
+                    runtimeContext, () -> superseded(message, runtimeContext));
+            saveToolResponses(round.results(), message, runtimeContext, listener, allResponseMessages);
+            previousMessages.addAll(round.results());
+            if (!round.images().isEmpty()) {
+                previousMessages.add(AiModelMessage.builder()
+                        .role("user")
+                        .content("The images the tools returned, in the order of the calls.")
+                        .contentParts(round.images())
+                        .build());
+            }
+        }
+
         int iteration = resolveTurnIterations(overrides);
         // TODO: this indicate that is a deep thinking task, should be more explicit and not inferred by the presence cancelation token.
         boolean isDeepThinking = runtimeContext.cancellationToken() != null;
@@ -377,6 +395,11 @@ public class CompletionService {
         boolean answerOnly = iteration >= maxIterations;
 
         while (true) {
+            // A newer question in the thread stops this turn
+            if (superseded(message, runtimeContext)) {
+                logger.info("A newer message in thread {} stops this turn at iteration {}", message.getThreadId(), iteration);
+                return allResponseMessages;
+            }
             if (runtimeContext.cancellationToken() != null && runtimeContext.cancellationToken().isCancelled()) {
                 logger.info("Deep thinking cancelled, stopping completion loop at iteration {}", iteration);
                 throw new GendoxException("DEEP_THINKING_CANCELLED", "Deep thinking was cancelled", HttpStatus.CONFLICT);
@@ -402,6 +425,11 @@ public class CompletionService {
                     listener.deltas());
 
             saveCompletionAuditLogs(completionResponse, runtimeContext, completionRequestType, completionResponseType);
+            // The reply to a superseded question is not saved
+            if (superseded(message, runtimeContext)) {
+                logger.info("A newer message in thread {} stops this turn; the model's reply is dropped", message.getThreadId());
+                return allResponseMessages;
+            }
 
             var choice = completionResponse.getChoices().getFirst();
             String finishReason = choice.getFinishReason();
@@ -438,7 +466,7 @@ public class CompletionService {
 
                 boolean canWaitForClient = listener.waitsForClientTools();
                 ToolExecutionService.ToolRound round = toolExecutionService.run(completionResponseMessage, previousMessages,
-                        runtimeContext, listener, canWaitForClient);
+                        runtimeContext, listener, canWaitForClient, listener.answersApprovals());
                 List<AiModelMessage> toolResponseMessages = round.results();
 
                 // Save tool response messages.
@@ -556,6 +584,18 @@ public class CompletionService {
         completionAuditLogs.setProjectId(runtimeContext.projectId());
         completionAuditLogs.setOrganizationId(runtimeContext.organizationId());
         auditLogsService.saveAuditLogs(completionAuditLogs);
+    }
+
+    /**
+     * Whether a newer question was sent in the thread. Only chat turns are checked: deep thinking and
+     * sub-agents (with a cancellation token) are not.
+     */
+    private boolean superseded(Message question, CompletionRuntimeContext runtimeContext) {
+        if (runtimeContext.cancellationToken() != null || question.getThreadId() == null || question.getCreatedAt() == null
+                || (question.getRole() != null && !"user".equals(question.getRole()))) {
+            return false;
+        }
+        return messageService.hasNewerQuestion(question);
     }
 
     private static String toolChoice(int iteration, @Nullable CompletionRuntimeOverridesDTO overrides) {

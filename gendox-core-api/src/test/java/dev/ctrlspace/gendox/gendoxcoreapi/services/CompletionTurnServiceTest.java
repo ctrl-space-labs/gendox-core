@@ -283,4 +283,44 @@ class CompletionTurnServiceTest {
 
         assertDoesNotThrow(() -> service.fail(question));
     }
+
+    @Test
+    void anAllowedServerCallSavesNoResultAndTheTurnResumesWithIt() throws Exception {
+        String token = service.startToken(question);
+        List<PendingCall> calls = List.of(
+                new PendingCall("a", assistant.getId(), "lookup", "{}", "SERVER", true),
+                new PendingCall("b", assistant.getId(), "pick_file", "{}", "CLIENT", false));
+        service.suspend(question, assistant, calls, 1, token);
+
+        assertTrue(answer("a", "{\"approved\": true}", token).isEmpty());
+        assertTrue(savedMessages.isEmpty());
+        // only the client call is still waiting
+        assertEquals(List.of("b"), service.getStatus(threadId, token).pendingCalls().stream().map(PendingCall::id).toList());
+
+        CompletionTurn resumed = answer("b", "{\"file\":1}", token).orElseThrow();
+        assertEquals(CompletionTurn.RESUMED, resumed.getStatus());
+        assertEquals(List.of("a"), CompletionTurnService.approvedCalls(resumed).stream().map(PendingCall::id).toList());
+        assertEquals(List.of("b"), savedMessages.stream().map(Message::getToolCallId).toList());
+    }
+
+    @Test
+    void aDeclinedServerCallIsSavedAsItsResult() throws Exception {
+        String token = service.startToken(question);
+        service.suspend(question, assistant, List.of(new PendingCall("a", assistant.getId(), "lookup", "{}", "SERVER", true)), 1, token);
+
+        CompletionTurn resumed = answer("a", "{\"declined\":true}", token).orElseThrow();
+
+        assertTrue(CompletionTurnService.approvedCalls(resumed).isEmpty());
+        assertEquals("{\"declined\":true}", savedMessages.getFirst().getValue());
+    }
+
+    @Test
+    void anApprovalSentAgainAfterTheTurnWentOnChangesNothing() throws Exception {
+        String token = service.startToken(question);
+        service.suspend(question, assistant, List.of(new PendingCall("a", assistant.getId(), "lookup", "{}", "SERVER", true)), 1, token);
+        assertTrue(answer("a", "{\"approved\":true}", token).isPresent());
+
+        assertTrue(answer("a", "{\"approved\":true}", token).isEmpty());
+        assertTrue(savedMessages.isEmpty());
+    }
 }

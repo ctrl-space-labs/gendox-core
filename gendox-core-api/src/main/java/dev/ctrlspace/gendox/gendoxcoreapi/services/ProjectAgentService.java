@@ -178,7 +178,7 @@ public class ProjectAgentService {
         return projectAgent;
     }
 
-    private void populateAgentDefaultValues(ProjectAgent projectAgent) throws GendoxException {
+    void populateAgentDefaultValues(ProjectAgent projectAgent) throws GendoxException {
         // it is possible to have a project that has only id, without name.
         // unlikely to happen, add this exception to figure out the root cause, instead of silently creating an agent with empty name
         if (projectAgent.getProject().getName() == null) {
@@ -262,6 +262,12 @@ public class ProjectAgentService {
     public ProjectAgent updateProjectAgent(ProjectAgent projectAgent) throws GendoxException {
         UUID projectAgentId = projectAgent.getId();
         ProjectAgent existingProjectAgent = projectAgentRepository.getById(projectAgentId);
+        applyProjectAgentSetup(projectAgent, existingProjectAgent);
+        return projectAgentRepository.save(existingProjectAgent);
+    }
+
+    /** Validates and applies setup in memory, before either an update or a definition import is saved. */
+    void applyProjectAgentSetup(ProjectAgent projectAgent, ProjectAgent existingProjectAgent) throws GendoxException {
         // Gendox's models and the organization's own
         UUID organizationId = existingProjectAgent.getProject().getOrganizationId();
 
@@ -375,9 +381,6 @@ public class ProjectAgentService {
 
         syncAiTools(projectAgent, existingProjectAgent);
         syncAgentSkills(projectAgent, existingProjectAgent);
-
-        existingProjectAgent = projectAgentRepository.save(existingProjectAgent);
-        return existingProjectAgent;
     }
 
     /**

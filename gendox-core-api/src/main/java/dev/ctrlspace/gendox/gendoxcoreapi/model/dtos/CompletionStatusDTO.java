@@ -26,7 +26,8 @@ public record CompletionStatusDTO(UUID threadId,
     public static CompletionStatusDTO waiting(CompletionTurn turn, boolean withCalls) {
         List<CompletionTurn.PendingCall> calls = List.of();
         if (withCalls) {
-            calls = turn.getPendingCalls();
+            // allowed calls are not waiting
+            calls = turn.getPendingCalls().stream().filter(call -> !call.isApproved()).toList();
         }
         return new CompletionStatusDTO(turn.getThreadId(), turn.getUserMessageId(), turn.getStatus(), calls,
                 turn.getResumeToken());

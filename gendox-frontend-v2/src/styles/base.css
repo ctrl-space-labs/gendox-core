@@ -907,3 +907,7 @@ button.dk-row { width: 100%; border: 0; background: none; font: inherit; font-si
 .peek-sec .prose h4, .peek-sec .prose h5, .peek-sec .prose h6 { font-size: 13px; color: var(--text); }
 .peek-sec .prose img { max-width: 100%; }
 .peek-sec .prose pre { font-size: 12px; overflow: hidden; }
+
+/* Organization → Usage: tokens per day as thin bars in the accent, the day and figures in each bar's title */
+.usage-bars { display: flex; align-items: flex-end; gap: 2px; height: 160px; }
+.usage-bars i { flex: 1; min-height: 1px; border-radius: 3px 3px 0 0; background: var(--accent); }

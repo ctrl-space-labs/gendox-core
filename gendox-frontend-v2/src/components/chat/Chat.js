@@ -188,8 +188,9 @@ const Chat = ({
   // (its status is guessed from the last message for 5 minutes), and a new question ends a turn that waits for tools.
   const isBusy = (isSendingMessage && !followsTurnByPolling) || isDeepThinking
   const isChatting = turns.length > 0 || isBusy
+  // Sending while the agent works stops its turn and starts a new one
   const canSend =
-    Boolean(agent) && !isBusy && !isUploading && !isDeleting && (message.trim() !== '' || uploadedDocs.length > 0)
+    Boolean(agent) && !isDeepThinking && !isUploading && !isDeleting && (message.trim() !== '' || uploadedDocs.length > 0)
 
   // a different thread starts clean
   useEffect(() => {
@@ -320,7 +321,7 @@ const Chat = ({
   }, [isLoadingMessages, threadId])
 
   const send = (text, docs) => {
-    if (!agent || isBusy) return
+    if (!agent || isDeepThinking) return
     scrollToEnd()
     dispatch(
       sendMessage({
@@ -658,6 +659,7 @@ const Chat = ({
           onPickFiles={attach ? addFiles : null}
           onRemoveAttachment={removeAttachment}
           replacesWaitingTurn={completionStatus === 'WAITING_FOR_TOOLS' && canSend}
+          replacesRunningTurn={isBusy && completionStatus !== 'WAITING_FOR_TOOLS' && canSend}
         />
         {note && <p className='gc-note'>{note}</p>}
         {powered && (

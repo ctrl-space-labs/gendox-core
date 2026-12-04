@@ -51,6 +51,7 @@ const ChatComposer = ({
   onPickFiles,
   onRemoveAttachment,
   replacesWaitingTurn,
+  replacesRunningTurn,
   inputRef,
   mentions = false
 }) => {
@@ -128,6 +129,7 @@ const ChatComposer = ({
         )}
         <span className='sp' />
         {replacesWaitingTurn && <span className='faint sm'>Sending starts a new turn and cancels pending tool calls.</span>}
+        {replacesRunningTurn && <span className='faint sm'>Sending stops this answer and starts a new one.</span>}
         <button className='btn primary s icon gc-send' aria-label='Send' disabled={disabled}>
           <ArrowUp className='lucide' />
         </button>

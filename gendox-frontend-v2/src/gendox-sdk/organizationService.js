@@ -118,6 +118,24 @@ const removeOrganizationMember = async (organizationId, userId, token) => {
  * @param token
  * @returns {Promise<axios.AxiosResponse>}
  */
+/**
+ * The organization's usage per day, project and model
+ * @param organizationId
+ * @param from first UTC day, ISO date
+ * @param to last UTC day, ISO date
+ * @param token
+ * @returns {Promise<axios.AxiosResponse<ModelUsage[]>>}
+ */
+const getUsage = async (organizationId, from, to, token) => {
+  return axios.get(apiRequests.organizationUsage(organizationId), {
+    params: { from, to },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + token
+    }
+  })
+}
+
 const deactivateOrganizationById = async (organizationId, token) => {
   // Sends a PUT request to deactivate the organization identified by organizationId
   return axios.put(apiRequests.deactivateOrganizationById(organizationId), null, {
@@ -136,5 +154,6 @@ export default {
   updateMembersRole,
   addOrganizationMember,
   removeOrganizationMember,
+  getUsage,
   deactivateOrganizationById
 }

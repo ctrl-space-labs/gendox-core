@@ -11,9 +11,16 @@ export function saveCompletionSession(threadId, session) {
 }
 
 export function routeHostCall(call, { nativeHost, replayed, sent, decisions }) {
+  const approved = Object.hasOwn(decisions, call.id) ? decisions[call.id] : undefined
+
+  // Gendox runs SERVER calls itself
+  if (call.execution === 'SERVER') {
+    if (approved === false) return 'decline'
+    return approved === true ? 'approve' : 'ask'
+  }
+
   const needsApproval = call.requiresApproval && !(nativeHost && call.function?.name === 'run_command')
   if (needsApproval) {
-    const approved = Object.hasOwn(decisions, call.id) ? decisions[call.id] : undefined
     if (approved === false) return 'decline'
     if (approved !== true) return 'ask'
   }

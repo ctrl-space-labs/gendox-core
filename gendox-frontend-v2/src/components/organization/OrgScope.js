@@ -10,7 +10,8 @@ import Avatar from 'src/components/ui/Avatar'
 export const ORG_TABS = [
   { id: 'general', title: 'General', path: '/gendox/organization-settings' },
   { id: 'members', title: 'Members', path: '/gendox/organization-members' },
-  { id: 'plan', title: 'Plan & usage', path: '/gendox/plan' },
+  { id: 'plan', title: 'Plan', path: '/gendox/plan' },
+  { id: 'usage', title: 'Usage', path: '/gendox/usage' },
   { id: 'api', title: 'API keys', path: '/gendox/api-keys' },
   { id: 'providers', title: 'Model providers', path: '/gendox/model-providers' },
   { id: 'connectors', title: 'Connected services', path: '/gendox/connectors' }

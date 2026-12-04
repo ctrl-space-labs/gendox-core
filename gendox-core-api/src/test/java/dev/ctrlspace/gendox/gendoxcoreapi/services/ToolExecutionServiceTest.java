@@ -22,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -189,5 +190,117 @@ class ToolExecutionServiceTest {
 
         JsonNode error = mapper.readTree(round.results().getFirst().getContent());
         assertEquals("Tool lookup is not available. No tools are available.", error.get("errorMessage").asText());
+    }
+
+    @Test
+    void aGendoxToolThatAsksFirstWaitsForTheUserAndDoesNotRun() {
+        Message assistant = assistantCalling("lookup");
+        AiTools lookup = tool("lookup", "ACTION");
+        lookup.setRequiresApproval(true);
+        when(aiToolRegistry.supports("lookup")).thenReturn(true);
+
+        ToolRound round = service.run(assistant, history, offering(lookup), listener, true);
+
+        assertTrue(round.results().isEmpty());
+        assertEquals(List.of(new PendingCall("call-lookup", assistant.getId(), "lookup", "{\"q\":\"lookup\"}", "SERVER", true)), round.pending());
+        assertTrue(toldToTheClient.isEmpty());
+        verify(aiToolRegistry, never()).execute(any(), any(), any());
+    }
+
+    @Test
+    void aGendoxToolThatAsksFirstDoesNotRunWhenTheTurnCannotWait() {
+        Message assistant = assistantCalling("lookup");
+        AiTools lookup = tool("lookup", "ACTION");
+        lookup.setRequiresApproval(true);
+        when(aiToolRegistry.supports("lookup")).thenReturn(true);
+
+        ToolRound round = service.run(assistant, history, offering(lookup), listener, false);
+
+        assertTrue(round.pending().isEmpty());
+        assertTrue(round.results().getFirst().getContent().contains("\"declined\":true"));
+        verify(aiToolRegistry, never()).execute(any(), any(), any());
+    }
+
+    @Test
+    void aClientThatOnlyAnswersApprovalsWaitsForAGendoxToolButNotForAClientTool() {
+        Message assistant = assistantCalling("lookup", "pick_file");
+        AiTools lookup = tool("lookup", "ACTION");
+        lookup.setRequiresApproval(true);
+        when(aiToolRegistry.supports("lookup")).thenReturn(true);
+
+        ToolRound round = service.run(assistant, history, offering(lookup, tool("pick_file", "CLIENT")), listener, false, true);
+
+        assertEquals(List.of("lookup"), round.pending().stream().map(PendingCall::name).toList());
+        assertEquals("{\"status\":\"executed\"}", round.results().getFirst().getContent());
+    }
+
+    @Test
+    void anAllowedGendoxCallRunsWithItsArguments() throws Exception {
+        Message assistant = assistantCalling("lookup");
+        AiTools lookup = tool("lookup", "ACTION");
+        lookup.setRequiresApproval(true);
+        when(aiToolRegistry.supports("lookup")).thenReturn(true);
+        when(aiToolRegistry.execute(eq("lookup"), any(), any())).thenReturn(mapper.readTree("{\"found\":3}"));
+        PendingCall allowed = new PendingCall("call-lookup", assistant.getId(), "lookup", "{\"q\":\"x\"}", "SERVER", true).withApproved();
+
+        ToolRound round = service.runApproved(assistant, List.of(allowed), history, offering(lookup), () -> false);
+
+        assertEquals("call-lookup", round.results().getFirst().getToolCallId());
+        assertEquals("{\"found\":3}", round.results().getFirst().getContent());
+        ArgumentCaptor<JsonNode> arguments = ArgumentCaptor.forClass(JsonNode.class);
+        verify(aiToolRegistry).execute(eq("lookup"), arguments.capture(), any());
+        assertEquals("{\"q\":\"x\"}", arguments.getValue().asText());
+    }
+
+    @Test
+    void anAllowedCallOfAToolNoLongerOfferedDoesNotRun() {
+        Message assistant = assistantCalling("lookup");
+        PendingCall allowed = new PendingCall("call-lookup", assistant.getId(), "lookup", "{}", "SERVER", true).withApproved();
+
+        ToolRound round = service.runApproved(assistant, List.of(allowed), history, offering(), () -> false);
+
+        assertTrue(round.results().getFirst().getContent().contains("AI_TOOL_NOT_FOUND"));
+        verify(aiToolRegistry, never()).execute(any(), any(), any());
+    }
+
+    @Test
+    void approvedCallsOfASupersededTurnAreAnsweredAsCancelledWithoutRunning() throws Exception {
+        Message assistant = assistantCalling("lookup", "count");
+        List<PendingCall> approved = List.of(
+                new PendingCall("a", assistant.getId(), "lookup", "{}", "SERVER", true).withApproved(),
+                new PendingCall("b", assistant.getId(), "count", "{}", "SERVER", true).withApproved());
+
+        ToolRound round = service.runApproved(assistant, approved, history,
+                offering(tool("lookup", "ACTION"), tool("count", "ACTION")), () -> true);
+
+        assertEquals(List.of("a", "b"), round.results().stream().map(AiModelMessage::getToolCallId).toList());
+        for (AiModelMessage result : round.results()) {
+            assertEquals("TOOL_CALL_CANCELLED", mapper.readTree(result.getContent()).get("error").asText());
+        }
+        assertTrue(round.pending().isEmpty());
+        verify(aiToolRegistry, never()).execute(any(), any(), any());
+    }
+
+    @Test
+    void aNewQuestionDuringAnApprovedCallCancelsTheRemainingCalls() throws Exception {
+        Message assistant = assistantCalling("lookup", "count");
+        AtomicBoolean superseded = new AtomicBoolean(false);
+        when(aiToolRegistry.supports(anyString())).thenReturn(true);
+        when(aiToolRegistry.execute(eq("lookup"), any(), any())).thenAnswer(invocation -> {
+            superseded.set(true);
+            return mapper.readTree("{\"found\":3}");
+        });
+        List<PendingCall> approved = List.of(
+                new PendingCall("a", assistant.getId(), "lookup", "{}", "SERVER", true).withApproved(),
+                new PendingCall("b", assistant.getId(), "count", "{}", "SERVER", true).withApproved());
+
+        ToolRound round = service.runApproved(assistant, approved, history,
+                offering(tool("lookup", "ACTION"), tool("count", "ACTION")), superseded::get);
+
+        assertEquals("{\"found\":3}", round.results().getFirst().getContent());
+        assertEquals("b", round.results().getLast().getToolCallId());
+        assertEquals("TOOL_CALL_CANCELLED", mapper.readTree(round.results().getLast().getContent()).get("error").asText());
+        verify(aiToolRegistry).execute(eq("lookup"), any(), any());
+        verify(aiToolRegistry, never()).execute(eq("count"), any(), any());
     }
 }
