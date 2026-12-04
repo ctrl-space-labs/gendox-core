@@ -15,6 +15,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.MessageDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.AiModelMessage;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.ChatThread;
@@ -34,6 +35,8 @@ import jakarta.transaction.Transactional;
 
 @Service
 public class MessageService {
+
+    private static final int MAX_FEEDBACK_COMMENT_LENGTH = 2000;
 
     private MessageRepository messageRepository;
 
@@ -65,6 +68,31 @@ public class MessageService {
                 .orElseThrow(() -> new GendoxException("MESSAGE_NOT_FOUND",
                         "Message not found: " + messageId,
                         org.springframework.http.HttpStatus.NOT_FOUND));
+    }
+
+    /**
+     * Saves the 👍 / 👎 and comment on an answer. Only the feedback fields of {@code update} are read;
+     * a null feedback clears it.
+     */
+    public Message updateFeedback(UUID messageId, MessageDTO update) throws GendoxException {
+        Message message = getMessageById(messageId);
+        if (!"assistant".equals(message.getRole())) {
+            throw new GendoxException("FEEDBACK_ONLY_ON_ANSWERS", "Feedback can only be given on an answer of the agent",
+                    org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        Integer feedback = update.getFeedback();
+        if (feedback != null && feedback != 1 && feedback != -1) {
+            throw new GendoxException("INVALID_FEEDBACK", "Feedback must be 1, -1 or null",
+                    org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        String comment = update.getFeedbackComment();
+        if (comment != null && comment.length() > MAX_FEEDBACK_COMMENT_LENGTH) {
+            throw new GendoxException("FEEDBACK_COMMENT_TOO_LONG", "The comment can be at most " + MAX_FEEDBACK_COMMENT_LENGTH + " characters",
+                    org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        message.setFeedback(feedback);
+        message.setFeedbackComment(feedback == null || comment == null || comment.isBlank() ? null : comment.strip());
+        return messageRepository.save(message);
     }
 
     /** The message with its local contexts (and the contexts' documents) loaded. */
@@ -196,35 +224,24 @@ public class MessageService {
 
 
     /**
-     * Get the previous messages from the same thread for a given message
-     * The messages are ordered by creation date, the oldest message is the first in the list
+     * The earlier turns of the message's thread, oldest first. A turn is a user message with everything
+     * after it: tool calls, tool results and the answer. Whole turns only, so the history starts at a
+     * question however many tool calls a turn made.
      *
-     * Note: the first message will be from the role 'user', so we drop all messages before that
+     * The latest turns come in chunks of #windowTurns:
+     * e.g. chunks of 10 turns -> |.....10......|......10......|.....3.....|
+     * brings the latest 13 turns (10 + 3); the start moves a whole chunk at a time, which is useful for
+     * the LLM API caching.
      *
-     * The logic of fetching previous messages is as follows:
-     * - calculate the chunks of #messageHistoryLengthWindow messages
-     * - fetch the latest 2 windows of messages from the thread,
-     *
-     * e.g message chunks of 25 messages -> |.....25......|......25......|.....10.....|
-     * This will bring the latest 35 messages (25 + 10) and it is useful for the LLM API caching.
-     *
-     * @param message
-     * @param messageHistoryLengthWindow it brings the latest 2 windows of messageHistoryLengthWindow messages
-     * @return
+     * @param message     the question; only turns before it are returned
+     * @param windowTurns the size of a chunk, in turns
      */
-    public List<AiModelMessage> getPreviousMessages(Message message, int messageHistoryLengthWindow) {
-        List<AiModelMessage> previousMessages = messageRepository.findPreviousMessages(message.getThreadId(), message.getCreatedAt(), messageHistoryLengthWindow);
-        // from the latest 4 messages, the first one is the oldest
+    public List<AiModelMessage> getPreviousMessages(Message message, int windowTurns) {
+        List<AiModelMessage> previousMessages = new ArrayList<>(
+                messageRepository.findPreviousMessages(message.getThreadId(), message.getCreatedAt(), windowTurns));
+        // the query returns the newest first
         Collections.reverse(previousMessages);
-
-
-        //drop initial messages, until the 1st message is from role 'user'
-        for (int i = 0; i < previousMessages.size(); i++) {
-            if (previousMessages.get(i).getRole().equals("user")) {
-                return previousMessages.subList(i, previousMessages.size());
-            }
-        }
-        return new ArrayList<>();
+        return previousMessages;
     }
 
     @Transactional

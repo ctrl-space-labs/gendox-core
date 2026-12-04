@@ -10,7 +10,6 @@ import dev.ctrlspace.gendox.gendoxcoreapi.services.JobService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.TaskService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.AsyncExecutionTypes;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.ObservabilityTags;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.TaskTypeConstants;
 import dev.ctrlspace.gendox.spring.batch.model.BatchJobExecution;
 import dev.ctrlspace.gendox.spring.batch.model.criteria.BatchExecutionCriteria;
@@ -22,7 +21,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.batch.core.BatchStatus;
-import org.springframework.batch.core.JobExecution;
+import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.launch.NoSuchJobExecutionException;
 import org.springframework.data.domain.Page;
@@ -76,13 +75,7 @@ public class JobController {
             description = "Trigger an async job: SPLITTER, TRAINING, SPLITTER_AND_TRAINING. projectId is optional."
     )
     @Observed(name = "triggerAsyncJob",
-            contextualName = "Trigger Async Job",
-            lowCardinalityKeyValues = {
-                    ObservabilityTags.LOGGABLE, "true",
-                    ObservabilityTags.LOG_LEVEL, ObservabilityTags.LOG_LEVEL_DEBUG,
-                    ObservabilityTags.LOG_METHOD_NAME, "true",
-                    ObservabilityTags.LOG_ARGS, "false"
-            })
+            contextualName = "Trigger Async Job")
     public String triggerAsyncJob(
             @PathVariable UUID organizationId,
             @PathVariable(required = false) UUID projectId,
@@ -193,7 +186,8 @@ public class JobController {
     @PreAuthorize("@securityUtils.hasAuthority('OP_READ_DOCUMENT', 'getRequestedProjectIdFromPathVariable')" +
             "&& @securityUtils.hasAuthority('OP_READ_DOCUMENT', 'getRequestedOrgIdFromPathVariable')")
     @GetMapping("organizations/{organizationId}/projects/{projectId}/jobs/{jobExecutionId}/deep-thinking-steps")
-    @Operation(summary = "Get deep thinking progress steps",
+    @Deprecated
+    @Operation(summary = "Get deep thinking progress steps", deprecated = true,
             description = "Returns the progress steps for a deep thinking job execution, ordered by step order.")
     public List<DeepThinkingStep> getDeepThinkingSteps(@PathVariable UUID organizationId,
                                                         @PathVariable UUID projectId,

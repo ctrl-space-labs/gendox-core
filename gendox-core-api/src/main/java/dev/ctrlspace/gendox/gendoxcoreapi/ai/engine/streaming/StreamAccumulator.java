@@ -1,12 +1,12 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming.ProviderStreamClient.Protocol;
 
-import java.io.IOException;
+import tools.jackson.core.JacksonException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,12 +105,29 @@ public final class StreamAccumulator {
                 message.set("extra_content", delta.get("extra_content"));
             }
             for (JsonNode call : delta.path("tool_calls")) {
-                mergeCall(call.path("index").asInt(), call);
+                mergeCall(chatCallIndex(call), call);
             }
             if (choice.hasNonNull("finish_reason")) {
                 response.set("finish_reason", choice.get("finish_reason"));
             }
         }
+    }
+
+    // Gemini sends parallel calls without an index: a new id, or a new name, starts the next call
+    private int chatCallIndex(JsonNode call) {
+        if (call.hasNonNull("index")) {
+            return call.get("index").asInt();
+        }
+        if (calls.isEmpty()) {
+            return 0;
+        }
+        int last = calls.lastKey();
+        ObjectNode current = calls.get(last);
+        String id = call.path("id").asText("");
+        boolean newId = !id.isEmpty() && !id.equals(current.path("id").asText(""));
+        boolean newName = id.isEmpty() && call.path("function").hasNonNull("name")
+                && !current.path("function").path("name").asText("").isEmpty();
+        return newId || newName ? last + 1 : last;
     }
 
     private void chatContent(JsonNode text) {
@@ -285,7 +302,7 @@ public final class StreamAccumulator {
 
     private void mergeCall(int index, JsonNode delta) {
         ObjectNode call = calls.computeIfAbsent(index, i -> mapper.createObjectNode().put("type", "function"));
-        delta.fields().forEachRemaining(field -> {
+        delta.properties().iterator().forEachRemaining(field -> {
             boolean mergedSeparately = Set.of("index", "function").contains(field.getKey());
             if (!mergedSeparately && !field.getValue().isNull()) {
                 call.set(field.getKey(), field.getValue());
@@ -321,7 +338,7 @@ public final class StreamAccumulator {
     private JsonNode readJson(String data) {
         try {
             return mapper.readTree(data);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Invalid provider stream frame", e);
         }
     }

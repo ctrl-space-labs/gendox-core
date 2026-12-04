@@ -1,8 +1,9 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.model;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedBy;
@@ -135,11 +136,14 @@ public class ProjectAgent {
     @Column(name = "auto_digitization")
     private Boolean autoDigitization;
 
-    @JsonManagedReference(value = "aiTools")
+    // How the agent's chat looks in the widget, the agent home and Try it (#527)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "chat_settings")
+    private ChatSettings chatSettings;
+
     @OneToMany(mappedBy = "agent", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<AiTools> aiTools = new ArrayList<>();
 
-    @JsonManagedReference(value = "agentSkills")
     @OneToMany(mappedBy = "agent", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("name ASC")
     private List<AgentSkill> agentSkills = new ArrayList<>();
@@ -383,6 +387,14 @@ public class ProjectAgent {
         if (advancedSearchMode == null) {
             advancedSearchMode = "ALWAYS";
         }
+    }
+
+    public ChatSettings getChatSettings() {
+        return chatSettings;
+    }
+
+    public void setChatSettings(ChatSettings chatSettings) {
+        this.chatSettings = chatSettings;
     }
 
     public String getAdvancedSearchMode() {

@@ -1,0 +1,59 @@
+{
+  "name": "gendox-frontend",
+  "description": "Gendox Core - Next.js Frontend",
+  "license": "AGPL-3.0",
+  "version": "1.0.0",
+  "author": {
+    "name": "Ctrl+Space Labs",
+    "url": "https://gendox.dev/"
+  },
+  "bugs": {
+    "url": "https://github.com/ctrl-space-labs/gendox-core/issues"
+  },
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ctrl-space-labs/gendox-core.git"
+  },
+  "homepage": "https://gendox.dev/",
+  "scripts": {
+    "predev": "node scripts/copy-monaco.cjs",
+    "dev": "next dev",
+    "prebuild": "node scripts/copy-monaco.cjs",
+    "build": "next build",
+    "start": "next start",
+    "test": "node --test tests/*.test.mjs",
+    "format": "prettier --write \"src/**/*.{js,jsx}\""
+  },
+  "dependencies": {
+    "@google/earthengine": "1.7.17",
+    "@monaco-editor/react": "4.7.0",
+    "@reduxjs/toolkit": "^2.5.0",
+    "axios": "^1.7.9",
+    "date-fns": "^4.1.0",
+    "diff": "8.0.3",
+    "html2canvas": "1.4.1",
+    "katex": "0.18.7",
+    "leaflet": "1.9.4",
+    "lucide-react": "^0.469.0",
+    "monaco-editor": "0.55.1",
+    "next": "15.5.18",
+    "oidc-client-ts": "^3.0.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-hot-toast": "^2.5.1",
+    "react-leaflet": "5.0.0",
+    "react-markdown": "^9.0.3",
+    "react-redux": "^9.2.0",
+    "redux-logger": "^3.0.6",
+    "rehype-highlight": "^7.0.2",
+    "rehype-katex": "^7.0.0",
+    "rehype-raw": "^7.0.0",
+    "rehype-sanitize": "^6.0.0",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0"
+  },
+  "devDependencies": {
+    "prettier": "2.5.1"
+  }
+}

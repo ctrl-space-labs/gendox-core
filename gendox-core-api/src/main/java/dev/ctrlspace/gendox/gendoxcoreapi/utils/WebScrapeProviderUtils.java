@@ -6,7 +6,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.OrganizationConnector;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.OrganizationConnectorService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.webScrapeIntegration.WebScrapeProvider;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.ConnectorTypesConstants;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.WebScrapeConfigConstants;
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.WebScrapeConstants;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -57,8 +57,8 @@ public class WebScrapeProviderUtils {
 
         if (platformApiKey == null || platformApiKey.isBlank()) {
             throw new GendoxException("WEB_SCRAPE_API_KEY_NOT_FOUND",
-                    "No web scrape API key found for organization " + organizationId,
-                    HttpStatus.BAD_REQUEST);
+                    "No web scrape API key is set. Add one in Connected services."
+            , HttpStatus.INTERNAL_SERVER_ERROR);
         }
 
         return platformApiKey;
@@ -82,7 +82,7 @@ public class WebScrapeProviderUtils {
             return null;
         }
 
-        Object apiKey = organizationConnectorConverter.toDTO(connector).getConfig().get(WebScrapeConfigConstants.API_KEY);
+        Object apiKey = organizationConnectorConverter.toDTO(connector).getConfig().get(WebScrapeConstants.Config.API_KEY);
 
         return apiKey == null ? null : apiKey.toString();
     }

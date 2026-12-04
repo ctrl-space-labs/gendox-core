@@ -24,12 +24,20 @@ Spring:
 
 
 
+management:
+  tracing:
+    sampling:
+      # Record 1 request in 10. Trace ids are still created and logged for every request.
+      probability: 0.1
+
 gendox:
   domains:
     frontend: https://app.gendox.dev
 
   domain:
     base-url: http://localhost:5000
+  client-config:
+    api-url: ${GENDOX_CLIENT_API_URL:https://app.gendox.dev/gendox/api/v1/}
 
 proven-ai:
   base-url: https://proven-ai.ctrlspace.dev

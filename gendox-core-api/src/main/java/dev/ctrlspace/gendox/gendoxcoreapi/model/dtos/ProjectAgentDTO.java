@@ -1,9 +1,12 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.model.dtos;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+
 
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiModel;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AgentSkill;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiTools;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.ChatSettings;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Type;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,7 +20,7 @@ import java.util.UUID;
 
 @Data
 @AllArgsConstructor
-@NoArgsConstructor
+@NoArgsConstructor(onConstructor_ = @JsonCreator)
 @Builder(toBuilder = true)
 public class ProjectAgentDTO {
 
@@ -49,6 +52,7 @@ public class ProjectAgentDTO {
     private AiModel rerankModel;
     private String advancedSearchMode;
     private Boolean autoDigitization;
+    private ChatSettings chatSettings;
     private List<AiTools> aiTools = new ArrayList<>();
     // null means "leave the agent's skills as they are", so clients that don't know about skills can't wipe them
     private List<AgentSkill> agentSkills;

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Gendox",
+  "version": "0.12.0",
+  "identifier": "dev.gendox.desktop",
+  "build": {
+    "beforeBuildCommand": "npm run build:frontend",
+    "frontendDist": "../../gendox-frontend-v2/out"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self' 'wasm-unsafe-eval' https://apis.google.com https://accounts.google.com",
+        "style-src": "'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "connect-src": "'self' ipc: http://ipc.localhost https://ipc.localhost https://*.googleapis.com https://accounts.google.com",
+        "img-src": "'self' data: blob: https:",
+        "font-src": "'self' data: https://fonts.gstatic.com",
+        "worker-src": "'self' blob:",
+        "frame-src": "'self' https: blob:",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'self'"
+      }
+    },
+    "withGlobalTauri": true
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "gendox"
+        ]
+      }
+    }
+  }
+}

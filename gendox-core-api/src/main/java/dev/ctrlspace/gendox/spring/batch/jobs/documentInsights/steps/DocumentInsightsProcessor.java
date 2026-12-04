@@ -1,10 +1,12 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.documentInsights.steps;
 
+import tools.jackson.databind.json.JsonMapper;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.knuddels.jtokkit.api.Encoding;
 import com.knuddels.jtokkit.api.EncodingRegistry;
 import com.knuddels.jtokkit.api.ModelType;
@@ -21,16 +23,17 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CancellationToken;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.TaskNodeTypeConstants;
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.templates.agents.FileListing;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.tools.ToolDeclarationStrings;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.util.json.schema.JsonSchemaGenerator;
-import org.springframework.batch.core.StepExecution;
+import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.core.annotation.BeforeStep;
 import org.springframework.batch.core.configuration.annotation.StepScope;
-import org.springframework.batch.item.ItemProcessor;
+import org.springframework.batch.infrastructure.item.ItemProcessor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -182,8 +185,9 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
-        String mainDocumentTitle = mainDocument != null ? mainDocument.getTitle() : null;
-        UUID mainDocumentId = mainDocument != null ? mainDocument.getId() : documentGroupWithQuestions.getDocumentNode().getDocumentId();
+        String mainDocumentFile = mainDocument != null
+                ? FileListing.line("./main-document", mainDocument)
+                : FileListing.line("./main-document", "-", "UUID", documentGroupWithQuestions.getDocumentNode().getDocumentId());
 
         Page<DocumentInstance> mainDocSupportingDocuments = getSupportingDocuments(
                 documentGroupWithQuestions.getDocumentNode());
@@ -206,8 +210,7 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
                                     responseJsonSchema,
                                     overrides,
                                     mainDocSupportingDocumentsContext,
-                                    mainDocumentTitle,
-                                    mainDocumentId);
+                                    mainDocumentFile);
                         } catch (Exception e) {
                             throw new RuntimeException(e);
                         }
@@ -469,8 +472,7 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
                                                                   ObjectNode responseJsonSchema,
                                                                   CompletionRuntimeOverridesDTO overrides,
                                                                   MessageLocalContextDTO mainDocSupportingDocumentsContext,
-                                                                  @Nullable String mainDocumentTitle,
-                                                                  @Nullable UUID mainDocumentId) throws JsonProcessingException {
+                                                                  String mainDocumentFile) throws JacksonException {
 
         List<AnswerCreationDTO> newAnswers = new ArrayList<>();
 
@@ -503,8 +505,7 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
                     supportingDocumentsContext,
                     task,
                     documentGroupWithQuestions.getDocumentNode(),
-                    mainDocumentTitle,
-                    mainDocumentId);
+                    mainDocumentFile);
             GroupedQuestionAnswers documentPartAnswers = getCompletion(message, responseJsonSchema, project, documentGroupWithQuestions, questionChunk, overrides);
             if (documentPartAnswers == null) {
                 // ignore all partialAnswers, since there is an error, we cant trust any of those
@@ -536,7 +537,7 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
         return newAnswers;
     }
 
-    private @Nullable GroupedQuestionAnswers consolidatePartsAnswersToASingleOne(TaskDocumentQuestionsDTO documentGroupWithQuestions, List<CompletionQuestionRequest> questionGroup, String allQuestions, List<GroupedQuestionAnswers> allAnswersFromDocumentParts, ChatThread newThread, ObjectNode responseJsonSchema, Task task, CompletionRuntimeOverridesDTO overrides) throws JsonProcessingException {
+    private @Nullable GroupedQuestionAnswers consolidatePartsAnswersToASingleOne(TaskDocumentQuestionsDTO documentGroupWithQuestions, List<CompletionQuestionRequest> questionGroup, String allQuestions, List<GroupedQuestionAnswers> allAnswersFromDocumentParts, ChatThread newThread, ObjectNode responseJsonSchema, Task task, CompletionRuntimeOverridesDTO overrides) throws JacksonException {
         StringBuilder prompt = new StringBuilder();
         prompt.append("""
                 Big documents don't fit in the LLM context window; the document was split into parts.
@@ -558,7 +559,7 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
 
             try {
                 prompt.append(objectMapper.writeValueAsString(answers.getCompletionAnswers())).append("\n\n");
-            } catch (JsonProcessingException ignored) {
+            } catch (JacksonException ignored) {
             }
         }
 
@@ -586,10 +587,9 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
                                                   List<MessageLocalContextDTO> localContext,
                                                   Task task,
                                                   TaskNode documentNode,
-                                                  String mainDocumentTitle,
-                                                  UUID mainDocumentId) {
+                                                  String mainDocumentFile) {
         // Main document is 1st in local context, to increase LLM cache hit rate
-        addMainDocumentText(localContext, textSections, mainDocumentTitle, mainDocumentId);
+        addMainDocumentText(localContext, textSections, mainDocumentFile);
 
         // task prompt, if exists, is 2nd in local context
         addTaskPromptIfExists(localContext, task);
@@ -692,21 +692,16 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
 
     private static void addMainDocumentText(List<MessageLocalContextDTO> localContext,
                                             String textSections,
-                                            @Nullable String mainDocumentTitle,
-                                            @Nullable UUID mainDocumentId) {
+                                            String mainDocumentFile) {
         MessageLocalContextDTO mainDocumentContext = MessageLocalContextDTO.builder()
                 .contextType("**[Main Document] Text**")
                 .value("""
                         
-                        ./main-document/%s | UUID=%s
+                        %s
                         <document-text>
                         %s
                         </document-text>
-                        """.formatted(
-                        Optional.ofNullable(mainDocumentTitle).orElse(""),
-                        Optional.ofNullable(mainDocumentId).map(UUID::toString).orElse(""),
-                        textSections
-                ))
+                        """.formatted(mainDocumentFile, textSections))
                 .build();
         localContext.add(0, mainDocumentContext);
     }
@@ -775,7 +770,7 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
                     questionGroup.stream().map(CompletionQuestionRequest::getQuestionId).toList());
             return null;
 
-        } catch (JsonProcessingException | IllegalArgumentException e) {
+        } catch (JacksonException | IllegalArgumentException e) {
             logger.warn("Error converting Json completion to GroupedQuestionAnswers, message: {}, error: {}", message.getId(), e.getMessage(), e);
             if (response.getLast() != null) {
                 logger.warn("Response Completion message is: {}", response.getLast().getValue());
@@ -915,21 +910,11 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
                 q.getNodeValue().getDocumentMetadata().getSupportingDocumentIds().isEmpty()) {
             return null;
         }
-        StringBuilder sb = new StringBuilder();
-        sb.append("./supporting-documents").append("\n");
-        sb.append("./supporting-documents/").append(supportingDocumentDirName).append("\n");
-        sb.append("./supporting-documents/").append(supportingDocumentDirName).append("/").append(q.getId()).append("\n");
-        for (DocumentInstance doc : supportingDocuments.getContent()) {
-            sb.append("./supporting-documents/").append(supportingDocumentDirName).append("/").append(q.getId()).append("/")
-                    .append(doc.getTitle())
-                    .append(" | size=").append(doc.getFileSizeBytes() / 1024).append("KB")
-                    .append(" | pages=").append(doc.getNumberOfPages())
-                    .append(" | UUID=").append(doc.getId())
-                    .append("\n");
-        }
+        String parentDirectory = "./supporting-documents/" + supportingDocumentDirName;
         MessageLocalContextDTO localContext = MessageLocalContextDTO.builder()
                 .contextType("Supporting Documents")
-                .value(sb.toString())
+                .value("./supporting-documents\n" + parentDirectory + "\n"
+                        + FileListing.list(parentDirectory + "/" + q.getId(), supportingDocuments.getContent()) + "\n")
                 .build();
         return localContext;
     }
@@ -966,9 +951,9 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
         return groups;
     }
 
-    private static ObjectNode buildResponseSchema(ParameterizedTypeReference typeReference) throws JsonProcessingException {
+    private static ObjectNode buildResponseSchema(ParameterizedTypeReference typeReference) throws JacksonException {
         String raw = JsonSchemaGenerator.generateForType(typeReference.getType());
-        ObjectMapper mapper = new ObjectMapper();
+        ObjectMapper mapper = JsonMapper.shared();
         JsonNode schemaNode = mapper.readTree(raw);
         ObjectNode wrapper = mapper.createObjectNode();
         wrapper.put("name", "json_response_with_actions");

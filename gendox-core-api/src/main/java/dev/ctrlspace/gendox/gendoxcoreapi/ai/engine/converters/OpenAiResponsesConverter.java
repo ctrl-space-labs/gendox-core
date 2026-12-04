@@ -1,10 +1,10 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.converters;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.AiModelMessage;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.CompletionResponse;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.openai.OpenAiResponsesItem;
@@ -20,7 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -122,12 +122,14 @@ public class OpenAiResponsesConverter {
                 function == null ? "{}" : textOf(function.get("arguments"), "{}"));
     }
 
-    /** Flat here; Chat Completions nests the same fields under "function". */
+    /**
+     * Flat here; Chat Completions nests the same fields under "function".
+     */
     public OpenAiResponsesRequest.ToolDto toToolDto(AiTools entity) {
         JsonNode fn;
         try {
             fn = objectMapper.readTree(entity.getJsonSchema());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new GendoxRuntimeException(HttpStatus.BAD_REQUEST, "AI_TOOL_NOT_PROPER_JSON_SCHEMA",
                     "Tool json schema is not a valid JSON", e);
         }
@@ -160,7 +162,8 @@ public class OpenAiResponsesConverter {
                     case OpenAiResponsesItem.Message message -> collectOutputText(message, textParts);
                     case OpenAiResponsesItem.FunctionCall call -> toolCalls.add(toOpenAiToolCall(call));
                     // Built-in tools surface as other item types; Gendox enables none.
-                    default -> { }
+                    default -> {
+                    }
                 }
             }
         }
@@ -237,12 +240,14 @@ public class OpenAiResponsesConverter {
     }
 
     private String toFinishReason(OpenAiResponsesResponse response, boolean hasToolCalls) {
+        // Checked before the tool calls: an incomplete response's last call may end halfway, and must not run
+        if ("incomplete".equals(response.getStatus())) {
+            JsonNode details = response.getIncompleteDetails();
+            String reason = details == null ? "" : details.path("reason").asText("");
+            return "content_filter".equals(reason) ? "content_filter" : "length";
+        }
         if (hasToolCalls) {
             return "tool_calls";
-        }
-        if ("incomplete".equals(response.getStatus())) {
-            // Usually max_output_tokens; "length" keeps existing handling.
-            return "length";
         }
         return "stop";
     }

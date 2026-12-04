@@ -2,11 +2,15 @@ package dev.ctrlspace.gendox.gendoxcoreapi.configuration;
 
 import com.nimbusds.jose.JOSEException;
 import dev.ctrlspace.gendox.authentication.*;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.authentication.UserProfile;
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.UserNamesConstants;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
@@ -71,14 +75,23 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests((authz) ->
                         authz
                                 .requestMatchers("/invitations/acceptance").permitAll()
-                                .requestMatchers("/actuator/health").permitAll()
+                                .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
+                                .requestMatchers("/actuator/**").access((authentication, context) -> {
+                                    Object principal = authentication.get().getPrincipal();
+                                    return new AuthorizationDecision(principal instanceof UserProfile profile
+                                            && profile.getGlobalUserRoleType() != null
+                                            && UserNamesConstants.GENDOX_SUPER_ADMIN.equals(profile.getGlobalUserRoleType().getName()));
+                                })
                                 .requestMatchers("/auth/signup").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/public/client-config").permitAll()
                                 .requestMatchers("/users/login").permitAll()
                                 .requestMatchers("/messages/completions").permitAll() // Allow requests when the Project Agent is Public
                                 .requestMatchers("/organizations/*/projects").permitAll()
                                 .requestMatchers("/threads/*/messages").permitAll()
+                                .requestMatchers(HttpMethod.PUT, "/messages/*").permitAll() // Feedback on public threads; checked by @PreAuthorize
                                 .requestMatchers("/threads/*/completion-status").permitAll() // Public threads; checked by @PreAuthorize
                                 .requestMatchers("/threads").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/public/artifacts/*").permitAll() // its latest version only
                                 .requestMatchers("/api-documentation",
                                         "/swagger-ui.html",
                                         "/swagger-ui/**",

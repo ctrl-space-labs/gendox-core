@@ -146,6 +146,16 @@ public class MessageLocalContextService {
                 .build();
     }
 
+    /**
+     * The files of the message's thread as they were when it was asked, oldest first: what the agent is told
+     * exists. A message that is not saved yet has only its own.
+     */
+    public List<DocumentInstance> getThreadFiles(Message message) {
+        return message.getThreadId() == null || message.getCreatedAt() == null
+                ? message.getLocalContexts().stream().map(MessageLocalContext::getDocument).filter(Objects::nonNull).toList()
+                : messageLocalContextRepository.findThreadDocuments(message.getThreadId(), message.getCreatedAt());
+    }
+
     @Transactional
     public boolean isDocumentAttachedToThread(UUID threadId, UUID documentId) {
         if (threadId == null || documentId == null) return false;
@@ -154,6 +164,27 @@ public class MessageLocalContextService {
                 .existsByMessage_ThreadIdAndDocument_Id(threadId, documentId);
     }
 
+
+    /**
+     * The value of a prompt's context of this type: the saved one when the prompt is stored (a resumed turn
+     * reads it back), else the one on the prompt.
+     */
+    public Optional<String> contextValue(Message prompt, String contextType) {
+        if (prompt == null) {
+            return Optional.empty();
+        }
+        if (prompt.getId() != null) {
+            return messageLocalContextRepository.findFirstByMessage_IdAndContextTypeName(prompt.getId(), contextType)
+                    .map(MessageLocalContext::getValue);
+        }
+        if (prompt.getLocalContexts() == null) {
+            return Optional.empty();
+        }
+        return prompt.getLocalContexts().stream()
+                .filter(context -> contextType.equals(context.getContextTypeName()))
+                .map(MessageLocalContext::getValue)
+                .findFirst();
+    }
 
     public @NotNull List<ContentPart> getImageContentPartsFromLocalContext(Message message) {
         List<ContentPart> attachedImages = message.getLocalContexts().stream()

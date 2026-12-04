@@ -1,6 +1,8 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+import tools.jackson.databind.ObjectMapper;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.CompletionTurn;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.CompletionTurn.PendingCall;
@@ -89,8 +91,8 @@ class CompletionTurnServiceTest {
 
     private CompletionTurn suspendWithTwoCalls() {
         List<PendingCall> calls = List.of(
-                new PendingCall("a", assistant.getId(), "lookup", "{}"),
-                new PendingCall("b", assistant.getId(), "lookup", "{}"));
+                new PendingCall("a", assistant.getId(), "lookup", "{}", "CLIENT", false),
+                new PendingCall("b", assistant.getId(), "lookup", "{}", "CLIENT", false));
         return service.suspend(question, assistant, calls, 1);
     }
 
@@ -107,6 +109,32 @@ class CompletionTurnServiceTest {
         assertNotEquals(turn.getResumeToken(), turn.getSessionHash());
         assertEquals(question.getId(), turn.getUserMessageId());
         assertEquals(CompletionTurn.WAITING_FOR_TOOLS, turn.getStatus());
+    }
+
+    @Test
+    void anAnonymousSessionGetsItsTokenWhenTheTurnStartsAndCanAnswerWithIt() throws Exception {
+        String token = service.startToken(question);
+        List<PendingCall> calls = List.of(new PendingCall("a", assistant.getId(), "lookup", "{}", "CLIENT", false));
+        CompletionTurn turn = service.suspend(question, assistant, calls, 1, token);
+
+        assertNotNull(token);
+        assertEquals(token, turn.getResumeToken());
+        assertNotEquals(token, turn.getSessionHash());
+        // a page reloaded before the turn waited holds only the start token: it sees the calls and answers them
+        assertEquals(1, service.getStatus(threadId, token).pendingCalls().size());
+        assertTrue(answer("a", "1", token).isPresent());
+    }
+
+    @Test
+    void noStartTokenForASignedInUserOrForATurnThatAlreadyExists() {
+        when(turnRepository.existsById(question.getId())).thenAnswer(invocation -> turns.containsKey(question.getId()));
+        suspendWithTwoCalls();
+        assertNull(service.startToken(question));
+
+        Message another = new Message();
+        another.setId(UUID.randomUUID());
+        when(securityUtils.getUserId()).thenReturn(UUID.randomUUID());
+        assertNull(service.startToken(another));
     }
 
     @Test
@@ -169,11 +197,14 @@ class CompletionTurnServiceTest {
 
     @Test
     void aNewMessageCancelsTheWaitingCalls() throws Exception {
-        suspendWithTwoCalls();
+        String token = suspendWithTwoCalls().getResumeToken();
+        answer("a", "already ran", token);
 
-        service.cancelWaitingTurn(threadId);
+        List<Message> cancelled = service.cancelWaitingTurn(threadId);
 
-        assertEquals(2, savedMessages.stream().filter(message -> message.getValue().contains("CLIENT_TOOL_CANCELLED")).count());
+        assertEquals("already ran", savedMessages.getFirst().getValue());
+        assertEquals(List.of("b"), cancelled.stream().map(Message::getToolCallId).toList());
+        assertTrue(cancelled.getFirst().getValue().contains("CLIENT_TOOL_CANCELLED"));
         assertTrue(waitingTurn().isEmpty());
     }
 
@@ -199,12 +230,57 @@ class CompletionTurnServiceTest {
         assertEquals("GENERATING", service.getStatus(threadId, null).status());
 
         latest.setRole("assistant");
+        assertEquals("GENERATING", service.getStatus(threadId, null).status());
+
+        latest.setValue("Answer");
         assertEquals("IDLE", service.getStatus(threadId, null).status());
 
-        latest.setToolCalls(new ObjectMapper().readTree("[{\"id\":\"a\"}]"));
+        latest.setToolCalls(JsonMapper.shared().readTree("[{\"id\":\"a\"}]"));
         assertEquals("GENERATING", service.getStatus(threadId, null).status());
 
         latest.setCreatedAt(Instant.now().minusSeconds(600));
         assertEquals("IDLE", service.getStatus(threadId, null).status());
+    }
+
+    @Test
+    void aFailedTurnIsReportedAtOnceUntilTheNextQuestion() throws Exception {
+        // the turn waited for a tool, resumed, then the model call failed
+        String token = suspendWithTwoCalls().getResumeToken();
+        answer("a", "1", token);
+        answer("b", "2", token);
+        service.fail(question);
+        question.setRole("user");
+        question.setCreatedAt(Instant.now());
+        when(messageRepository.findFirstByThreadIdOrderByCreatedAtDesc(threadId)).thenReturn(Optional.of(savedMessages.getLast()));
+        when(messageRepository.findFirstByThreadIdAndRoleOrderByCreatedAtDesc(threadId, "user")).thenReturn(Optional.of(question));
+
+        CompletionStatusDTO failed = service.getStatus(threadId, null);
+        assertEquals(CompletionTurn.FAILED, failed.status());
+        assertEquals(question.getId(), failed.turnId());
+
+        Message next = new Message();
+        next.setId(UUID.randomUUID());
+        next.setRole("user");
+        next.setCreatedAt(Instant.now());
+        when(messageRepository.findFirstByThreadIdOrderByCreatedAtDesc(threadId)).thenReturn(Optional.of(next));
+        when(messageRepository.findFirstByThreadIdAndRoleOrderByCreatedAtDesc(threadId, "user")).thenReturn(Optional.of(next));
+        assertEquals("GENERATING", service.getStatus(threadId, null).status());
+    }
+
+    @Test
+    void aTurnThatFailsBeforeAnyMessageIsSavedWithoutOne() {
+        service.fail(question);
+
+        CompletionTurn turn = turns.get(question.getId());
+        assertEquals(CompletionTurn.FAILED, turn.getStatus());
+        assertNull(turn.getAssistantMessageId());
+        assertTrue(turn.getPendingCalls().isEmpty());
+    }
+
+    @Test
+    void savingAFailedTurnNeverThrows() {
+        doThrow(new RuntimeException("database down")).when(turnRepository).save(any());
+
+        assertDoesNotThrow(() -> service.fail(question));
     }
 }

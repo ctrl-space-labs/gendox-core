@@ -1,6 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming.CompletionDelta;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.CompletionTurn;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
@@ -15,6 +15,8 @@ import java.util.function.Consumer;
 public class CompletionListener {
 
     private final boolean waitsForClientTools;
+    // Given to an anonymous session when its turn starts; the turn keeps its hash if it waits for tools
+    private final String resumeToken;
     private CompletionTurn waitingTurn;
 
     /**
@@ -22,7 +24,13 @@ public class CompletionListener {
      *                            so the turn may stop and wait for them
      */
     public CompletionListener(boolean waitsForClientTools) {
+        this(waitsForClientTools, null);
+    }
+
+    /** @param resumeToken the token this client got when the turn started, or null */
+    public CompletionListener(boolean waitsForClientTools, String resumeToken) {
         this.waitsForClientTools = waitsForClientTools;
+        this.resumeToken = resumeToken;
     }
 
     /** For internal callers: no client, no streaming, no waiting. */
@@ -32,6 +40,10 @@ public class CompletionListener {
 
     public boolean waitsForClientTools() {
         return waitsForClientTools;
+    }
+
+    public String getResumeToken() {
+        return resumeToken;
     }
 
     /** Receives the model's tokens; null means the provider is not asked to stream. */

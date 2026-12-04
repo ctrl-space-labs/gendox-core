@@ -1,9 +1,11 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
+import org.jspecify.annotations.Nullable;
 import dev.ctrlspace.gendox.gendoxcoreapi.converters.ProjectConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.ProjectDTO;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.ProjectStatisticsDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.ProjectCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ProjectRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.ProjectPredicates;
@@ -15,9 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.util.Collection;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -79,6 +79,18 @@ public class ProjectService {
             throw new GendoxException("Pageable cannot be null", "pageable.null", HttpStatus.BAD_REQUEST);
         }
         return projectRepository.findAll(ProjectPredicates.build(criteria), pageable);
+    }
+
+    /**
+     * How many documents and members each active project of an organization has.
+     *
+     * @param visibleProjectIds the projects to return, those the user can see; null for all of them
+     */
+    public List<ProjectStatisticsDTO> getProjectStatistics(UUID organizationId, @Nullable Set<String> visibleProjectIds) {
+        return projectRepository.findStatisticsByOrganizationId(organizationId).stream()
+                .map(row -> new ProjectStatisticsDTO((UUID) row[0], ((Number) row[1]).longValue(), ((Number) row[2]).longValue()))
+                .filter(statistics -> visibleProjectIds == null || visibleProjectIds.contains(statistics.getProjectId().toString()))
+                .toList();
     }
 
     private void validateProjectName(String name) throws GendoxException {

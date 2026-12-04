@@ -1,8 +1,8 @@
 package dev.ctrlspace.gendox.spring.batch.services;
 
-import brave.internal.Nullable;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Project;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.QueueMessage;
@@ -15,9 +15,11 @@ import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.batch.core.*;
-import org.springframework.batch.core.repository.JobExecutionAlreadyRunningException;
-import org.springframework.batch.core.repository.JobInstanceAlreadyCompleteException;
-import org.springframework.batch.core.repository.JobRestartException;
+import org.springframework.batch.core.job.*;
+import org.springframework.batch.core.job.parameters.*;
+import org.springframework.batch.core.launch.JobExecutionAlreadyRunningException;
+import org.springframework.batch.core.launch.JobInstanceAlreadyCompleteException;
+import org.springframework.batch.core.launch.JobRestartException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Pageable;
@@ -59,13 +61,13 @@ public class SplitterAndTrainingBatchService {
 
     public JobExecution runSplitterAndTraining() throws
             JobInstanceAlreadyCompleteException, JobExecutionAlreadyRunningException,
-            JobParametersInvalidException, JobRestartException, InterruptedException, GendoxException {
+            InvalidJobParametersException, JobRestartException, InterruptedException, GendoxException {
         return this.runSplitterAndTraining(null, null);
     }
 
     public JobExecution runSplitterAndTraining(@Nullable UUID projectId) throws
             JobInstanceAlreadyCompleteException, JobExecutionAlreadyRunningException,
-            JobParametersInvalidException, JobRestartException, InterruptedException, GendoxException {
+            InvalidJobParametersException, JobRestartException, InterruptedException, GendoxException {
         return this.runSplitterAndTraining(projectId, null);
     }
 
@@ -76,7 +78,7 @@ public class SplitterAndTrainingBatchService {
      */
     public JobExecution runSplitterAndTraining(@Nullable UUID projectId, @Nullable TimePeriodDTO timePeriod) throws
             JobInstanceAlreadyCompleteException, JobExecutionAlreadyRunningException,
-            JobParametersInvalidException, JobRestartException, InterruptedException, GendoxException {
+            InvalidJobParametersException, JobRestartException, InterruptedException, GendoxException {
 
         logger.info("Running Splitter and Training job for projectId: {}", projectId);
 
@@ -105,9 +107,8 @@ public class SplitterAndTrainingBatchService {
             List<Project> projects = getProjectsWithNewDocuments(batch);
 
             for (Project project : projects) {
-                if(project.getAutoTraining()) {
-                    // this waits for the job to complete
-                    JobExecution splitterExecution = this.runSplitterAndTraining(project.getId());
+                if (Boolean.TRUE.equals(project.getAutoTraining())) {
+                    runForProject(project);
                 }
             }
         } catch (Exception e) {
@@ -115,11 +116,23 @@ public class SplitterAndTrainingBatchService {
         }
     }
 
+    /**
+     * Waits for the job to complete. If it cannot start, the error is logged and the other projects of the
+     * batch still run; this project's documents are picked up by its next run.
+     */
+    private void runForProject(Project project) {
+        try {
+            this.runSplitterAndTraining(project.getId());
+        } catch (Exception e) {
+            logger.error("Splitter and training could not run for project {}: {}", project.getId(), e.getMessage(), e);
+        }
+    }
+
     private @NotNull List<Project> getProjectsWithNewDocuments(List<QueueMessage> batch) throws GendoxException {
         Set<String> uniqueProjects = batch.stream().map(message -> {
                     try {
                         return objectMapper.treeToValue(message.getPayload(), DocumentCriteria.class);
-                    } catch (JsonProcessingException e) {
+                    } catch (JacksonException e) {
                         return null;
                     }
                 })

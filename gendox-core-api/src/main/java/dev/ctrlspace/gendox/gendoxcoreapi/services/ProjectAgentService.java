@@ -1,6 +1,8 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
 
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.ChatSettings;
 import dev.ctrlspace.gendox.authentication.AuthenticationService;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxRuntimeException;
@@ -65,6 +67,7 @@ public class ProjectAgentService {
 
     private AiToolsRepository aiToolsRepository;
     private SkillService skillService;
+    private SecurityUtils securityUtils;
 
 
     @Autowired
@@ -92,6 +95,11 @@ public class ProjectAgentService {
         this.organizationPlanService = organizationPlanService;
         this.aiToolsRepository = aiToolsRepository;
         this.skillService = skillService;
+    }
+
+    @Autowired
+    public void setSecurityUtils(@Lazy SecurityUtils securityUtils) {
+        this.securityUtils = securityUtils;
     }
 
     public ProjectAgent getAgentByProjectId(UUID projectId) {
@@ -208,6 +216,9 @@ public class ProjectAgentService {
             projectAgent.setAdvancedSearchMode("ALWAYS");
         }
         validateAdvancedSearchMode(projectAgent.getAdvancedSearchMode());
+        if (projectAgent.getChatSettings() != null) {
+            validateChatSettings(projectAgent.getChatSettings(), null);
+        }
         if (projectAgent.getAutoDigitization() == null) {
             projectAgent.setAutoDigitization(false);
         }
@@ -245,13 +256,15 @@ public class ProjectAgentService {
     public ProjectAgent updateProjectAgent(ProjectAgent projectAgent) throws GendoxException {
         UUID projectAgentId = projectAgent.getId();
         ProjectAgent existingProjectAgent = projectAgentRepository.getById(projectAgentId);
+        // Gendox's models and the organization's own
+        UUID organizationId = existingProjectAgent.getProject().getOrganizationId();
 
         // Update the properties
-        AiModel completionModel = aiModelService.getByName(projectAgent.getCompletionModel().getName());
-        AiModel decisionModel = aiModelService.getByName(projectAgent.getDecisionModel().getName());
-        AiModel semanticSearchModel = aiModelService.getByName(projectAgent.getSemanticSearchModel().getName());
-        AiModel moderationModel = aiModelService.getByName(projectAgent.getModerationModel().getName());
-        AiModel rerankModel = aiModelService.getByName(projectAgent.getRerankModel().getName());
+        AiModel completionModel = aiModelService.getByName(projectAgent.getCompletionModel().getName(), organizationId);
+        AiModel decisionModel = aiModelService.getByName(projectAgent.getDecisionModel().getName(), organizationId);
+        AiModel semanticSearchModel = aiModelService.getByName(projectAgent.getSemanticSearchModel().getName(), organizationId);
+        AiModel moderationModel = aiModelService.getByName(projectAgent.getModerationModel().getName(), organizationId);
+        AiModel rerankModel = aiModelService.getByName(projectAgent.getRerankModel().getName(), organizationId);
 
         UUID subscriptionPlanId = organizationPlanService
                 .getActiveOrganizationPlan(existingProjectAgent.getProject().getOrganizationId())
@@ -327,11 +340,11 @@ public class ProjectAgentService {
         existingProjectAgent.setMaxCompletionLimit(projectAgent.getMaxCompletionLimit());
         existingProjectAgent.setModerationCheck(projectAgent.getModerationCheck());
         if (projectAgent.getModerationModel() != null && projectAgent.getModerationCheck()) {
-            existingProjectAgent.setModerationModel(aiModelService.getByName(projectAgent.getModerationModel().getName()));
+            existingProjectAgent.setModerationModel(aiModelService.getByName(projectAgent.getModerationModel().getName(), organizationId));
         }
         existingProjectAgent.setRerankEnable(projectAgent.getRerankEnable());
         if (projectAgent.getRerankModel() != null && projectAgent.getRerankEnable()) {
-            existingProjectAgent.setRerankModel(aiModelService.getByName(projectAgent.getRerankModel().getName()));
+            existingProjectAgent.setRerankModel(aiModelService.getByName(projectAgent.getRerankModel().getName(), organizationId));
         }
         if (projectAgent.getAdvancedSearchMode() != null) {
             validateAdvancedSearchMode(projectAgent.getAdvancedSearchMode());
@@ -339,6 +352,10 @@ public class ProjectAgentService {
         }
         if (projectAgent.getAutoDigitization() != null) {
             existingProjectAgent.setAutoDigitization(projectAgent.getAutoDigitization());
+        }
+        if (projectAgent.getChatSettings() != null) {
+            validateChatSettings(projectAgent.getChatSettings(), existingProjectAgent.getChatSettings());
+            existingProjectAgent.setChatSettings(projectAgent.getChatSettings());
         }
         existingProjectAgent.setOrganizationDid(projectAgent.getOrganizationDid());
 
@@ -348,6 +365,32 @@ public class ProjectAgentService {
 
         existingProjectAgent = projectAgentRepository.save(existingProjectAgent);
         return existingProjectAgent;
+    }
+
+    /**
+     * The Deploy settings of the agent's chat (#527). Colours reach the widget's CSS, so only hex is accepted.
+     * Removing the branding (NONE) is a plan entitlement that only a super admin sets; an agent that already has it keeps it.
+     */
+    private void validateChatSettings(ChatSettings settings, @Nullable ChatSettings current) {
+        if (settings.suggestedQuestions() != null && settings.suggestedQuestions().size() > 6) {
+            throw new GendoxRuntimeException(HttpStatus.BAD_REQUEST, "TOO_MANY_SUGGESTED_QUESTIONS", "An agent can suggest at most 6 questions");
+        }
+        if (settings.theme() != null && !Set.of("LIGHT", "DARK", "AUTO").contains(settings.theme())) {
+            throw new GendoxRuntimeException(HttpStatus.BAD_REQUEST, "INVALID_CHAT_THEME", "Theme must be LIGHT, DARK or AUTO");
+        }
+        for (String color : Arrays.asList(settings.accentColor(), settings.backgroundColor())) {
+            if (color != null && !color.matches("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")) {
+                throw new GendoxRuntimeException(HttpStatus.BAD_REQUEST, "INVALID_CHAT_COLOR", "Colours must be hex, such as #127A5B or #127A5B80");
+            }
+        }
+        String branding = settings.branding();
+        if (branding != null && !Set.of("STANDARD", "SMALL", "NONE").contains(branding)) {
+            throw new GendoxRuntimeException(HttpStatus.BAD_REQUEST, "INVALID_BRANDING", "Branding must be STANDARD, SMALL or NONE");
+        }
+        boolean hadNoBranding = current != null && "NONE".equals(current.branding());
+        if ("NONE".equals(branding) && !hadNoBranding && !securityUtils.isSuperAdmin()) {
+            throw new GendoxRuntimeException(HttpStatus.FORBIDDEN, "BRANDING_NOT_IN_PLAN", "Only Gendox can remove the branding");
+        }
     }
 
     private void validateAdvancedSearchMode(String mode) {
@@ -387,6 +430,7 @@ public class ProjectAgentService {
                 AiTools managed = currentToolsById.get(id);
                 managed.setJsonSchema(incTool.getJsonSchema());
                 managed.setExecution(incTool.getExecution());
+                managed.setRequiresApproval(incTool.isRequiresApproval());
 
                 keepIds.add(id);
             } else {

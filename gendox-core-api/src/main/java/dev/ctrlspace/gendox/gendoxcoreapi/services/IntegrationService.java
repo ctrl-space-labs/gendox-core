@@ -11,7 +11,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.Integratio
 import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.IntegrationManager;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.IntegrationTypesConstants;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.WebScrapeConfigConstants;
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.WebScrapeConstants;
 import jakarta.transaction.Transactional;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -53,7 +53,7 @@ public class IntegrationService {
      * rather than the number.
      */
     private static final Map<String, Integer> RUN_INTERVAL_FLOOR_BY_TYPE = Map.of(
-            IntegrationTypesConstants.WEB_SCRAPE_INTEGRATION, WebScrapeConfigConstants.MIN_RUN_INTERVAL_MINUTES);
+            IntegrationTypesConstants.WEB_SCRAPE_INTEGRATION, WebScrapeConstants.Config.MIN_RUN_INTERVAL_MINUTES);
 
 
     @Autowired
@@ -353,6 +353,41 @@ public class IntegrationService {
             }
         } catch (Exception e) {
             logger.error("Error triggering integrations for organization: {}", organizationId, e);
+        }
+    }
+
+    /**
+     * What Check now needs before it runs in the background: the integration is in this
+     * organization and switched on. Checked synchronously, so the button gets a 404 or a 409
+     * instead of a 202 for a run that never happens.
+     */
+    public Integration validateTrigger(UUID organizationId, UUID id) throws GendoxException {
+        Integration integration = findForOrganization(organizationId, id);
+
+        if (!Boolean.TRUE.equals(integration.getActive())) {
+            throw new GendoxException("INTEGRATION_NOT_ACTIVE",
+                    "Switch the integration on before checking it", HttpStatus.CONFLICT);
+        }
+
+        return integration;
+    }
+
+    @Async
+    @SchedulerLock(name = "integrationManualTrigger-#{#integrationId}", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
+    public void triggerIntegration(UUID integrationId) {
+        try {
+            logger.info("Manually triggering integration: {}", integrationId);
+            Integration integration = getIntegrationById(integrationId);
+            Map<ProjectIntegrationDTO, List<IntegratedFileDTO>> map =
+                    integrationManager.dispatchToIntegrationServices(integration);
+            if (map != null && !map.isEmpty()) {
+                integrationChannel.send(MessageBuilder.withPayload(map).build());
+                logger.info("Integration trigger dispatched for integration: {}", integrationId);
+            } else {
+                logger.info("No updates found for integration: {}", integrationId);
+            }
+        } catch (Exception e) {
+            logger.error("Error triggering integration: {}", integrationId, e);
         }
     }
 

@@ -8,8 +8,11 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionStatusDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.CompletionTurnRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.MessageRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,10 +30,13 @@ import java.util.UUID;
 /**
  * Chat turns that wait for CLIENT tool results (#518): the page or app runs the tool and posts the
  * result back, and the turn continues once every waiting call has one. The backend sets no time limit:
- * a call waits until its result arrives or a new user message cancels it.
+ * a call waits until its result arrives or a new user message cancels it. A turn that fails is saved
+ * as FAILED, so its status says so at once.
  */
 @Service
 public class CompletionTurnService {
+
+    private static final Logger logger = LoggerFactory.getLogger(CompletionTurnService.class);
 
     // A turn whose latest message is newer than this, and is not a final answer, is shown as generating
     private static final Duration GENERATING_WINDOW = Duration.ofMinutes(5);
@@ -64,7 +70,17 @@ public class CompletionTurnService {
      */
     @Transactional
     public CompletionTurn suspend(Message userMessage, Message assistant, List<PendingCall> calls, int iteration) {
-        CompletionTurn turn = turnRepository.findById(userMessage.getId()).orElseGet(() -> newTurn(userMessage));
+        return suspend(userMessage, assistant, calls, iteration, null);
+    }
+
+    /**
+     * As {@link #suspend(Message, Message, List, int)}, for a turn whose anonymous session was given
+     * {@code startToken} when it started ({@link #startToken(Message)}); a new turn keeps that token's hash.
+     */
+    @Transactional
+    public CompletionTurn suspend(Message userMessage, Message assistant, List<PendingCall> calls, int iteration,
+                                  @Nullable String startToken) {
+        CompletionTurn turn = turnRepository.findById(userMessage.getId()).orElseGet(() -> newTurn(userMessage, startToken));
         turn.setAssistantMessageId(assistant.getId());
         turn.setStatus(CompletionTurn.WAITING_FOR_TOOLS);
         turn.setPendingCalls(new ArrayList<>(calls));
@@ -76,7 +92,7 @@ public class CompletionTurnService {
     }
 
     // The turn row reuses the id of its user message: one turn per user message
-    private CompletionTurn newTurn(Message userMessage) {
+    private CompletionTurn newTurn(Message userMessage, @Nullable String startToken) {
         CompletionTurn turn = new CompletionTurn();
         turn.setId(userMessage.getId());
         turn.setThreadId(userMessage.getThreadId());
@@ -85,11 +101,27 @@ public class CompletionTurnService {
         turn.setCreatedAt(Instant.now());
         turn.setActorId(securityUtils.getUserId());
         if (turn.getActorId() == null) {
-            String resumeToken = UUID.randomUUID() + "." + UUID.randomUUID();
+            String resumeToken = startToken != null ? startToken : newResumeToken();
             turn.setResumeToken(resumeToken);
             turn.setSessionHash(sha256(resumeToken));
         }
         return turn;
+    }
+
+    /**
+     * The resume token an anonymous session gets when its turn starts, so a page reloaded before the turn
+     * waits for tools can still answer them. Null for a signed-in user (checked by user), and for a turn that
+     * already exists: its session got its token before.
+     */
+    public @Nullable String startToken(Message userMessage) {
+        if (securityUtils.getUserId() != null || turnRepository.existsById(userMessage.getId())) {
+            return null;
+        }
+        return newResumeToken();
+    }
+
+    private static String newResumeToken() {
+        return UUID.randomUUID() + "." + UUID.randomUUID();
     }
 
     /**
@@ -146,15 +178,36 @@ public class CompletionTurnService {
 
     /** A new user message ends a waiting turn: its unanswered calls are answered as cancelled. */
     @Transactional
-    public void cancelWaitingTurn(UUID threadId) throws GendoxException {
+    public List<Message> cancelWaitingTurn(UUID threadId) throws GendoxException {
         Optional<CompletionTurn> waiting = turnRepository.lockWaitingTurn(threadId);
         if (waiting.isEmpty()) {
-            return;
+            return List.of();
         }
         CompletionTurn turn = waiting.get();
-        answerPendingCalls(turn, CANCELLED_RESULT);
+        List<Message> cancelled = new ArrayList<>();
+        for (PendingCall call : turn.getPendingCalls()) {
+            cancelled.add(saveToolMessage(turn, call, CANCELLED_RESULT));
+        }
+        turn.setPendingCalls(new ArrayList<>());
         turn.setStatus(CompletionTurn.CANCELLED);
         turnRepository.save(turn);
+        return cancelled;
+    }
+
+    /**
+     * Saves the turn of {@code question} as FAILED, so its status says so at once. A new question starts
+     * a turn of its own, which ends the failed state. Never throws, so the original error is the one reported;
+     * not @Transactional, so a failed save throws here, inside the try, rather than at commit.
+     */
+    public void fail(Message question) {
+        try {
+            CompletionTurn turn = turnRepository.findById(question.getId()).orElseGet(() -> newTurn(question, null));
+            turn.setStatus(CompletionTurn.FAILED);
+            turn.setPendingCalls(new ArrayList<>());
+            turnRepository.save(turn);
+        } catch (Exception e) {
+            logger.warn("Could not save the failed turn of message {}", question.getId(), e);
+        }
     }
 
     public CompletionStatusDTO getStatus(UUID threadId, String resumeToken) {
@@ -164,30 +217,34 @@ public class CompletionTurnService {
             return CompletionStatusDTO.waiting(turn, canAnswer(turn, resumeToken));
         }
         Optional<Message> latest = messageRepository.findFirstByThreadIdOrderByCreatedAtDesc(threadId);
-        if (latest.isPresent() && isGenerating(latest.get())) {
+        if (latest.isEmpty() || isFinalAnswer(latest.get())) {
+            return CompletionStatusDTO.of(threadId, "IDLE");
+        }
+        Optional<CompletionTurn> failed = failedLatestTurn(threadId);
+        if (failed.isPresent()) {
+            return CompletionStatusDTO.failed(failed.get());
+        }
+        // No state is kept while a turn generates: a recent message that is not a final answer means it still runs
+        if (latest.get().getCreatedAt().isAfter(Instant.now().minus(GENERATING_WINDOW))) {
             return CompletionStatusDTO.of(threadId, "GENERATING");
         }
         return CompletionStatusDTO.of(threadId, "IDLE");
     }
 
-    // No state is kept while a turn generates: a recent message that is not a final answer means it still runs
-    private static boolean isGenerating(Message latest) {
-        if (latest.getCreatedAt().isBefore(Instant.now().minus(GENERATING_WINDOW))) {
-            return false;
-        }
-        boolean hasToolCalls = latest.getToolCalls() != null && !latest.getToolCalls().isEmpty();
-        boolean finalAnswer = "assistant".equals(latest.getRole()) && !hasToolCalls;
-        return !finalAnswer;
+    // The turn of the thread's latest question, when it failed. A turn's id is its question's id.
+    private Optional<CompletionTurn> failedLatestTurn(UUID threadId) {
+        return messageRepository.findFirstByThreadIdAndRoleOrderByCreatedAtDesc(threadId, "user")
+                .flatMap(question -> turnRepository.findById(question.getId()))
+                .filter(turn -> CompletionTurn.FAILED.equals(turn.getStatus()));
     }
 
-    private void answerPendingCalls(CompletionTurn turn, String result) throws GendoxException {
-        for (PendingCall call : turn.getPendingCalls()) {
-            saveToolMessage(turn, call, result);
-        }
-        turn.setPendingCalls(new ArrayList<>());
+    private static boolean isFinalAnswer(Message message) {
+        boolean hasToolCalls = message.getToolCalls() != null && !message.getToolCalls().isEmpty();
+        return "assistant".equals(message.getRole()) && !hasToolCalls
+                && message.getValue() != null && !message.getValue().isBlank();
     }
 
-    private void saveToolMessage(CompletionTurn turn, PendingCall call, String value) throws GendoxException {
+    private Message saveToolMessage(CompletionTurn turn, PendingCall call, String value) throws GendoxException {
         UUID agentUserId = projectService.getProjectById(turn.getProjectId()).getProjectAgent().getUserId();
         Message result = new Message();
         result.setRole("tool");
@@ -198,7 +255,7 @@ public class CompletionTurnService {
         result.setProjectId(turn.getProjectId());
         result.setCreatedBy(agentUserId);
         result.setUpdatedBy(agentUserId);
-        messageService.createMessage(result);
+        return messageService.createMessage(result);
     }
 
     private boolean canAnswer(CompletionTurn turn, String resumeToken) {

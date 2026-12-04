@@ -1,6 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.knuddels.jtokkit.api.Encoding;
 import com.knuddels.jtokkit.api.EncodingRegistry;
 import com.knuddels.jtokkit.api.ModelType;
@@ -8,7 +8,6 @@ import dev.ctrlspace.gendox.authentication.GCloudAuthenticationService;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.AiModelMessage;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.EmbeddingMessage;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.EmbeddingResponse;
-import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.services.AiModelApiAdapterService;
 import dev.ctrlspace.gendox.gendoxcoreapi.converters.AiModelEmbeddingConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.converters.DocumentInstanceSectionWithDocumentConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.converters.SearchResultConverter;
@@ -21,7 +20,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.tools.ToolFunctionCall;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.AiModelUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CryptographyUtils;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.ObservabilityTags;
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.ModelEndpointValidator;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.tools.AiToolUtils;
 import dev.ctrlspace.gendox.provenAi.utils.ProvenAiService;
 import io.micrometer.observation.annotation.Observed;
@@ -64,6 +63,7 @@ public class EmbeddingService {
     private CryptographyUtils cryptographyUtils;
     private EncodingRegistry encodingRegistry;
     private GCloudAuthenticationService gCloudAuthenticationService;
+    private ModelEndpointValidator modelEndpointValidator;
 
     private RerankService rerankService;
 
@@ -92,7 +92,8 @@ public class EmbeddingService {
             CryptographyUtils cryptographyUtils,
             RerankService rerankService,
             EncodingRegistry encodingRegistry,
-            GCloudAuthenticationService gCloudAuthenticationService) {
+            GCloudAuthenticationService gCloudAuthenticationService,
+            ModelEndpointValidator modelEndpointValidator) {
         this.embeddingRepository = embeddingRepository;
         this.auditLogsRepository = auditLogsRepository;
         this.embeddingGroupRepository = embeddingGroupRepository;
@@ -111,6 +112,7 @@ public class EmbeddingService {
         this.rerankService = rerankService;
         this.encodingRegistry = encodingRegistry;
         this.gCloudAuthenticationService = gCloudAuthenticationService;
+        this.modelEndpointValidator = modelEndpointValidator;
     }
 
     public Embedding createEmbedding(Embedding embedding) throws GendoxException {
@@ -193,21 +195,15 @@ public class EmbeddingService {
     }
 
     @Observed(name = "EmbeddingService.getEmbeddingForMessage",
-            contextualName = "EmbeddingService#getEmbeddingForMessage",
-            lowCardinalityKeyValues = {
-                    ObservabilityTags.LOGGABLE, "true",
-                    ObservabilityTags.LOG_LEVEL, ObservabilityTags.LOG_LEVEL_INFO,
-                    ObservabilityTags.LOG_METHOD_NAME, "true",
-                    ObservabilityTags.LOG_ARGS, "false"
-            })
+            contextualName = "EmbeddingService#getEmbeddingForMessage")
     private EmbeddingResponse getEmbeddingForMessage(ProjectAgent agent, EmbeddingMessage embeddingMessage, AiModel aiModel) throws GendoxException {
         String apiKey = this.getApiKey(agent, "SEMANTIC_SEARCH_MODEL");
-        AiModelApiAdapterService aiModelApiAdapterService = aiModelUtils.getAiModelApiAdapterImpl(aiModel.getApiType().getName());
-        EmbeddingResponse embeddingResponse = aiModelApiAdapterService.askEmbedding(embeddingMessage, aiModel, apiKey);
+        EmbeddingResponse embeddingResponse = aiModelUtils.askEmbedding(embeddingMessage, aiModel, apiKey);
 
         Type embeddingType = typeService.getAuditLogTypeByName("EMBEDDING_RESPONSE");
         AuditLogs auditLogs = auditLogsService.createDefaultAuditLogs(embeddingType);
         auditLogs.setTokenCount((long) embeddingResponse.getUsage().getTotalTokens());
+        auditLogs.setAiModelId(aiModel.getId());
         auditLogs.setOrganizationId(agent.getProject().getOrganizationId());
         auditLogs.setProjectId(agent.getProject().getId());
         auditLogsService.saveAuditLogs(auditLogs);
@@ -225,6 +221,24 @@ public class EmbeddingService {
      * Use this when the model is not the agent's default for the type (e.g. completion model overridden at runtime).
      */
     public String getApiKey(UUID organizationId, AiModel model) throws GendoxException {
+        // An organization's own model: only that organization's key, only to an endpoint that passes the check
+        // now (its address may have changed since it was saved), and an empty one if it has none.
+        if (model.getOrganizationId() != null) {
+            if (!model.getOrganizationId().equals(organizationId)) {
+                throw new GendoxException("AI_MODEL_NOT_FOUND", "AI Model not found", HttpStatus.NOT_FOUND);
+            }
+            modelEndpointValidator.validate(model.getUrl());
+            OrganizationModelProviderKey ownKey = organizationModelKeyService.getKeyForModel(organizationId, model);
+            if (ownKey != null) {
+                return ownKey.getKey();
+            }
+            // Vertex models run on Gendox's service account, as before #597
+            AiModelProvider provider = model.getAiModelProvider();
+            if ("VERTEX_AI".equals(provider.getName()) && provider.getOrganizationId() == null) {
+                return gCloudAuthenticationService.getClientToken();
+            }
+            return "";
+        }
         OrganizationModelProviderKey organizationModelProviderKey = organizationModelKeyService.getKeyForModel(organizationId, model);
         String rawKey;
         if (organizationModelProviderKey != null) {
@@ -328,13 +342,7 @@ public class EmbeddingService {
 
 
     @Observed(name = "EmbeddingService.findClosestSections",
-            contextualName = "EmbeddingService#findClosestSections",
-            lowCardinalityKeyValues = {
-                    ObservabilityTags.LOGGABLE, "true",
-                    ObservabilityTags.LOG_LEVEL, ObservabilityTags.LOG_LEVEL_INFO,
-                    ObservabilityTags.LOG_METHOD_NAME, "true",
-                    ObservabilityTags.LOG_ARGS, "false"
-            })
+            contextualName = "EmbeddingService#findClosestSections")
     public List<DocumentInstanceSectionDTO> findClosestSections(Message message, Project project, Pageable pageable) throws GendoxException, IOException, NoSuchAlgorithmException {
 
         return findClosestSectionsByQuery(message.getValue(), message.getId(), project, pageable);
@@ -419,9 +427,8 @@ public class EmbeddingService {
 
         List<DocumentInstanceSection> allSections = documentSectionService.getSectionsBySectionsIn(projectId, sectionsDistances.keySet());
 
-        return allSections
+        return documentInstanceSectionWithDocumentConverter.toDTOs(allSections)
                 .stream()
-                .map(section -> documentInstanceSectionWithDocumentConverter.toDTO(section))
                 .peek(sectionDTO -> sectionDTO.setDistanceFromQuestion(sectionsDistances.get(sectionDTO.getId())))
                 .peek(sectionDTO -> sectionDTO.setDistanceModelName(project.getProjectAgent().getSemanticSearchModel().getName()))
                 .sorted(Comparator.comparing(DocumentInstanceSectionDTO::getDistanceFromQuestion))

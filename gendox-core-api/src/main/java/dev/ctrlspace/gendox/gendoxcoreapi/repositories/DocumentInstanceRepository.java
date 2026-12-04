@@ -25,6 +25,19 @@ public interface DocumentInstanceRepository extends JpaRepository<DocumentInstan
 
     Optional<DocumentInstance> findByOrganizationIdAndRemoteUrl(UUID organizationId, String remoteUrl);
 
+    // A project's own copy of a document: the same remote content can be in several projects, one instance each
+    @Query(nativeQuery = true, value = """
+            SELECT di.*
+            FROM gendox_core.document_instance di
+                INNER JOIN gendox_core.project_documents pd ON pd.document_id = di.id
+            WHERE pd.project_id = :projectId
+              AND di.remote_url = :remoteUrl
+            ORDER BY di.updated_at DESC
+            LIMIT 1
+            """)
+    Optional<DocumentInstance> findByProjectIdAndRemoteUrl(@Param("projectId") UUID projectId,
+                                                           @Param("remoteUrl") String remoteUrl);
+
 
     @Query(nativeQuery = true, value = "SELECT di.* " +
             "FROM gendox_core.document_instance di " +
@@ -91,6 +104,19 @@ public interface DocumentInstanceRepository extends JpaRepository<DocumentInstan
     void deleteAllByIds(@Param("documentIds") List<UUID> documentIds);
 
     /**
+     * What splitting learned about a document. Leaves updated_at as it is: the splitter reads documents by
+     * updated_at, page by page, so moving it during a run would shift later pages and skip documents.
+     */
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE gendox_core.document_instance " +
+            "SET document_sha256_hash = :documentSha256Hash, total_tokens = :totalTokens, external_url = :externalUrl " +
+            "WHERE id = :id")
+    void updateSplitResult(@Param("id") UUID id,
+                           @Param("documentSha256Hash") String documentSha256Hash,
+                           @Param("totalTokens") Long totalTokens,
+                           @Param("externalUrl") String externalUrl);
+
+    /**
      * Total number of document pages currently stored by an organization.
      * Documents uploaded as chat attachments are excluded, they are not knowledge base content.
      * A document with an unknown page count (e.g. plain text files, or a failed page count) counts as one page.
@@ -103,6 +129,9 @@ public interface DocumentInstanceRepository extends JpaRepository<DocumentInstan
 
     @Query("select d.organizationId from DocumentInstance d where d.id = :documentId")
     UUID findOrganizationIdByDocumentId(@Param("documentId") UUID documentId);
+
+    @Query(nativeQuery = true, value = "SELECT EXISTS (SELECT 1 FROM gendox_core.chat_thread_documents WHERE document_id = :documentId)")
+    boolean isChatUpload(@Param("documentId") UUID documentId);
 
     @Query("select case when count(d) > 0 then true else false end from DocumentInstance d where d.id = :documentId and d.createdBy = :userId")
     boolean existsByIdAndCreatedBy(@Param("documentId") UUID documentId, @Param("userId") UUID userId);

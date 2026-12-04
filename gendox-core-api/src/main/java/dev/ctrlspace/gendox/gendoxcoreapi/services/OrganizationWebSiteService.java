@@ -9,7 +9,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.OrganizationWebSiteRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.WebScrapeIntegrationUpdateService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.DocumentUtils;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.FirecrawlConfig;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.webScrapeIntegration.utils.constants.FirecrawlConfig;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.IntegrationTypesConstants;
 import jakarta.transaction.Transactional;
 import org.slf4j.Logger;
@@ -71,7 +71,9 @@ public class OrganizationWebSiteService {
 
     @Transactional(rollbackOn = Exception.class)
     public OrganizationWebSite integrateOrganizationWebSite(UUID organizationId, WebsiteIntegrationDTO websiteIntegrationDTO) throws GendoxException {
-        logger.info("Integrating OrganizationWebSite for Organization ID: {}, WebsiteIntegrationDTO: {}", organizationId, websiteIntegrationDTO);
+        // never the whole DTO: it carries the site's API key
+        logger.info("Integrating OrganizationWebSite for Organization ID: {}, domain: {}, context path: {}",
+                organizationId, websiteIntegrationDTO.getDomain(), websiteIntegrationDTO.getContextPath());
         // Validate API Key
         ApiKey apiKey = validateApiKey(organizationId, websiteIntegrationDTO.getApiKey().getApiKey());
 

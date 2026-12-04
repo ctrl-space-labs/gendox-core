@@ -4,8 +4,8 @@ import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.TimePeriodDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.DocumentInstanceSectionCriteria;
 import dev.ctrlspace.gendox.spring.batch.utils.JobExecutionParamConstants;
-import org.springframework.batch.core.JobParameters;
-import org.springframework.batch.core.JobParametersBuilder;
+import org.springframework.batch.core.job.parameters.JobParameters;
+import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -74,12 +74,15 @@ public class DocumentSectionCriteriaJobParamsConverter implements GendoxConverte
         DocumentInstanceSectionCriteria.DocumentInstanceSectionCriteriaBuilder builder =
                 DocumentInstanceSectionCriteria.builder()
                         .documentId(jobParameters.getString(JobExecutionParamConstants.DOCUMENT_INSTANCE_ID))
-                        .projectAutoTraining(Boolean.valueOf(jobParameters.getString(JobExecutionParamConstants.PROJECT_AUTO_TRAINING)))
                         .createdBetween(createdBetween)
                         .updatedBetween(updatedBetween);
 
         if (projectId != null) {
             builder.projectId(projectId);
+        }
+        // only when the run set it: left out, it filters nothing (it does not mean false)
+        if (jobParameters.getString(JobExecutionParamConstants.PROJECT_AUTO_TRAINING) != null) {
+            builder.projectAutoTraining(Boolean.valueOf(jobParameters.getString(JobExecutionParamConstants.PROJECT_AUTO_TRAINING)));
         }
 
         return builder.build();

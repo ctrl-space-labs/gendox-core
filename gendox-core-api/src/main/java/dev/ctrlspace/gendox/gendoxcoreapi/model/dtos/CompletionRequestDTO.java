@@ -1,6 +1,10 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.model.dtos;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,7 +17,7 @@ import java.util.UUID;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Data
 @AllArgsConstructor
-@NoArgsConstructor
+@NoArgsConstructor(onConstructor_ = @JsonCreator)
 @Builder(toBuilder = true)
 public class CompletionRequestDTO {
 
@@ -22,12 +26,18 @@ public class CompletionRequestDTO {
     private String role;
     private String toolCallId;
     @Builder.Default
+    @JsonSetter(nulls = Nulls.SKIP)
     private boolean stream = false;
     @Builder.Default
+    @JsonSetter(nulls = Nulls.SKIP)
     private boolean clientToolResults = false;
     private UUID threadId;
 
+    /** @deprecated Use the standard completion flow with stream=true. */
+    @Deprecated
+    @Schema(deprecated = true, description = "Use standard completions with stream=true instead.")
     @Builder.Default
+    @JsonSetter(nulls = Nulls.SKIP)
     private boolean deepThinking = false;
 
     @Builder.Default

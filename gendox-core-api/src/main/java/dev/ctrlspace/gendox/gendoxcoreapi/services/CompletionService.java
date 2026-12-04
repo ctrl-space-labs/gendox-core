@@ -1,35 +1,24 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.artifacts.ArtifactHistory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.AiModelMessage;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.AiModelRequestParams;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.CompletionResponse;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.ModerationResponse;
-import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.services.AiModelApiAdapterService;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.AiToolRegistry;
-import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.ToolExecutionContext;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming.CompletionDelta;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.AdvancedSearchTool;
 import dev.ctrlspace.gendox.gendoxcoreapi.converters.MessageAiMessageConverter;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.CompletionTurn.PendingCall;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
-import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxRuntimeException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ProjectAgentRepository;
-import dev.ctrlspace.gendox.gendoxcoreapi.repositories.TemplateRepository;
-import dev.ctrlspace.gendox.gendoxcoreapi.services.skills.SkillService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.AiModelUtils;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.CancellationToken;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.DocumentUtils;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.ObservabilityTags;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.templates.agents.ChatTemplateAuthor;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.templates.agents.SectionTemplateAuthor;
 import io.micrometer.observation.annotation.Observed;
-import org.apache.logging.log4j.util.Strings;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +32,6 @@ import java.io.IOException;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 
@@ -60,15 +48,12 @@ public class CompletionService {
 
     private ProjectService projectService;
     private MessageAiMessageConverter messageAiMessageConverter;
-    private EmbeddingService embeddingService;
     private ProjectAgentRepository projectAgentRepository;
-    private TemplateRepository templateRepository;
     private TypeService typeService;
     private TrainingService trainingService;
     private MessageService messageService;
     private OrganizationModelKeyService organizationModelKeyService;
     private AuditLogsService auditLogsService;
-    private DocumentUtils documentUtils;
 
     // Field-injected: the turn service calls back into this service to resume a turn
     @Autowired
@@ -81,12 +66,17 @@ public class CompletionService {
     private AiModelUtils aiModelUtils;
 
     private ObjectMapper objectMapper;
-    private AiModelService aiModelService;
-    private SkillService skillService;
+    private CompletionRuntimeContextResolver contextResolver;
+    private ToolExecutionService toolExecutionService;
 
-    /** Tool rounds a completion may take before it must answer; deep thinking gets 20. Skill work (read a skill, look, then change) needs more than a few. */
+    /**
+     * Tool rounds a completion may take before it must answer; deep thinking gets 20. Skill work (read a skill, look, then change) needs more than a few.
+     */
     @Value("${gendox.agents.max-tool-iterations:12}")
     private int maxToolIterations = 12;
+
+    // The history sent with a question: the last 10 to 19 turns of its thread (MessageService#getPreviousMessages)
+    static final int HISTORY_WINDOW_TURNS = 10;
 
     // How a chat agent uses the project's documents, by knowledge search mode (#542)
     private static final String AUTO_SEARCH_INSTRUCTIONS = """
@@ -107,9 +97,7 @@ public class CompletionService {
     public CompletionService(@Lazy CompletionService self,
                              ProjectService projectService,
                              MessageAiMessageConverter messageAiMessageConverter,
-                             EmbeddingService embeddingService,
                              ProjectAgentRepository projectAgentRepository,
-                             TemplateRepository templateRepository,
                              TypeService typeService,
                              AiModelUtils aiModelUtils,
                              ProjectAgentService projectAgentService,
@@ -117,28 +105,24 @@ public class CompletionService {
                              OrganizationModelKeyService organizationModelKeyService,
                              MessageService messageService,
                              AuditLogsService auditLogsService,
-                             DocumentUtils documentUtils,
                              ObjectMapper objectMapper,
-                             AiModelService aiModelService,
                              AiToolRegistry aiToolRegistry,
-                             SkillService skillService) {
+                             CompletionRuntimeContextResolver contextResolver,
+                             ToolExecutionService toolExecutionService) {
         this.self = self;
         this.projectService = projectService;
         this.messageAiMessageConverter = messageAiMessageConverter;
-        this.embeddingService = embeddingService;
         this.projectAgentRepository = projectAgentRepository;
-        this.templateRepository = templateRepository;
         this.trainingService = trainingService;
         this.typeService = typeService;
         this.aiModelUtils = aiModelUtils;
         this.organizationModelKeyService = organizationModelKeyService;
         this.messageService = messageService;
         this.auditLogsService = auditLogsService;
-        this.documentUtils = documentUtils;
         this.objectMapper = objectMapper;
-        this.aiModelService = aiModelService;
         this.aiToolRegistry = aiToolRegistry;
-        this.skillService = skillService;
+        this.contextResolver = contextResolver;
+        this.toolExecutionService = toolExecutionService;
     }
 
     private CompletionResponse getCompletionForMessages(List<AiModelMessage> aiModelMessages, String agentRole, AiModel aiModel,
@@ -148,16 +132,15 @@ public class CompletionService {
         return getCompletionForMessages(aiModelMessages, agentRole, aiModel, aiModelRequestParams, apiKey, tools, toolChoice, responseJsonSchema, null);
     }
 
-    /** @param deltas receives the model's tokens as they arrive; null asks the provider for the whole response */
+    /**
+     * @param deltas receives the model's tokens as they arrive; null asks the provider for the whole response
+     */
     private CompletionResponse getCompletionForMessages(List<AiModelMessage> aiModelMessages, String agentRole, AiModel aiModel,
                                                         AiModelRequestParams aiModelRequestParams, String apiKey, List<AiTools> tools, String toolChoice,
                                                         @Nullable ObjectNode responseJsonSchema,
                                                         @Nullable Consumer<CompletionDelta> deltas) throws GendoxException {
 
-        //choose the correct aiModel adapter
-        AiModelApiAdapterService aiModelApiAdapterService = aiModelUtils.getAiModelApiAdapterImpl(aiModel.getApiType().getName());
-        CompletionResponse completionResponse = aiModelApiAdapterService.askCompletion(aiModelMessages, agentRole, aiModel, aiModelRequestParams, apiKey, tools, toolChoice, responseJsonSchema, deltas);
-        return completionResponse;
+        return aiModelUtils.askCompletion(aiModelMessages, agentRole, aiModel, aiModelRequestParams, apiKey, tools, toolChoice, responseJsonSchema, deltas);
     }
 
 
@@ -174,13 +157,7 @@ public class CompletionService {
      * @throws NoSuchAlgorithmException
      */
     @Observed(name = "CompletionService.getCompletionSearch",
-            contextualName = "CompletionService#getCompletionSearch",
-            lowCardinalityKeyValues = {
-                    ObservabilityTags.LOGGABLE, "true",
-                    ObservabilityTags.LOG_LEVEL, ObservabilityTags.LOG_LEVEL_INFO,
-                    ObservabilityTags.LOG_METHOD_NAME, "true",
-                    ObservabilityTags.LOG_ARGS, "false"
-            })
+            contextualName = "CompletionService#getCompletionSearch")
     public CompletionMessageDTO getCompletionSearch(Message message, Project project, CompletionListener listener) throws GendoxException, IOException, NoSuchAlgorithmException {
 
         // The agent searches the documents itself, with advanced_search
@@ -195,7 +172,9 @@ public class CompletionService {
         return getCompletionSearch(message, project, CompletionListener.none());
     }
 
-    /** Continues a chat turn that waited for CLIENT tool results, once they are all saved. */
+    /**
+     * Continues a chat turn that waited for CLIENT tool results, once they are all saved.
+     */
     public CompletionMessageDTO resumeCompletionSearch(CompletionTurn turn, CompletionListener listener) throws GendoxException {
         Project project = projectService.getProjectById(turn.getProjectId());
         Message message = messageService.getMessageWithLocalContexts(turn.getUserMessageId());
@@ -238,11 +217,13 @@ public class CompletionService {
         return overrides.build();
     }
 
-    /** The agent's tools in a stable (name) order, so the prompt cache matches, plus advanced_search unless search is OFF. */
+    /**
+     * The agent's tools in a stable (name) order, so the prompt cache matches, plus advanced_search unless search is OFF.
+     */
     private List<AiTools> chatTools(ProjectAgent agent, String mode) {
         Map<String, AiTools> tools = new TreeMap<>();
         for (AiTools tool : agent.getAiTools()) {
-            String name = toolName(tool);
+            String name = contextResolver.toolName(tool);
             if (name != null) {
                 tools.put(name, tool);
             }
@@ -254,7 +235,9 @@ public class CompletionService {
         return new ArrayList<>(tools.values());
     }
 
-    /** The assistant and tool messages a waiting turn already saved after its question. */
+    /**
+     * The assistant and tool messages a waiting turn already saved after its question.
+     */
     private List<AiModelMessage> turnMessages(Message question) throws GendoxException {
         List<AiModelMessage> turnMessages = new ArrayList<>();
         for (Message saved : messageService.getMessagesAfter(question)) {
@@ -263,7 +246,9 @@ public class CompletionService {
         return turnMessages;
     }
 
-    /** The answer's sources: the sections the agent found with advanced_search during the turn. */
+    /**
+     * The answer's sources: the sections the agent found with advanced_search during the turn.
+     */
     private void linkSources(Message question) throws GendoxException {
         List<Message> turn = messageService.getMessagesAfter(question);
         if (turn.isEmpty() || !isFinalAnswer(turn.getLast())) {
@@ -296,7 +281,7 @@ public class CompletionService {
     private JsonNode readJson(String value) {
         try {
             return objectMapper.readTree(value);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return objectMapper.createObjectNode();
         }
     }
@@ -322,9 +307,9 @@ public class CompletionService {
      * The completion context need to be given either in the message or in the nearestSections.
      * Currently, if the agent wants to execute a tool, it will be marked as "done" and provided to the LLM for a final response.
      *
-     * @param message the user message that contains the question
+     * @param message         the user message that contains the question
      * @param nearestSections the nearest sections that will be used to provide context for the completion.
-     * @param project the project that contains the agent and its settings.
+     * @param project         the project that contains the agent and its settings.
      * @return the list of responses. Might be more than one if there are tool calls in the completion response.
      * @throws GendoxException
      */
@@ -345,29 +330,24 @@ public class CompletionService {
     }
 
     @Observed(name = "CompletionService.getCompletion",
-            contextualName = "CompletionService#getCompletion",
-            lowCardinalityKeyValues = {
-                    ObservabilityTags.LOGGABLE, "true",
-                    ObservabilityTags.LOG_LEVEL, ObservabilityTags.LOG_LEVEL_INFO,
-                    ObservabilityTags.LOG_METHOD_NAME, "true",
-                    ObservabilityTags.LOG_ARGS, "false"
-            })
+            contextualName = "CompletionService#getCompletion")
     public List<Message> getCompletion(Message message, List<DocumentInstanceSectionDTO> nearestSections, @Nullable Project project,
                                        @Nullable ObjectNode responseJsonSchema,
                                        @Nullable CompletionRuntimeOverridesDTO overrides,
                                        CompletionListener listener) throws GendoxException {
-        CompletionRuntimeContext runtimeContext = resolveCompletionRuntimeContext(message, nearestSections, project, overrides);
+        CompletionRuntimeContext runtimeContext = contextResolver.resolve(message, nearestSections, project, overrides);
         runModerationIfEnabled(runtimeContext);
 
         List<AiModelMessage> previousMessages;
         if (overrides != null && overrides.getPreviousMessages() != null && !overrides.getPreviousMessages().isEmpty()) {
-            // TODO handle this in the resolveCompletionRuntimeContext
+            // TODO handle this in the CompletionRuntimeContextResolver
             previousMessages = overrides.getPreviousMessages();
         } else {
             // TODO populate previous messages with local context, attached file, and attached images (in the ContentPart)
             // TODO rethink the logic, validate count of previous message tokens and drop messages if not enough space
             // TODO maybe add a similar logic to the embedding service to limit the number of messages
-            previousMessages = messageService.getPreviousMessages(message, 25);
+            // an artifact's content is in the call that wrote it; replayed, it is left out (read_artifact reads it)
+            previousMessages = ArtifactHistory.withoutArtifactContent(messageService.getPreviousMessages(message, HISTORY_WINDOW_TURNS), objectMapper);
         }
 
         //get contentParts without type "text"
@@ -390,16 +370,23 @@ public class CompletionService {
 
         List<Message> allResponseMessages = new ArrayList<>();
 
-        boolean hasToolCalls;
         int iteration = resolveTurnIterations(overrides);
         // TODO: this indicate that is a deep thinking task, should be more explicit and not inferred by the presence cancelation token.
         boolean isDeepThinking = runtimeContext.cancellationToken() != null;
         int maxIterations = isDeepThinking ? 20 : maxToolIterations;
+        boolean answerOnly = iteration >= maxIterations;
 
-        do {
+        while (true) {
             if (runtimeContext.cancellationToken() != null && runtimeContext.cancellationToken().isCancelled()) {
                 logger.info("Deep thinking cancelled, stopping completion loop at iteration {}", iteration);
                 throw new GendoxException("DEEP_THINKING_CANCELLED", "Deep thinking was cancelled", HttpStatus.CONFLICT);
+            }
+
+            if (answerOnly) {
+                previousMessages.add(AiModelMessage.builder()
+                        .role("user")
+                        .content("Provide your final answer using the information available. If anything is missing, explain what you could not complete.")
+                        .build());
             }
 
             // TODO add from the orginal thread, the system prompt and the first user message to give to the subagent the original context
@@ -410,13 +397,23 @@ public class CompletionService {
                     runtimeContext.aiModelRequestParams(),
                     runtimeContext.completionApiKey(),
                     runtimeContext.availableTools(),
-                    toolChoice(iteration, overrides),
+                    answerOnly ? "none" : toolChoice(iteration, overrides),
                     responseJsonSchema,
                     listener.deltas());
 
             saveCompletionAuditLogs(completionResponse, runtimeContext, completionRequestType, completionResponseType);
 
-            Message completionResponseMessage = messageAiMessageConverter.toEntity(completionResponse.getChoices().get(0).getMessage());
+            var choice = completionResponse.getChoices().getFirst();
+            String finishReason = choice.getFinishReason();
+            boolean hasToolCalls = "tool_calls".equals(finishReason);
+            Message completionResponseMessage = messageAiMessageConverter.toEntity(choice.getMessage());
+            boolean toolCallsCutShort = "length".equals(finishReason)
+                    && completionResponseMessage.getToolCalls() != null
+                    && !completionResponseMessage.getToolCalls().isEmpty();
+            if (answerOnly && (hasToolCalls || toolCallsCutShort)) {
+                throw new GendoxException("COMPLETION_NO_ANSWER", "The model requested more tools instead of answering.",
+                        HttpStatus.BAD_GATEWAY);
+            }
             completionResponseMessage.setAiModelId(runtimeContext.completionModel().getId());
             completionResponseMessage.setProjectId(runtimeContext.projectId());
             completionResponseMessage.setThreadId(message.getThreadId());
@@ -426,41 +423,31 @@ public class CompletionService {
             listener.onMessage(completionResponseMessage);
 
             allResponseMessages.add(completionResponseMessage);
-            hasToolCalls = "tool_calls".equals(completionResponse.getChoices().getFirst().getFinishReason());
 
-            if (hasToolCalls) {
+            if (toolCallsCutShort) {
+                // The output limit ended the answer inside a tool call. Nothing runs; each call gets an
+                // error, and the model tries again smaller. Bounded by the iterations like any tool round.
+                logger.warn("Completion cut short by the output limit inside {} tool call(s); answering with errors",
+                        completionResponseMessage.getToolCalls().size());
+                List<AiModelMessage> cutShortResults = toolExecutionService.cutShort(completionResponseMessage);
+                saveToolResponses(cutShortResults, message, runtimeContext, listener, allResponseMessages);
+                previousMessages.add(choice.getMessage());
+                previousMessages.addAll(cutShortResults);
+            } else if (hasToolCalls) {
                 logger.info("Tool calls detected in completion response");
 
-                // Execute all tools. CLIENT tools the client will answer are left pending, unless this is the last allowed call.
-                boolean canWaitForClient = listener.waitsForClientTools() && iteration + 1 < maxIterations;
-                List<PendingCall> pendingCalls = new ArrayList<>();
-                List<AiModelMessage> toolResponseMessages = handleToolExecution(
-                        completionResponseMessage,
-                        previousMessages,
-                        runtimeContext.project(),
-                        runtimeContext.agent(),
-                        runtimeContext.availableTools(),
-                        runtimeContext.cancellationToken(),
-                        listener,
-                        canWaitForClient,
-                        pendingCalls
-                );
+                boolean canWaitForClient = listener.waitsForClientTools();
+                ToolExecutionService.ToolRound round = toolExecutionService.run(completionResponseMessage, previousMessages,
+                        runtimeContext, listener, canWaitForClient);
+                List<AiModelMessage> toolResponseMessages = round.results();
 
                 // Save tool response messages.
-                toolResponseMessages.forEach(toolResponseMessage -> {
-                    Message toolResponse = messageAiMessageConverter.toEntity(toolResponseMessage);
-                    toolResponse.setProjectId(runtimeContext.projectId());
-                    toolResponse.setThreadId(message.getThreadId());
-                    toolResponse.setCreatedBy(runtimeContext.createdByAgentUserId());
-                    toolResponse.setUpdatedBy(runtimeContext.createdByAgentUserId());
-                    messageService.createMessage(toolResponse);
-                    listener.onMessage(toolResponse);
-                    allResponseMessages.add(toolResponse);
-                });
+                saveToolResponses(toolResponseMessages, message, runtimeContext, listener, allResponseMessages);
 
-                // The turn stops here until the client posts the results (or they time out)
-                if (!pendingCalls.isEmpty()) {
-                    CompletionTurn turn = completionTurnService.suspend(message, completionResponseMessage, pendingCalls, iteration + 1);
+                // The turn stops here until the client posts the results.
+                if (!round.pending().isEmpty()) {
+                    CompletionTurn turn = completionTurnService.suspend(message, completionResponseMessage, round.pending(), iteration + 1,
+                            listener.getResumeToken());
                     listener.onWaitingForTools(turn);
                     return allResponseMessages;
                 }
@@ -468,93 +455,51 @@ public class CompletionService {
                 // Sanity check: all tools responded
                 if (completionResponseMessage.getToolCalls() == null ||
                         toolResponseMessages.size() != completionResponseMessage.getToolCalls().size()) {
-                    logger.warn("Tool response count does not match tool calls; stopping tool loop.");
-                    hasToolCalls = false; // avoid infinite loop with inconsistent state
-                } else {
-                    // Extend previousMessages for the *next* iteration ===
-                    previousMessages.add(completionResponse.getChoices().get(0).getMessage());
-                    previousMessages.addAll(toolResponseMessages);
+                    throw new GendoxException("COMPLETION_TOOL_RESULTS_MISSING", "Some tool calls did not return a result.",
+                            HttpStatus.BAD_GATEWAY);
                 }
+                previousMessages.add(choice.getMessage());
+                previousMessages.addAll(toolResponseMessages);
+                // A tool image is sent as a user attachment for this turn only.
+                if (!round.images().isEmpty()) {
+                    previousMessages.add(AiModelMessage.builder()
+                            .role("user")
+                            .content("The images the tools returned, in the order of the calls.")
+                            .contentParts(round.images())
+                            .build());
+                }
+            } else if (completionResponseMessage.getValue() != null && !completionResponseMessage.getValue().isBlank()) {
+                return allResponseMessages;
+            } else if (answerOnly) {
+                throw new GendoxException("COMPLETION_NO_ANSWER", "The model ended without an answer.",
+                        HttpStatus.BAD_GATEWAY);
             }
 
-            iteration++;
-
-            if (iteration == maxIterations - 1 && hasToolCalls) {
-                logger.warn("Sending warning message to LLM about approaching max tool-calling iterations (iteration {})", iteration);
-                previousMessages.add(AiModelMessage.builder()
-                        .role("user")
-                        .content("SYSTEM WARNING: You are approaching the maximum number of tool-calling iterations. "
-                                + "In your NEXT message you MUST provide the final answer to the user (no more tool calls). "
-                                + "If you do not provide a final answer, the request will timeout.")
-                        .build());
+            if ((hasToolCalls || toolCallsCutShort) && ++iteration < maxIterations) {
+                continue;
             }
-
-            if (iteration >= maxIterations && hasToolCalls) {
-                logger.warn("Max tool-calling iterations ({}) reached, stopping loop.", maxIterations);
-                hasToolCalls = false;
-            }
-        } while (hasToolCalls);
-
-        return allResponseMessages;
-    }
-
-    private CompletionRuntimeContext resolveCompletionRuntimeContext(Message message,
-                                                                    List<DocumentInstanceSectionDTO> nearestSections,
-                                                                    @Nullable Project project,
-                                                                    @Nullable CompletionRuntimeOverridesDTO overrides) throws GendoxException {
-        ProjectAgent agent = Optional.ofNullable(project)
-                .map(Project::getProjectAgent)
-                .orElse(null);
-
-        List<AgentSkill> agentSkills = skillsFor(agent, message, overrides);
-
-        String question = resolveQuestion(message, nearestSections, agent);
-        String agentRole = appendInstructions(appendSkillsHeader(resolveSystemPrompt(agent, overrides), agentSkills), overrides);
-        AiModel completionModel = resolveCompletionModel(agent, overrides);
-        String completionApiKey = resolveCompletionApiKey(agent, overrides);
-        Long maxTokens = resolveMaxTokens(agent, overrides);
-        Double temperature = resolveTemperature(agent, overrides);
-        Double topP = resolveTopP(agent, overrides);
-        UUID projectId = resolveProjectId(project, overrides);
-        UUID organizationId = resolveOrganizationId(project, overrides);
-        UUID createdByAgentUserId = resolveCreatedByAgentUserId(agent, overrides);
-        List<AiTools> availableTools = resolveAvailableTools(agent, overrides, agentSkills);
-
-        AiModelRequestParams aiModelRequestParams = AiModelRequestParams.builder()
-                .maxTokens(maxTokens)
-                .temperature(temperature)
-                .topP(topP)
-                .reasoningEffort(resolveReasoningEffort(agent, overrides))
-                .build();
-
-        CancellationToken cancellationToken = Optional.ofNullable(overrides)
-                .map(CompletionRuntimeOverridesDTO::getCancellationToken)
-                .orElse(null);
-
-        return new CompletionRuntimeContext(
-                project,
-                agent,
-                question,
-                agentRole,
-                completionModel,
-                completionApiKey,
-                aiModelRequestParams,
-                availableTools,
-                projectId,
-                organizationId,
-                createdByAgentUserId,
-                cancellationToken
-        );
-    }
-
-    private String resolveQuestion(Message message,
-                                   List<DocumentInstanceSectionDTO> nearestSections,
-                                   @Nullable ProjectAgent agent) throws GendoxException {
-        if (agent == null) {
-            return message.getValue();
+            // Reserve one model call for an answer after the tool limit or a reply that only contained thinking.
+            logger.info("Requesting a final answer at tool iteration {} (model finish reason: {})", iteration, finishReason);
+            answerOnly = true;
         }
-        // TODO add text of attached documents in the message
-        return convertToAiModelTextQuestion(message, nearestSections, agent);
+    }
+
+    /**
+     * Saves the results of a round of tool calls in the thread, in order, and hands each to the listener.
+     */
+    private void saveToolResponses(List<AiModelMessage> toolResponseMessages, Message message,
+                                   CompletionRuntimeContext runtimeContext, CompletionListener listener,
+                                   List<Message> allResponseMessages) {
+        toolResponseMessages.forEach(toolResponseMessage -> {
+            Message toolResponse = messageAiMessageConverter.toEntity(toolResponseMessage);
+            toolResponse.setProjectId(runtimeContext.projectId());
+            toolResponse.setThreadId(message.getThreadId());
+            toolResponse.setCreatedBy(runtimeContext.createdByAgentUserId());
+            toolResponse.setUpdatedBy(runtimeContext.createdByAgentUserId());
+            messageService.createMessage(toolResponse);
+            listener.onMessage(toolResponse);
+            allResponseMessages.add(toolResponse);
+        });
     }
 
     private List<AiModelMessage> resolveTurnMessages(@Nullable CompletionRuntimeOverridesDTO overrides) {
@@ -587,15 +532,16 @@ public class CompletionService {
     }
 
     private void saveCompletionAuditLogs(CompletionResponse completionResponse,
-                                          CompletionRuntimeContext runtimeContext,
-                                          Type completionRequestType,
-                                          Type completionResponseType) {
+                                         CompletionRuntimeContext runtimeContext,
+                                         Type completionRequestType,
+                                         Type completionResponseType) {
         AuditLogs requestAuditLogs = auditLogsService.createDefaultAuditLogs(completionRequestType);
         requestAuditLogs.setTokenCount((long) completionResponse.getUsage().getPromptTokens());
         requestAuditLogs.setCachedTokenCount((long) Optional.ofNullable(completionResponse.getUsage())
                 .map(u -> u.getPromptTokensDetail())
                 .map(d -> d.getCachedTokens())
                 .orElse(0));
+        requestAuditLogs.setAiModelId(runtimeContext.completionModel().getId());
         requestAuditLogs.setProjectId(runtimeContext.projectId());
         requestAuditLogs.setOrganizationId(runtimeContext.organizationId());
         auditLogsService.saveAuditLogs(requestAuditLogs);
@@ -606,135 +552,10 @@ public class CompletionService {
                 .map(u -> u.getCompletionTokensDetail())
                 .map(d -> d.getReasoningTokens())
                 .orElse(0));
+        completionAuditLogs.setAiModelId(runtimeContext.completionModel().getId());
         completionAuditLogs.setProjectId(runtimeContext.projectId());
         completionAuditLogs.setOrganizationId(runtimeContext.organizationId());
         auditLogsService.saveAuditLogs(completionAuditLogs);
-    }
-
-    private UUID resolveProjectId(@Nullable Project project,
-                                   @Nullable CompletionRuntimeOverridesDTO overrides) throws GendoxException {
-        if (project != null) return project.getId();
-        if (overrides != null && overrides.getProjectId() != null) return overrides.getProjectId();
-        throw missingOverrideException("projectId");
-    }
-
-    private UUID resolveOrganizationId(@Nullable Project project,
-                                        @Nullable CompletionRuntimeOverridesDTO overrides) throws GendoxException {
-        if (project != null) return project.getOrganizationId();
-        if (overrides != null && overrides.getOrganizationId() != null) return overrides.getOrganizationId();
-        throw missingOverrideException("organizationId");
-    }
-
-    private UUID resolveCreatedByAgentUserId(@Nullable ProjectAgent agent,
-                                             @Nullable CompletionRuntimeOverridesDTO overrides) throws GendoxException {
-        if (agent != null && agent.getUserId() != null) return agent.getUserId();
-        if (overrides != null && overrides.getCreatedByAgentUserId() != null) return overrides.getCreatedByAgentUserId();
-        throw missingOverrideException("createdByAgentUserId");
-    }
-
-    // package-private for tests
-    List<AiTools> resolveAvailableTools(@Nullable ProjectAgent agent,
-                                                 @Nullable CompletionRuntimeOverridesDTO overrides,
-                                                 List<AgentSkill> agentSkills) {
-        List<AiTools> tools;
-        if (overrides != null && overrides.getAiTools() != null && !overrides.getAiTools().isEmpty()) {
-            tools = overrides.getAiTools();
-        } else if (agent != null) {
-            tools = agent.getAiTools();
-        } else {
-            return Collections.emptyList();
-        }
-
-        tools = withSkillTools(tools, agentSkills);
-
-        List<String> excluded = overrides != null ? overrides.getExcludedToolNames() : Collections.emptyList();
-        if (excluded == null || excluded.isEmpty()) {
-            return tools;
-        }
-
-        return tools.stream()
-                .filter(tool -> {
-                    String name = toolName(tool);
-                    return name == null || !excluded.contains(name);
-                })
-                .collect(Collectors.toList());
-    }
-
-    /** The function name in a tool's JSON schema, or null when the schema can't be read. */
-    private String toolName(AiTools tool) {
-        try {
-            return objectMapper.readTree(tool.getJsonSchema()).path("name").asText();
-        } catch (JsonProcessingException e) {
-            logger.warn("Could not parse tool JSON schema; keeping tool. Error: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * An agent with skills also gets read_skill and the tools its skills list in {@code allowed-tools},
-     * each defined by its AI_TOOL_EXAMPLES row. None of them is stored on the agent: they are here only while a skill brings them, and an agent
-     * tool of the same name wins. Never changes the agent's own (managed) list.
-     */
-    private List<AiTools> withSkillTools(List<AiTools> tools, List<AgentSkill> agentSkills) {
-        List<String> skillToolNames = skillService.chatToolNames(agentSkills);
-        if (skillToolNames.isEmpty()) {
-            return tools;
-        }
-        Set<String> agentToolNames = tools.stream().map(this::toolName).collect(Collectors.toSet());
-        Map<String, JsonNode> examples = typeService.getToolExampleDefinitions();
-        List<AiTools> withSkillTools = new ArrayList<>(tools);
-        for (String name : skillToolNames) {
-            if (agentToolNames.contains(name)) {
-                continue;
-            }
-            // the tool's example row, as the agent's own tools get it; read_skill has none
-            Optional<String> definition = examples.containsKey(name)
-                    ? Optional.of(examples.get(name).toString())
-                    : aiToolRegistry.getDefinition(name);
-            definition.ifPresent(json -> withSkillTools.add(AiTools.builder()
-                    .type("function")
-                    .jsonSchema(json)
-                    .build()));
-        }
-        return withSkillTools;
-    }
-
-    private static boolean hasSystemPromptOverride(@Nullable CompletionRuntimeOverridesDTO overrides) {
-        return overrides != null && overrides.getSystemPrompt() != null && !overrides.getSystemPrompt().isBlank();
-    }
-
-    /**
-     * The skills a completion gets: every skill of the agent, in chats and task runs alike, plus the
-     * Gendox assistant skill for a chat from a Gendox page. A caller that replaces the system prompt
-     * (a sub-agent) speaks as someone else and gets none.
-     */
-    // package-private for tests
-    List<AgentSkill> skillsFor(@Nullable ProjectAgent agent, Message prompt, @Nullable CompletionRuntimeOverridesDTO overrides) {
-        if (agent == null || hasSystemPromptOverride(overrides)) {
-            return List.of();
-        }
-        return skillService.getCompletionSkills(agent.getId(), prompt);
-    }
-
-    /**
-     * The skills header goes at the end of the system prompt, never into a message: the system
-     * prompt is sent with every request anyway, and an unchanged header keeps the prefix cacheable.
-     */
-    // package-private for tests
-    String appendSkillsHeader(String systemPrompt, List<AgentSkill> agentSkills) {
-        String header = skillService.buildSkillsHeader(agentSkills);
-        if (header == null) {
-            return systemPrompt;
-        }
-        return systemPrompt + "\n\n" + header;
-    }
-
-    // Fixed text after the system prompt, so it stays in the cacheable prefix too
-    private static String appendInstructions(String systemPrompt, @Nullable CompletionRuntimeOverridesDTO overrides) {
-        if (overrides == null || overrides.getInstructions() == null) {
-            return systemPrompt;
-        }
-        return systemPrompt + "\n\n" + overrides.getInstructions();
     }
 
     private static String toolChoice(int iteration, @Nullable CompletionRuntimeOverridesDTO overrides) {
@@ -743,224 +564,5 @@ public class CompletionService {
         }
         return "auto";
     }
-
-    private String resolveSystemPrompt(@Nullable ProjectAgent agent,
-                                       @Nullable CompletionRuntimeOverridesDTO overrides) throws GendoxException {
-        if (overrides != null && overrides.getSystemPrompt() != null && !overrides.getSystemPrompt().isBlank()) {
-            return overrides.getSystemPrompt();
-        }
-        if (agent != null && agent.getAgentBehavior() != null) {
-            return agent.getAgentBehavior();
-        }
-        throw missingOverrideException("systemPrompt");
-    }
-
-    private AiModel resolveCompletionModel(@Nullable ProjectAgent agent,
-                                           @Nullable CompletionRuntimeOverridesDTO overrides) throws GendoxException {
-        if (overrides != null && overrides.getCompletionModelName() != null && !overrides.getCompletionModelName().isBlank()) {
-            return aiModelService.getByName(overrides.getCompletionModelName());
-        }
-        if (agent != null && agent.getCompletionModel() != null) {
-            return agent.getCompletionModel();
-        }
-        throw missingOverrideException("completionModelName");
-    }
-
-    private String resolveCompletionApiKey(@Nullable ProjectAgent agent,
-                                           @Nullable CompletionRuntimeOverridesDTO overrides) throws GendoxException {
-        if (overrides != null && overrides.getCompletionApiKey() != null && !overrides.getCompletionApiKey().isBlank()) {
-            return overrides.getCompletionApiKey();
-        }
-        AiModel completionModel = resolveCompletionModel(agent, overrides);
-        UUID organizationId = resolveOrganizationId(
-                agent != null ? agent.getProject() : null, overrides);
-        return embeddingService.getApiKey(organizationId, completionModel);
-    }
-
-    private Long resolveMaxTokens(@Nullable ProjectAgent agent,
-                                  @Nullable CompletionRuntimeOverridesDTO overrides) throws GendoxException {
-        if (overrides != null && overrides.getMaxTokens() != null) {
-            return overrides.getMaxTokens();
-        }
-        if (agent != null && agent.getMaxToken() != null) {
-            return agent.getMaxToken();
-        }
-        throw missingOverrideException("maxTokens");
-    }
-
-    private Double resolveTemperature(@Nullable ProjectAgent agent,
-                                      @Nullable CompletionRuntimeOverridesDTO overrides) throws GendoxException {
-        if (overrides != null && overrides.getTemperature() != null) {
-            return overrides.getTemperature();
-        }
-        if (agent != null && agent.getTemperature() != null) {
-            return agent.getTemperature();
-        }
-        throw missingOverrideException("temperature");
-    }
-
-    private Double resolveTopP(@Nullable ProjectAgent agent,
-                               @Nullable CompletionRuntimeOverridesDTO overrides) throws GendoxException {
-        if (overrides != null && overrides.getTopP() != null) {
-            return overrides.getTopP();
-        }
-        if (agent != null && agent.getTopP() != null) {
-            return agent.getTopP();
-        }
-        throw missingOverrideException("topP");
-    }
-
-    /** Optional, unlike the other params: null means "use the model's default". */
-    @Nullable
-    private String resolveReasoningEffort(@Nullable ProjectAgent agent,
-                                          @Nullable CompletionRuntimeOverridesDTO overrides) {
-        if (overrides != null && overrides.getReasoningEffort() != null) {
-            return overrides.getReasoningEffort();
-        }
-        if (agent != null && agent.getReasoningEffort() != null) {
-            return agent.getReasoningEffort();
-        }
-        return null;
-    }
-
-    private GendoxException missingOverrideException(String fieldName) {
-        return new GendoxException("COMPLETION_RUNTIME_OVERRIDE_REQUIRED",
-                "Missing required completion runtime value: " + fieldName,
-                HttpStatus.BAD_REQUEST);
-    }
-
-    private record CompletionRuntimeContext(
-            @Nullable Project project,
-            @Nullable ProjectAgent agent,
-            String question,
-            String agentRole,
-            AiModel completionModel,
-            String completionApiKey,
-            AiModelRequestParams aiModelRequestParams,
-            List<AiTools> availableTools,
-            UUID projectId,
-            UUID organizationId,
-            UUID createdByAgentUserId,
-            @Nullable CancellationToken cancellationToken
-    ) {
-        private boolean hasProjectContext() {
-            return project != null && agent != null;
-        }
-    }
-
-    /**
-     * executes the tools that requested by the agent in the completion response.
-     * returns a list of messages that contains the result of the tool execution.
-     *
-     * If the tool execution type is "backend" then it executed the function calling
-     * if the execution is for the "frontend" then it just returns the message for the frontend to handle it.
-     *
-     * @param completionResponseMessage
-     * @param project
-     * @param agent
-     * @param availableTools
-     * @return
-     */
-    private List<AiModelMessage> handleToolExecution(Message completionResponseMessage, List<AiModelMessage> parentPreviousMessages, @Nullable Project project, @Nullable ProjectAgent agent, List<AiTools> availableTools, @Nullable CancellationToken cancellationToken) {
-        return handleToolExecution(completionResponseMessage, parentPreviousMessages, project, agent, availableTools, cancellationToken,
-                CompletionListener.none(), false, new ArrayList<>());
-    }
-
-    /**
-     * @param canWaitForClient whether CLIENT tools are left for the client to answer
-     * @param pendingCalls     receives the CLIENT calls left for the client; they get no tool message here
-     */
-    private List<AiModelMessage> handleToolExecution(Message completionResponseMessage, List<AiModelMessage> parentPreviousMessages, @Nullable Project project, @Nullable ProjectAgent agent, List<AiTools> availableTools, @Nullable CancellationToken cancellationToken,
-                                                     CompletionListener listener, boolean canWaitForClient, List<PendingCall> pendingCalls) {
-        Map<String, AiTools> toolMap = new HashMap<>();
-        //map available tools for quick lookup, parse the jsonSchema to JsonNode and find the .function.name property
-        availableTools.forEach(tool -> {
-
-            JsonNode functionObj = null; // json_schema is the whole function block
-            try {
-                functionObj = objectMapper.readTree(tool.getJsonSchema());
-            } catch (JsonProcessingException e) {
-                throw new GendoxRuntimeException(HttpStatus.BAD_REQUEST, "AI_TOOL_NOT_PROPER_JSON_SCHEMA", "Tool json schema is not a valid JSON", e);
-            }
-            String toolName = functionObj.get("name").asText();
-            toolMap.put(toolName, tool);
-        });
-
-
-        List<AiModelMessage> toolExecutionMessages = new ArrayList<>();
-        List<JsonNode> clientToolCalls = new ArrayList<>();
-
-        completionResponseMessage.getToolCalls().forEach(toolCall -> {
-            String toolName = toolCall.get("function").get("name").asText();
-            AiTools toolDefinition = toolMap.get(toolName);
-            if (toolDefinition == null) {
-                throw new GendoxRuntimeException(HttpStatus.BAD_REQUEST, "AI_TOOL_NOT_FOUND", "Tool with name " + toolName + " not found in available tools");
-            }
-
-            // Tools without a backend handler run on the page or app that sent the message
-            boolean runsOnClient = !aiToolRegistry.supports(toolName);
-            if (runsOnClient && canWaitForClient && "CLIENT".equals(toolDefinition.getExecution())) {
-                pendingCalls.add(new PendingCall(toolCall.get("id").asText(), completionResponseMessage.getId(), toolName,
-                        toolCall.get("function").get("arguments").asText()));
-                return;
-            }
-            if (runsOnClient) {
-                clientToolCalls.add(toolCall);
-            }
-
-            JsonNode args = toolCall.get("function").get("arguments");
-            ToolExecutionContext ctx = new ToolExecutionContext(project, agent, completionResponseMessage, parentPreviousMessages, toolDefinition, cancellationToken);
-            JsonNode result = aiToolRegistry.execute(toolName, args, ctx);
-
-            AiModelMessage message = new AiModelMessage();
-            message.setRole("tool");
-            message.setToolCallId(toolCall.get("id").asText());
-            message.setName(toolName);
-            message.setContent(result.toString());
-            toolExecutionMessages.add(message);
-        });
-
-        if (!clientToolCalls.isEmpty()) {
-            listener.onClientToolCalls(completionResponseMessage, clientToolCalls);
-        }
-        return toolExecutionMessages;
-    }
-
-
-    public String convertToAiModelTextQuestion(Message message, List<DocumentInstanceSectionDTO> nearestSections, ProjectAgent agent) throws GendoxException {
-
-        // TODO investigate if we want to split the context and question
-        //  to 2 different messages with role: "contextProvider" and role: "user"
-
-        // take the types name
-        Template agentSectionTemplate = templateRepository.findByIdIs(agent.getSectionTemplateId());
-        Template agentChatTemplate = templateRepository.findByIdIs(agent.getChatTemplateId());
-
-        // Prefer the document's own title; fall back to deriving a name from the remote URL when the title is missing
-        List<String> documentTitles = nearestSections.stream()
-                .map(section -> {
-                    String title = section.getDocumentInstanceDTO().getTitle();
-                    return Strings.isNotBlank(title)
-                            ? title
-                            : documentUtils.extractDocumentNameFromUrl(section.getDocumentInstanceDTO().getRemoteUrl());
-                })
-                .toList();
-
-        // run sectionTemplate
-        SectionTemplateAuthor sectionTemplateAuthor = new SectionTemplateAuthor();
-
-        String sectionValues = sectionTemplateAuthor.sectionValues(nearestSections, agentSectionTemplate.getText(), documentTitles);
-
-        // run chatTemplate
-        ChatTemplateAuthor chatTemplateAuthor = new ChatTemplateAuthor();
-
-        String question = chatTemplateAuthor.chatTemplate(message, sectionValues, agentChatTemplate.getText());
-
-
-        return question;
-
-
-    }
-
 
 }

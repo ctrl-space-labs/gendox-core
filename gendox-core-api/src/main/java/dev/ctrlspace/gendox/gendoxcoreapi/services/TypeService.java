@@ -1,7 +1,9 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxRuntimeException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Type;
@@ -19,7 +21,7 @@ import java.util.stream.Collectors;
 @Service
 public class TypeService {
 
-    private static final ObjectMapper TOOL_JSON = new ObjectMapper();
+    private static final ObjectMapper TOOL_JSON = JsonMapper.shared();
 
     private TypeRepository typeRepository;
 
@@ -33,6 +35,10 @@ public class TypeService {
         return typeRepository.findByTypeCategory("ORGANIZATION_ROLE_TYPE");
     }
 
+    public List<Type> getArtifactTypes() {
+        return typeRepository.findByTypeCategory("ARTIFACT_TYPE");
+    }
+
     public List<Type> getToolExamples() {
         return typeRepository.findByTypeCategory("AI_TOOL_EXAMPLES")
                 .stream()
@@ -40,7 +46,9 @@ public class TypeService {
                 .collect(Collectors.toList());
     }
 
-    /** The tool examples' function definitions, keyed by function name. Rows that can't be read are skipped. */
+    /**
+     * The tool examples' function definitions, keyed by function name. Rows that can't be read are skipped.
+     */
     public Map<String, JsonNode> getToolExampleDefinitions() {
         Map<String, JsonNode> definitions = new HashMap<>();
         for (Type example : typeRepository.findByTypeCategory("AI_TOOL_EXAMPLES")) {

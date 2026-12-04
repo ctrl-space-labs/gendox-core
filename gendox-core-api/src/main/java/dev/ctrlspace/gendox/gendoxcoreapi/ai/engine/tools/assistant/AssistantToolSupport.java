@@ -1,10 +1,10 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.assistant;
 
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.DefinedToolHandler;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.AiModelMessage;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.ToolExecutionContext;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
@@ -177,11 +177,10 @@ public class AssistantToolSupport {
         return task;
     }
 
-    /** Documents must belong to the agent's project. */
+    /** Documents must belong to the agent's project, as for a document the user attaches to a message. */
     public void requireDocumentsInProject(ToolExecutionContext context, Collection<UUID> documentIds) throws GendoxException {
-        if (!documentIds.isEmpty() && !securityUtils.areAllDocumentsInAnyProject(documentIds, List.of(context.project().getId()))) {
-            throw new GendoxException("DOCUMENT_NOT_IN_PROJECT", "One or more documents do not belong to this project", HttpStatus.FORBIDDEN);
-        }
+        securityUtils.requireDocumentsInProject(documentIds, context.project().getId(),
+                context.parentMessage() != null ? context.parentMessage().getThreadId() : null);
     }
 
     // ------------------------------------------------------------------ task nodes

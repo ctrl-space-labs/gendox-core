@@ -1,7 +1,9 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming;
 
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.*;
+import tools.jackson.databind.json.JsonMapper;
+
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.*;
 import org.junit.jupiter.api.Test;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -10,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming.ProviderStreamClient.Protocol;
 
 class ProviderStreamTest {
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonMapper.shared();
     @Test void readsMultilineCrLfCommentsAndSplitUtf8() throws Exception {
         byte[] bytes = ": ping\r\nevent: delta\r\ndata: hello\r\ndata: κόσμε\r\n\r\nevent: done\ndata: eof".getBytes(StandardCharsets.UTF_8);
         InputStream fragmented = new FilterInputStream(new ByteArrayInputStream(bytes)) {
@@ -46,6 +48,23 @@ class ProviderStreamTest {
         assertEquals("{}", message.path("tool_calls").get(1).path("function").path("arguments").asText());
         assertEquals(17, result.path("usage").path("total_tokens").asInt());
         assertEquals("Hi", join(deltas, "value"));
+    }
+    @Test void chatSeparatesParallelCallsWithoutIndex() {
+        var stream = new StreamAccumulator(mapper, Protocol.CHAT, d -> {});
+        stream.accept("message", """
+          {"choices":[{"index":0,"delta":{"tool_calls":[{"id":"a","extra_content":{"google":{"thought_signature":"s1"}},"function":{"name":"read_skill","arguments":"{\\"name\\":\\"x\\"}"}}]}}]}
+          """);
+        stream.accept("message", """
+          {"choices":[{"index":0,"delta":{"tool_calls":[{"id":"b","function":{"name":"run_command","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}
+          """);
+        stream.accept("message", "[DONE]");
+        JsonNode calls = stream.finish().path("choices").get(0).path("message").path("tool_calls");
+        assertEquals(2, calls.size());
+        assertEquals("read_skill", calls.get(0).path("function").path("name").asText());
+        assertEquals("{\"name\":\"x\"}", calls.get(0).path("function").path("arguments").asText());
+        assertEquals("s1", calls.get(0).path("extra_content").path("google").path("thought_signature").asText());
+        assertEquals("run_command", calls.get(1).path("function").path("name").asText());
+        assertEquals("b", calls.get(1).path("id").asText());
     }
     @Test void responsesUsesAuthoritativeTerminalResponse() {
         var deltas = new ArrayList<CompletionDelta>(); var stream = new StreamAccumulator(mapper, Protocol.RESPONSES, deltas::add);

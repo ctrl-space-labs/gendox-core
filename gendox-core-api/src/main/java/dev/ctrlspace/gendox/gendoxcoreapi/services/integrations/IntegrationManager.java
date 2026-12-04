@@ -10,7 +10,6 @@ import dev.ctrlspace.gendox.gendoxcoreapi.repositories.IntegrationRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.IntegrationService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.TypeService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.IntegrationTypesConstants;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.ObservabilityTags;
 import io.micrometer.observation.annotation.Observed;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,16 +57,20 @@ public class IntegrationManager {
      * Called by the scheduled integration poller to check all active integrations across organizations.
      */
     @Observed(name = "integrationManager.dispatchToIntegrationServices",
-            contextualName = "dispatchToIntegrationServices-integrationManager",
-            lowCardinalityKeyValues = {
-                    ObservabilityTags.LOGGABLE, "true",
-                    ObservabilityTags.LOG_LEVEL, ObservabilityTags.LOG_LEVEL_DEBUG,
-                    ObservabilityTags.LOG_METHOD_NAME, "true",
-                    ObservabilityTags.LOG_ARGS, "false"
-            })
+            contextualName = "dispatchToIntegrationServices-integrationManager")
     public Map<ProjectIntegrationDTO, List<IntegratedFileDTO>> dispatchToIntegrationServices() throws GendoxException {
         return processIntegrations(findActiveIntegrations(), true);
     }
+
+    /**
+     * Called by Check now on one integration. Like the organization trigger it ignores the
+     * schedule, and it goes through the same pass, so the run is stamped the same way.
+     */
+    public Map<ProjectIntegrationDTO, List<IntegratedFileDTO>> dispatchToIntegrationServices(Integration integration) {
+        return processIntegrations(List.of(integration), false);
+    }
+
+
 
     /**
      * Called by the manual Reload Content trigger for a single organization.
@@ -95,9 +98,10 @@ public class IntegrationManager {
                     continue;
                 }
                 processIntegration(integration, map);
-                stampRun(integration);
+                stampRun(integration, null);
             } catch (Exception e) {
                 logger.error("Error processing integration with id: {}. Continuing with the next integration...", integration.getId(), e);
+                recordFailure(integration, e);
             }
         }
         return map;
@@ -120,11 +124,24 @@ public class IntegrationManager {
 
     /**
      * Stamped after the run on both paths, because "when did this last run" is the same
-     * question whether the poller asked for it or a person did.
+     * question whether the poller asked for it or a person did. A failed run is stamped too,
+     * with why, so a source failing for a week no longer looks like one with nothing to do.
      */
-    private void stampRun(Integration integration) {
+    private void stampRun(Integration integration, String error) {
         integration.setLastRunAt(Instant.now());
+        integration.setLastRunError(error);
         integrationRepository.save(integration);
+    }
+
+    // recording the failure must not end the pass either
+    private void recordFailure(Integration integration, Exception e) {
+        try {
+            stampRun(integration, e.getMessage() == null || e.getMessage().isBlank()
+                    ? e.getClass().getSimpleName()
+                    : e.getMessage());
+        } catch (Exception stampError) {
+            logger.error("Could not record the failed run of integration {}", integration.getId(), stampError);
+        }
     }
 
 

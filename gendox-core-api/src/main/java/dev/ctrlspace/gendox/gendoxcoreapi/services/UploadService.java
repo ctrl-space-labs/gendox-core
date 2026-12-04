@@ -72,6 +72,15 @@ public class UploadService {
     public DocumentInstance uploadFile(MultipartFile file, UUID organizationId, UUID projectId, Boolean messageAttachment,
                                        @Nullable UUID userId,
                                        @Nullable UUID threadId) throws IOException, GendoxException {
+        return uploadFile(file, organizationId, projectId, messageAttachment, userId, threadId, null);
+    }
+
+    // as above, for content that came from an address of its own, e.g. a scraped web page
+    @Transactional(rollbackOn = Exception.class)
+    public DocumentInstance uploadFile(MultipartFile file, UUID organizationId, UUID projectId, Boolean messageAttachment,
+                                       @Nullable UUID userId,
+                                       @Nullable UUID threadId,
+                                       @Nullable String externalUrl) throws IOException, GendoxException {
         String fileName = file.getOriginalFilename();
         String cleanFileName = documentUtils.cleanFileName(fileName);
         String prefix = null;
@@ -81,6 +90,7 @@ public class UploadService {
         String fullFilePath = documentUtils.saveFile(file, organizationId, projectId, prefix);
 
         DocumentInstanceDTO instanceDTO = createDocumentInstanceDTO(file, organizationId, cleanFileName, fullFilePath);
+        instanceDTO.setExternalUrl(externalUrl);
 
         return upsertDocumentInstance(projectId, instanceDTO, messageAttachment, threadId);
     }
@@ -100,8 +110,12 @@ public class UploadService {
 
 
     public DocumentInstance upsertDocumentInstance(UUID projectId, DocumentInstanceDTO documentInstanceDTO, Boolean isMessageAttachment, @Nullable UUID threadId) throws GendoxException, IOException {
-        DocumentInstance existingInstance =
-                documentService.getDocumentByRemoteUrl(documentInstanceDTO.getOrganizationId(), documentInstanceDTO.getRemoteUrl());
+        // A knowledge document is looked up in its own project: content assigned to two projects (the same
+        // WordPress post for two agents) gets one instance in each, so removing it from one keeps the other.
+        // An attachment belongs to a thread, not to the project's documents.
+        DocumentInstance existingInstance = Boolean.TRUE.equals(isMessageAttachment)
+                ? documentService.getDocumentByRemoteUrl(documentInstanceDTO.getOrganizationId(), documentInstanceDTO.getRemoteUrl())
+                : documentService.getProjectDocumentByRemoteUrl(projectId, documentInstanceDTO.getRemoteUrl());
 
         if (existingInstance == null) {
             return createNewDocumentInstance(projectId, documentInstanceDTO, isMessageAttachment, threadId);

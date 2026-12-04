@@ -36,6 +36,14 @@ spring:
     show-sql: false
     hibernate:
       ddl-auto: none
+    properties:
+      hibernate:
+        # Rows and collections that are loaded one by one after a query (types, users, models, agent tools,
+        # message sections) are loaded together, in one statement per kind instead of one per row.
+        default_batch_fetch_size: 50
+        # SDKs still bring Jackson 2; database JSON must use the application's Jackson 3 tree types.
+        type:
+          json_format_mapper: jackson3
   datasource:
     url: ${DATABASE_URL}
     username: ${DATABASE_USERNAME}
@@ -44,9 +52,6 @@ spring:
       maximum-pool-size: 100
       minimum-idle: 10
 
-  jackson:
-    serialization:
-      write-dates-as-timestamps: false
   servlet:
     multipart:
       enabled: true
@@ -74,11 +79,25 @@ keycloak:
   client-secret: ${KEYCLOAK_CLIENT_SECRET}
 
 management:
+  # Keep the SDK and all push exporters off until a collector is deployed.
+  opentelemetry:
+    enabled: false
+    map-environment-variables: false
   tracing:
-    sampling:
-      probability: 1.0
+    export:
+      enabled: false
+  logging:
+    export:
+      enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
 
   metrics:
+    tags:
+      application: ${spring.application.name}
+      environment: ${GENDOX_ENVIRONMENT:unknown}
     distribution:
       percentiles-histogram:
         http.server.requests: true
@@ -90,6 +109,8 @@ management:
     health:
       show-details: never
   observations:
+    annotations:
+      enabled: true
     key-values:
       application: gendox-core-api
 
@@ -103,6 +124,19 @@ rsa:
 
 
 gendox:
+  # Public configuration for clients such as the desktop app (GET /public/client-config).
+  client-config:
+    # Public addresses, as users reach them; set them where the API sits behind a proxy.
+    api-url: ${GENDOX_CLIENT_API_URL:${gendox.domain.base-url}${server.servlet.context-path}/}
+    oidc-authority: ${GENDOX_CLIENT_OIDC_AUTHORITY:${spring.security.oauth2.resourceserver.jwt.issuer-uri}}
+    # The desktop app's public OIDC client.
+    desktop-client-id: ${GENDOX_CLIENT_DESKTOP_CLIENT_ID:gendox-pkce-public-client-desktop}
+    # The web app's public OIDC client. Blank: the web app keeps the client it was configured with.
+    web-client-id: ${GENDOX_CLIENT_WEB_CLIENT_ID:}
+    # Comma-separated origins the web app served beside this API may switch to, for development
+    # (https://dev-app-2.gendox.dev, https://*.gendox.dev, http://localhost:*). Blank: no switching.
+    allowed-servers: ${GENDOX_CLIENT_ALLOWED_SERVERS:}
+    min-desktop-app-version: 0.1.0
   rest-template:
     connection-timeout-ms: 30000    # 30 seconds
     read-timeout-ms: 600000         # 10 minutes
@@ -168,6 +202,10 @@ gendox:
       key: ${XAI_KEY:default-token}
     typesafe_ai:
       key: ${TYPESAFE_AI_KEY:default-token}
+  custom-models:
+    # An organization's own model endpoints may be on private addresses and plain http. Only for an installation
+    # whose network has nothing an organization should reach, e.g. a self-hosted one with a local model server.
+    allow-private-endpoints: ${GENDOX_CUSTOM_MODELS_ALLOW_PRIVATE_ENDPOINTS:false}
   domain:
     base-url: http://localhost:${server.port}
     document-sections:
@@ -189,6 +227,12 @@ gendox:
     max_completion_limit: 5
     # tool rounds a completion may take before it must answer (deep thinking: 20)
     max-tool-iterations: 12
+  artifacts:
+    # characters one artifact version may hold
+    max-content-length: 200000
+    # output tokens a completion gets at least when the artifact tools are among its tools;
+    # the agent's own max_token is meant for chat answers, and an artifact does not fit in it
+    min-output-tokens: 16000
   tasks:
     max-questions-per-bucket: 5
     max-question-tokens-per-bucket: 5000
@@ -199,6 +243,9 @@ gendox:
 
   batch-jobs:
     default-start-days: 365
+    # a STARTED run whose steps wrote no progress for this long is taken as abandoned (stopped server) and marked
+    # FAILED, so it no longer blocks its project; must be longer than the slowest single chunk of any job
+    abandoned-after: PT1H
     document-training:
       job:
         name: documentTrainingJob

@@ -3,7 +3,7 @@ name: gendox-wordpress-integration
 description: Integrate Gendox on a WordPress site running the Gendox WP AI Agent plugin. Use when a developer or agent needs to set up the plugin, register browser-side agent tools or local context callbacks on WordPress, or understand what the plugin does and doesn't expose. Not for generic (non-WordPress) websites - use gendox-widget-integration for those.
 ---
 
-# Gendox WordPress Integration
+# Gendox Integration for WordPress
 
 For a **WordPress site running the [Gendox WP AI Agent](https://github.com/ctrl-space-labs/gendox-wp-ai-agent) plugin**.
 If the site is not WordPress, use [`gendox-widget-integration`](../gendox-widget-integration/SKILL.md) instead —
@@ -16,7 +16,7 @@ this skill only covers what differs on WordPress.
    not support authenticated end-users yet.
 3. In WordPress: **Gendox AI Chat → AI Chat Settings**, paste your Gendox API key, click
    **Test Connection**.
-4. **WordPress Settings** tab → **Fetch Projects**, then use **Assign Content** to pick
+4. In the **Gendox Projects** section, click **Fetch Projects**, then use **Assign Content** to pick
    which posts/pages/products feed the project, and **Assign Chat** to choose which post
    types and taxonomies display the widget.
 5. If you self-host Gendox, set both URLs under **API Settings** (or the hidden page at
@@ -91,7 +91,7 @@ window.gendox.tools.registerTool('navigate_to_section', function (args) {
 });
 ```
 
-### Passing WordPress data into context
+### Passing data from WordPress into context
 
 Use `wp_localize_script` or `wp_add_inline_script` on your own theme handle, or inline
 values with `wp_json_encode()` — never interpolate raw post content into JavaScript.
@@ -106,19 +106,17 @@ $payload = wp_json_encode( array(
 
 ## Limits you should know before planning work
 
-- **The plugin emits only four attributes** on the widget tag: `src`, `data-gendox-src`,
-  `data-organization-id`, `data-project-id`. The SDK's other options
-  (`data-gendox-chat-initial-state`, `data-gendox-local-context-max-responses`,
-  `data-gendox-local-context-max-wait-ms`, `data-gendox-open-web-page-tool-enabled`)
-  are **not** configurable from the WordPress admin. Set them at runtime instead:
-
-  ```js
-  window.gendox.widget.updateConfig({ localContextMaxResponses: 2, localContextMaxWaitMs: 1000 });
-  ```
+- **Widget options are plugin settings.** **Gendox AI Chat → AI Chat Settings** has Initial
+  Chat State, Selected Text Context, Open Web Page Tool, **Local Context Max Responses** and
+  Local Context Max Wait (ms); the plugin prints them as the `data-gendox-*` attributes. From
+  code or deploy scripts, set the options instead (same names), e.g.
+  `wp option update gendox_local_context_max_responses 2`.
 
   `localContextMaxResponses` defaults to 1, which is the built-in `SELECTED_TEXT`
-  callback — **if you add your own context callback without raising this, your value may
-  never reach the model.**
+  callback — **if you add your own context callback without raising this, your value never
+  reaches the model.** Set it to the number of context values you send (SELECTED_TEXT included).
+  Don't use `updateConfig()` for this from your `wp_footer` script: it only reaches a chat
+  that has already loaded, so a call made at page load is silently lost.
 
 - **There are no filter hooks.** You cannot alter the injected tag from PHP. The only
   action is `GENDOX/plugin_loaded`.

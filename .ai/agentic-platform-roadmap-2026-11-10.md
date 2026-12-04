@@ -1,0 +1,441 @@
+# Gendox as an agentic platform — roadmap
+
+2026-11-10, revised the same day after the first review (decisions D1–D7, ticket status, decision-support idea, core rules).
+Branch reviewed: `feature-frontend-v2-redesign` (backend 0.13.0, `gendox-frontend-v2`).
+
+**Architecture map with the tasks linked to each part:** https://claude.ai/artifact/NiR6dwBPTU4icrXbtVay9Z (public)
+
+**Designs (2026-11-17):** the screens for the roadmap are drawn in the `gendox-agent-platform` prototype of the
+`gendox-feature-prototypes` repository: Gendox v2 as built, with each roadmap task marked on the screens it changes
+and a phase switch (Today, P1, P2, All). Its `ROADMAP.md` and `pages/roadmap.html` map every task to its screens.
+Static HTML with fake data; nothing in it ships.
+
+Goal: turn Gendox from "an agent that answers from documents" into an agent that **works**: connected to the
+organization's apps, reachable from the places people already talk, able to run code and produce files, and safe
+enough for enterprise use. Decision support is the reference scenario: it is not a separate product but one level
+above these features — visualization, triggers and many skill files. It gets **one** ticket (section 8); everything
+else here is a primitive it reuses.
+
+**Status, 2026-11-22:** CORE-1 through CORE-4 (#579), SRCH-1 and SRCH-3 (#550, #559), SEC-1 (#561) and the
+desktop app apart from its releases (CLIENT-2) are implemented. APPR-1 is implemented for the tools the app or page
+runs. The mobile apps have development builds (CLIENT-3a). PACK-1 is partly implemented: agent definitions export as
+JSON or YAML; import and connection requirements remain pending. Other roadmap tasks remain pending. Each workstream
+gets its own plan file in `.ai/` before code is written; once a plan is implemented, its file is removed and what
+remains of it is kept in this roadmap.
+
+This status reflects committed code on `feature-agent-platform-roadmap`; uncommitted changes are not counted. "Done" below means implemented, with the remaining validation stated separately; it does not imply a
+release or that the corresponding GitHub issue is closed.
+
+| Task | State | Commit evidence |
+|---|---|---|
+| CORE-1 … CORE-4 | Done (2026-11-11) | `36b77d20` (loop tests), `dff7944a` (runtime resolver), `9f8839bd` (tool execution and unknown-tool result). |
+| SRCH-1 | Done (2026-11-14) | `8fd48244`, `7fa123ef`, `ae3f8083`: thread file listings, automatic `gendox-files` skill, document-tool access, `list_files`, `view_page` and sub-agent file context. |
+| SRCH-3 | Done (2026-11-14) | `8fd48244`, `7fa123ef`, `ae3f8083`: modified time and line ranges in search hits, file metadata in section templates, and the updated date on v2 citations. |
+| PACK-1 | Partial (2026-11-12) | `0ba53f4e`, `fd2cf34b`, `7a2986fa`: JSON/YAML export, v2 preview and download, YAML string preservation and Jackson 3 compatibility. Import and connection requirements remain pending. |
+| SEC-1 | Done (2026-11-17) | `301c3fa3`, `5acd8e18`: every stored secret encrypted two-way, API keys found by hash and revealed on request, a re-encryption job. Operator guide: `documentation/docs/05-maintenance/secrets-encryption.md`. |
+| APPR-1 | Partial (2026-11-21) | `f5753268`: `ai_tools.requires_approval` and one approval flow for `CLIENT` and `ACTION` tools and for desktop commands; a declined call runs nothing. Approval of server-side tools remains pending. |
+| CLIENT-2 | Done except releases (2026-11-22) | `f3dfc900`, `7b1e55a4`, `6f387242`, `5c6ed60a`, `f5753268`, `08134bbb`: the Tauri shell (#584), `run_command` (#585, #592), settings and allowed folders (#589), notifications, tray, deep links and launch at login (#590), system-browser sign-in and session renewal (#591, #593). Pending: signed releases and updates (#586–#588) and the checks listed under CLIENT. |
+| CLIENT-3a | Done (2026-11-22) | `ad79fe26`, `362e82a1`, `9ee0883b`: iOS and Android development builds from the same Tauri project, phone-sized chat, Android tester APKs (#595). |
+
+Validation of SRCH-1 and SRCH-3 (#550, #559): unit tests and mock-model API checks cover
+the file listing and search-hit format. Real-model `view_page`, Document Insights with supporting files, the v2
+citation date and direct uploaded-file checks for `regex_search` / `extract_relevant_sections` remain to be verified.
+This roadmap update reviews commits and code; it does not add a new test run.
+
+---
+
+## 1. Where Gendox is today
+
+Checked in code and in the running `local-development-test` stack with the v2 frontend.
+
+| Area | What exists |
+|---|---|
+| **Completion core** | `CompletionService.getCompletion`: resolve context → moderation → history → loop (model call → audit → save → run tools → continue or wait). One path for JSON, SSE, deep thinking, task runs and sub-agents. |
+| **Extension seams** | `CompletionRuntimeOverridesDTO` (what a caller changes), `CompletionListener` (who is listening), `AiToolRegistry` / `AiToolHandler` (tools that run in Gendox), `SkillService` (skills and the tools they bring), `CompletionTurn` (a turn that waits and resumes). |
+| **Tools** | Run in Gendox: `advanced_search`, `read_document`, `regex_search`, `list_files`, `view_page`, `diff_documents`, `summarize`, `extract_relevant_sections`, `create_sub_agent`, 11 task tools, `read_skill`. Run on the client: `ACTION` (async) and `CLIENT` (sync, the turn waits). User-declared tools are JSON schemas on the agent and can only run on the client. |
+| **Record of a turn** | Every assistant message, tool call and tool result is saved as a message in the thread. |
+| **Skills** | `SKILL.md` with `allowed-tools`, a system library, per-agent copies, `read_skill` on demand. System skills: `gendox-assistant` and `gendox-files`; the latter attaches automatically when the thread has files. A skill may list built-in tools only. |
+| **Knowledge** | Upload, write, crawled websites, WordPress, Git, S3, API integration. Google Drive and Dropbox exist as type names only. Search mode `ALWAYS` / `AUTO` / `OFF`, rerank, sources on answers. Thread uploads are listed in context and read through tools without embeddings; search hits include line ranges and modified time, and v2 citations show the updated date. |
+| **Agent definitions** | JSON/YAML export of behaviour, named models, settings, chat settings, tools and skills, with preview and download in v2. Import and connection requirements are pending (PACK-1). |
+| **Tasks** | Document Insights, Digitization, Earth Observation; deep thinking as a Spring Batch job. |
+| **Channels** | v2 web app (agent home is a dock of tabbed windows; its layout is kept in the browser), chat on every page, white-label widget with host-page tools, WordPress plugin, REST API with API keys, Python SDK. Discord exists but is poorly implemented and tested: not a base to build on. |
+| **Org services** | `organization_connectors`, one row per organization and type: Google Earth Engine, Firecrawl. Model provider keys per organization. |
+| **Governance** | Organizations, projects, roles, `@PreAuthorize`, API keys, rate limits, moderation, `audit_logs` with token counts, plans and limits. |
+| **Sandbox precedent** | `public/gee-sandbox/gee-sandbox.html`: an iframe with a strict CSP that runs model-written Earth Engine code. |
+
+Ticket status from the original review, with implementation updates from the commits above (issue closure has not
+been rechecked):
+
+- **Done:** #519, #518, #493, #525, #503, #548, #549, #452, #521, #512, #527, #562, #542, #529.
+- **Implemented since review:** #559 / #550 attached documents (SRCH-1; validation limits above).
+- **Split export/import work:** #554 export is implemented; import is tracked separately in [#567](https://github.com/ctrl-space-labs/gendox-core/issues/567), open and assigned to `gyfantidis` as of 2026-11-14. PACK-1 remains partial; connection requirements are additional roadmap scope, not part of #567.
+- **Pending and used below:** #522 browser code execution, #523 artifacts, #524 document generation, #528 speech, #530 MCP, #531 usage, #532 plugin architecture and adapters, #555 unanswered questions, #558 ask before running a tool, #561 API keys, #563 visitor conversations, #564 search, #484 roles.
+
+One gap found while reading the code: the chat inside the Gendox app does not answer `CLIENT` tool calls itself; only the embedded widget does, through its host page. Several features below need the app to do it (task APP-1).
+
+## 2. What agent products offer
+
+Looked at: Meta Muse, xAI Grok Bot and Team Bots, ChatGPT Enterprise, Claude, Microsoft 365 Copilot, Glean, Manus.
+
+| Capability | Common in the market | Gendox today |
+|---|---|---|
+| Connectors to work apps | Yes, the headline feature | No |
+| Custom connectors (MCP, or an API the user supplies) | Yes | Client-side tools only |
+| Approval before anything is sent, published or spent | Yes | No (#558) |
+| Agent inside Slack / Teams with its own handle | Yes, Slack first | Discord, poorly |
+| Code execution, hosted VM or local | Yes | No (#522) |
+| Artifacts and files (docx, xlsx, pptx, pdf, html) | Yes | No (#523, #524) |
+| Scheduled and triggered runs, notifications | Yes | Integration schedules only |
+| Shared skills, memory | Yes | Skills only |
+| Admin view of what agents did, usage | Yes | Partly |
+| Agent templates | Yes | Partial: JSON/YAML definition export (#554); import pending (#567) |
+| Voice | Some | No (#528) |
+| Computer use | Muse, Manus | Not planned |
+
+Where Gendox is already ahead and should stay ahead: the widget with host-page tools (agentic websites), document
+intelligence on scanned documents, batch document tasks, and a provider-neutral core that also runs local models.
+
+## 3. Decision support: the scenario that defines the primitives
+
+How it is meant to work, using only features an enterprise agent needs anyway:
+
+1. **A data source is connected** to the agent: SharePoint, Google Drive, a mailbox, an MCP server, an API.
+2. **The agent learns the source and writes a skill.** The first time it uses a source it explores it, then saves a small skill file: what the source is, how to query it, which fields matter, units, how fresh it is.
+3. **Boards appear in the workspace.** The agent proposes, or a user asks for, a data visualization board. Boards sit side by side in the workspace so operators review them together.
+4. **A controller agent monitors.** It runs on a schedule or when a source changes, and reads the sources with their skills.
+5. **It draws attention.** It flags the board that matters most, opens a new feed in the workspace, and notifies people.
+6. **Operators act through the chat.** They ask; the agent acts with MCP or APIs, after approval.
+
+The primitives this needs, each useful on its own:
+
+| Step | Primitive | Workstream |
+|---|---|---|
+| 1 | Connections owned by the organization or the project | CONNECT |
+| 1 | Tools from MCP servers; APIs called with code in the terminal | MCP-CLIENT, CODE |
+| 2 | A skill the agent writes; skills that list connector tools | SKILLS |
+| 3 | Artifacts; a board is an artifact bound to a stored tool call that refreshes | ARTIFACTS, BOARDS |
+| 3 | A workspace layout shared by the people of an agent | BOARDS |
+| 4 | Scheduled and triggered runs | RUNS |
+| 5 | Workspace tools (open, focus, flag for attention); notifications | BOARDS, RUNS |
+| 6 | Approval before a tool runs | APPROVAL |
+
+## 4. Protecting the core
+
+The application is minimal, clean and readable today, and that is the property to keep. `CompletionService.getCompletion`
+stays the one place a completion runs, readable from top to bottom.
+
+Every new capability should be one of five things, outside the loop:
+
+| It is a… | It plugs into | Examples |
+|---|---|---|
+| **Tool** | The tool engine | MCP tools, terminal commands, `run_code`, `create_artifact`, `write_skill` |
+| **Skill** | `SkillService` | Contract review, a data-source skill, briefing format |
+| **Channel** | `POST messages/completions` and a `CompletionListener` | Slack, Teams, email, widget, desktop and mobile apps |
+| **Trigger** | Starts a run from a stored message | Schedule, webhook, new document, source changed |
+| **Policy** | The one check before a tool runs | Requires approval, not allowed for this agent |
+
+Rules:
+
+1. **The core changes only for a strong architectural need**, stated in the plan of the workstream that asks for it. `getCompletion` is not frozen; it is not changed for convenience.
+2. **Policy and security checks happen in one place**: where a tool call is about to run. Is this tool allowed here, does it need a yes, which connection does it use.
+3. **No second record of tool calls.** They are already saved as messages, and an approval answer is a message from the person who gave it. Views of "what the agent did" read the messages.
+4. No provider, channel or feature names inside the loop.
+5. The loop knows two outcomes of a tool call: a result (continue) or pending (save the turn and stop).
+6. **No seam before its first user.** A new interface is added by the first workstream that needs it, as the smallest change that works.
+
+How changes are made: get it working on a branch, then iterate until the diff is minimal, then review. A pull request
+that touches a core file says which and why.
+
+### Workstream CORE
+
+One owner, in series, reviewed line by line. Deliberately small. Done: #579 (implemented in the order CORE-1, CORE-3, CORE-2, CORE-4). CORE-5 was added on 2026-11-17 and is not started.
+
+| Task | What | Why |
+|---|---|---|
+| CORE-1 | Tests that pin down the loop with the mock model: plain answer, tool round, client wait and resume, iteration limit, cancel, skills, search modes. | Everything after this changes code these tests protect. |
+| CORE-2 | Tool execution moves out of `CompletionService` into one class, which is also the single place for the policy and security check. Per call it returns a result or pending. | Decision D5. Approval, MCP and code execution hook here instead of into the loop. |
+| CORE-3 | The `resolve*` family moves into a runtime-context resolver; the loop file keeps the loop and the chat entry points. | Decision D5. The file is 966 lines; the loop is about 150. |
+| CORE-4 | A tool name the model invents returns an error result to the model instead of ending the turn. | More tools from more sources make this common. |
+| CORE-5 | Steering during a turn. A message the user sends while a turn runs is queued; when a tool round ends, the loop adds it to the conversation before the next model call, and the turn goes on with it. It is saved as an ordinary user message, in its place in the turn. v2: the input stays open while the agent works, and a queued message shows as waiting until the agent picks it up. Phase 1, not started. | Long, tool-heavy turns can be corrected without being stopped. Only the loop knows when a round ends, so this is a core change. |
+
+**Done on 2026-11-11.** `CompletionService` went from 966 to 533 lines. The runtime context is resolved by
+`CompletionRuntimeContextResolver`, tool calls run through `ToolExecutionService`, and 25 loop tests pin the behaviour.
+The only behaviour change is CORE-4. Details and verification are in the plan.
+
+Left out on purpose until a workstream needs them: a tool-source interface (MCP-CLIENT adds it), an explicit run mode
+replacing "a cancellation token means deep thinking" (RUNS adds it), a token budget for history and oversized tool
+results (added when tool-heavy turns show the need).
+
+## 5. Workstreams
+
+New screens are in `gendox-frontend-v2` only. Task ids match the architecture map.
+
+### APP — the in-app chat runs client tools
+
+- **APP-1.** The chat in the app answers `CLIENT` tool calls itself, with a small registry: tool name → handler, tool name → card. Today only the widget's host page answers them. Needed by code execution, workspace tools and approval cards.
+- Carried over from the streaming chat plan (#519 / #518 / #542), which is implemented and whose file is removed:
+  - **Timeout per tool.** The backend sets no deadline for a waiting call; a client that gives up posts an error result. How a tool developer sets that timeout is not designed yet. Decided in the APP-1 plan.
+  - **One name for registering a handler.** The widget has `window.gendox.tools.registerTool(name, fn)`; the redesign shows `GendoxChat.onTool(name, fn)`. APP-1 picks one.
+  - **Not yet verified on a running stack:** a `CLIENT` tool that waits and resumes (unit tests only), and streaming with a real provider other than OpenAI. Check both with the live env when APP-1 is built.
+
+### APPROVAL — ask before a tool runs (#558)
+
+- **APPR-1 Backend.** `ai_tools.requires_approval`; a pending call waiting for a yes; the answer is a `role: "tool"` message on the existing endpoint; a declined call gives the model "declined by the user". Checked in the CORE-2 class. Waits for CORE-2. Implemented for `CLIENT` and `ACTION` tools and desktop commands (#592): the pending call carries its execution and whether it needs approval, and the approval card is shared by the chat and the desktop app. Server-side tools remain.
+- **APPR-2 v2.** "Ask before running" switch on Agent → Tools; an approval card in chat and widget with the tool and its arguments in readable form. Waits for APPR-1, APP-1.
+- Later: "allow for this conversation".
+
+### CONNECT — connections to work apps
+
+Decision D2: **a connection belongs to the organization, and a project may override it. Never to a user.** Everyone who
+can talk to an agent uses the agent's connections; who may talk to the agent is the access control. An agent with
+sensitive connections should be private; Deploy shows a warning when a public agent has connections that can act.
+
+- **CONN-1 Connections.** Extend `organization_connectors` rather than add a table: an optional `project_id`, a `name` (several of one type, e.g. two MCP servers), credentials stored encrypted. Lookup: the project's, then the organization's. OAuth authorization-code flow with refresh.
+- **CONN-2 Knowledge sync.** Google Drive, SharePoint and OneDrive on the existing `IntegrationUpdateService` contract. Native code, not MCP: it needs change feeds, permissions and bulk download, which MCP does not give. Built on the official SDKs: the Google API Java client (the Drive changes API) and the Microsoft Graph Java SDK (delta queries). Synced documents belong to the agent; whoever has access to the agent has access to them (decision D6).
+- **CONN-3 Live tools.** Google Workspace (Drive, Gmail, Calendar), Microsoft 365 (SharePoint, Outlook, Teams), Slack, and a mailbox for an agent: search, read, act. Through MCP (decision D1). Google through the MCP servers Google hosts (in developer preview as of 2026-11; Gmail creates drafts and does not send). Microsoft 365 through our own server, CONN-4. Tools that act default to "ask". Waits for MCP-1, APPR-1, and CONN-4 for Microsoft 365.
+- **CONN-4 Microsoft 365 MCP server (new ticket).** Microsoft publishes no MCP server for Microsoft 365, and we do not run community servers we cannot control. Our own, built with Spring AI's MCP server (Streamable HTTP, tools as annotated methods) on the Microsoft Graph Java SDK. One module that runs as its own service or inside the API; Gendox reaches it over MCP in both cases, so there is one code path. It is stateless and holds no secrets: Gendox sends a short-lived Graph access token from the CONN-1 connection with each request. Opening it to other MCP clients later needs OAuth on the server, which Spring AI's MCP security module provides. Waits for CONN-1, MCP-1.
+- **v2:** Organization → Connected services: connect and disconnect; Agent → Connections: use the organization's or override.
+
+### MCP-CLIENT — connect an agent to MCP servers (#530)
+
+- **MCP-1 Backend.** An MCP server is a connection of type MCP server. Its tools are listed, cached and offered to the agents it is linked to, with names prefixed by the server. Per-server choice of tools; tools that are not read-only default to "ask". This workstream adds the tool-source interface. Waits for CORE-2, CONN-1.
+- **MCP-2 v2.** Add a server, see and switch its tools; Agent → Tools shows "From connected services".
+- **Trust model, before implementation:** descriptions and results from a third-party server are untrusted text. Requirement: a server cannot change what other tools do or reach another connection's credentials. Specifics belong in the private tracker.
+- Check first whether Spring AI's MCP client (1.0.3 in use) fits, or the MCP Java SDK directly.
+
+### HTTP-TOOLS — dropped on 2026-11-17
+
+No separate tool for API calls. The agent calls APIs with code it writes in the terminal, when the agent's network is on (CODE-2). Credentials it cannot read come with VAULT-1.
+
+### SKILLS — skills the agent writes
+
+- **SKILL-1 `write_skill`.** The agent creates or updates a skill on its own agent. Used when it meets a new data source: one skill per source. Asks for approval by default; the skill is visible and editable in Agent → Skills like any custom skill.
+- **SKILL-2.** A skill may list connector tools (MCP) in `allowed-tools`; today only built-in tools pass validation.
+
+### CODE — code execution
+
+Two tickets, as decided in review:
+
+- **CODE-1 Browser sandbox (#522).** The agent writes JavaScript; it runs in the chat's browser as a `CLIENT` tool, in an iframe with an opaque origin and a CSP that allows no network. No credential enters the box; data goes in and out by message. The Earth Engine sandbox is the precedent. Python through Pyodide is a follow-up. Waits for APP-1.
+- **CODE-2 Terminal (new ticket).** The agent runs commands and reads and writes files in a server sandbox (decision D3; requirements in section 7). The tool contract is written so a local runner can implement it later.
+  - **Runner drivers, decided on 2026-11-17:** Docker for the open-source and self-hosted installation, AWS Bedrock AgentCore Code Interpreter for the SaaS (section 7).
+  - **Network.** One setting per agent: the box reaches the internet, or nothing. Off by default. With it on, the agent calls APIs with code it writes; this replaces the HTTP tools. At first the user gives credentials in the chat and the agent writes its own authentication code. Until VAULT-1, such credentials stay in the thread's messages and reach the model provider; the setting says so.
+  - **Commands are named tasks.** Every command carries a short description in plain words, written by the agent. A command can run in the background while the turn continues, and can be stopped.
+  - **v2:** the workspace lists running and finished commands, under the name "Commands", with the description, the duration and a stop button; opening one shows the command, its output and the exit code.
+- **Terminal in the desktop app — brought forward on 2026-11-19 as a `CLIENT` tool** (#585, #592). When the user chats from the desktop app (CLIENT-2), `run_command` is a client tool the app runs, after the user says yes. From the browser, mobile and the channels the same tool runs in the CODE-2 sandbox. It needs neither the runner contract nor a connection of its own. First an example custom tool (#585), then a built-in tool the server routes to where the client can run it (#592); both are implemented. The cloud part of #592 waits for CODE-2. See CLIENT-2.
+- **CODE-3 Desktop runner.** Later, an option. A third runner driver, "desktop", with the same six calls as Docker and AgentCore: the desktop app opens an outgoing connection to the Gendox server and registers as a runner, and the server sends the calls over it. So a chat on the phone, the web app or Slack can run commands on that computer while the app is not the one chatting. Nothing is opened on the computer or its network. Waits for CODE-2, CLIENT-2, APPR-1.
+  - **Only its owner uses it.** A desktop runner serves its owner's own threads, never other members, public agents, the widget or scheduled runs. A deliberate exception to D2, because the computer is the user's own.
+  - **Approval follows the owner's settings, as for any tool (APPR-1).** Commands that match a list the owner allowed run without asking; the rest ask, and the card appears on whichever device the owner is chatting from.
+  - **The owner chooses the folders** the agent may use (CLIENT-2f, #589).
+  - **The computer must be on and online.** Otherwise the command waits or fails, and the chat says so.
+- **VAULT-1 Credentials the agent cannot read (new ticket).** A store of API credentials per organization, with a project override like CONN-1. The agent names a credential and never sees its value: a command gets a short-lived token (for example an OAuth access token minted from a stored refresh token), or a proxy on the box's way out adds the credential to the request. Credentials leave the thread's messages and the box's files. Also what lets a board or a scheduled run call an API with no one in the chat. Waits for CODE-2, CONN-1.
+
+### ARTIFACTS — rendered output and files (#523, #524)
+
+Plan for ART-1 and ART-2: [Artifacts and mini apps in the chat](issue-523-artifacts-2026-11-13.md). It goes further than the two lines below: mini apps that talk to the chat through a bridge, in six phases.
+
+- **ART-1 Backend.** Artifacts with versions on a thread (html, markdown, csv, svg; binary files in S3); tools `create_artifact`, `update_artifact`, `read_artifact`.
+- **ART-2 v2.** An artifact opens as a workspace tab beside the chat; html renders in the CODE-1 sandbox; inline in the widget. Waits for ART-1, CODE-1.
+- **ART-3 Document generation (#524).** docx, xlsx, pptx, pdf, with a skill per format. Runs in the terminal (CODE-2); backend templates with the libraries already used for parsing are the fallback for simple formats.
+
+### BOARDS — live views in a shared workspace
+
+- **BOARD-1 Boards.** A board is an artifact bound to a stored source with a refresh interval: a tool call (MCP, search) or a command (a script the agent wrote, run in the terminal). Gendox re-runs it without the model and the board redraws. A command that calls an API needs its credentials with no one in the chat, which VAULT-1 provides; until then a command board reads public data or data already in Gendox. Tools: `create_board`, `update_board`. Waits for ART-2 and a source (MCP-1 or CODE-2). It overlaps with phase 4 of the artifacts plan (apps that call the agent); the BOARD-1 plan decides whether it becomes part of that plan.
+- **BOARD-2 Shared workspace.** The workspace layout of an agent is saved on the server, so its people see the same boards. Today it is kept per browser.
+- **BOARD-3 Workspace tools.** Client tools the app handles: open a board or document in the workspace, bring one to the front, flag one for attention with a reason. Waits for APP-1.
+
+### RUNS — scheduled and triggered work
+
+- **RUN-1 Scheduled runs.** An agent run: prompt, schedule, last and next run, status. A run is a turn in its own thread. Adds the explicit run mode to the overrides. A tool that needs approval pauses the run and notifies.
+- **RUN-2 Triggers.** Webhook, new document, and "source changed": a stored tool call or command polled on an interval, starting a run when its result changes or meets a condition.
+- **RUN-3 Notifications.** In the app (the attention flag of BOARD-3), email, and the channels.
+- **v2:** Agent → Automations.
+
+### MEMORY
+
+- **MEM-1 Project memory.** Facts the agent saves with a `remember` tool, visible and editable by project admins, added to the system prompt as a stable block. No per-user memory for now, in line with D2.
+
+### CHANNELS — the agent where people talk (#532)
+
+The Discord bot is not the model to extract from. The contract is written with Slack as its first implementation.
+
+- **CHAN-1 Channel contract and Slack.** An inbound event resolves the agent and the thread, calls the same completion endpoint, renders the answer. A channel says what it can do: streaming, approval buttons, client tools (none: `CLIENT` tools behave as `ACTION`). Slack: mention and direct message, a Slack thread is a chat thread, files become thread documents. Whoever can reach the agent in Slack uses it, in line with D2.
+  - **Install is part of the contract.** Each channel says how it is installed: an install link the workspace admin approves (Slack, Discord), an app package the admin uploads (Teams), or an invitation to the agent's own account (Matrix). Deploy shows it as one button or one step. Slack, Discord and Teams admit a bot only as a registered app, never as an ordinary user. The SaaS registers one app per platform, shared by many agents and routed by channel, with each answer carrying the agent's name and picture where the platform allows. A self-hosted installation registers its own app from a ready manifest.
+- **CHAN-2 Microsoft Teams.** **CHAN-3 Email:** an address per agent; sender authorization is part of the feature.
+- **CHAN-4 Discord** rebuilt on the contract, with tests; the `discord/` package leaves the core.
+- **v2:** Deploy gains Slack, Teams and Email.
+
+### CLIENT — apps for desktop and mobile
+
+Decided on 2026-11-17: the apps wrap the v2 web app; there is no second UI. Tauri 2 on every platform, with Capacitor
+as the fallback for iOS and Android if Tauri's mobile support falls short on push notifications or store review. Rust
+UI frameworks (Leptos, Dioxus) were looked at and left out: they would mean rewriting the v2 frontend in Rust.
+
+- **CLIENT-1 Installable web app.** The v2 app as a PWA: manifest, icons, an offline app shell, install from the browser, web push for notifications (on iOS from 16.4, once added to the home screen). No store.
+- **CLIENT-2 Desktop app (#583).** Tauri 2 for macOS, Windows and Linux, in `gendox-desktop/` (its README describes what is built). The v2 static export ships inside the app; the server comes from a list each build offers or one the user adds, read through `GET /public/client-config`, which also gives the lowest accepted app version. Sign-in in the system browser with PKCE and a loopback redirect, through the `gendox-pkce-public-client-desktop` Keycloak client.
+  - **Done:** shell #584, terminal #585 and #592, settings and allowed folders #589, notifications, tray, deep links and launch at login #590, system-browser sign-in #591, session renewal #593. Unsigned builds for every OS in `.github/workflows/desktop-build.yml`.
+  - **Still to check by hand:** the native folder picker, notification clicks, tray, deep links and the login item. Windows and Linux have not run on real systems or remote CI: on Windows, command write limits fail closed until they are supported; on Linux they need `/usr/bin/bwrap`; the Linux glib advisory needs a release decision (`gendox-desktop/ci/README.md`). Desktop end-to-end tests with `tauri-driver` on the Windows and Linux runners; a launch smoke test on macOS.
+  - **Releases (#586 macOS, #587 Windows, #588 Linux).** macOS: one universal `.dmg` (Apple Silicon and Intel), macOS 11.3 and later, Developer ID signing and notarization, not the Mac App Store (its sandbox does not allow a terminal). Windows: per-user NSIS installer for x64 and ARM64, which bootstraps WebView2; MSI later. Linux: AppImage, `.deb` and `.rpm` for x86_64 and arm64, built on the oldest supported distribution (WebKitGTK 4.1); Flatpak and Snap later. Signing and publishing run in a separate release pipeline that holds the certificates and the update key; none of them enters this repository. It builds from a tag and publishes the installers and a `latest.json` per channel (stable, beta) to a public download location.
+  - **Updates.** The Tauri updater checks a signature from the Gendox update key on every package (the key is kept in two places: losing it means no installed app can update). Modes: automatic (default; installs on the next restart), proposed (update now, later, skip), forced (the server's lowest accepted version is above the app's, or the release is critical). Self-hosted servers use the public feed. Later: an administrator policy that turns automatic updates off; Homebrew, winget, Flathub.
+- **CLIENT-3 Mobile apps.** iOS and iPadOS 16+, Android 8+, from the same Tauri project as the desktop app (`gendox-desktop/src-tauri`, identifier `dev.gendox.app`; code that only makes sense on a computer is compiled for desktop only). No terminal and no allowed folders: the app sends no desktop context, so the server offers no client tools from a phone.
+  - **Done: CLIENT-3a (#595).** Development builds, phone-sized chat, server selection, the manual Android tester APK workflow `.github/workflows/mobile-build.yml`. Sign-in uses the desktop client inside the app's web view for now.
+  - **CLIENT-3b (#596) Platform sign-in.** `ASWebAuthenticationSession` on iOS and Custom Tabs on Android, redirecting to `dev.gendox.app:/oauth/callback` (`dev.gendox.app.dev:` for test builds), received by the session itself. oidc-client-ts keeps PKCE and the code exchange, as on desktop. A `gendox-pkce-public-client-mobile` Keycloak client, its id a property like the desktop one; `/public/client-config` gains `mobileClientId` and `minMobileAppVersion`. A small plugin of our own (Swift and Kotlin), or a community one only after its code is read.
+  - **CLIENT-3c Phone width.** Safe areas, the keyboard above the chat input, Android's back gesture, external links in the in-app browser view, downloads through the share sheet, status bar colour. Task editor, Earth Observation and organization administration are view-only or hidden.
+  - **CLIENT-3d Push** (waits for RUN-3). The API keeps device tokens per user and sends through APNs and FCM HTTP v1 as one of RUN-3's channels; the payload says what to open, not the message, unless the user allows previews. Approve and Deny on a notification. Plugin chosen in a spike.
+  - **CLIENT-3e Share and camera.** An iOS Share Extension and an Android `ACTION_SEND` filter open a v2 page to pick a project and thread; the camera through the file input. A document scanner later.
+  - **CLIENT-3f App lock** with Face ID or fingerprint.
+  - **CLIENT-3g Signed builds and stores**, in the release pipeline: TestFlight and the App Store; an upload key with Play App Signing, Play testing tracks, a signed `.apk` for people without Google Play. Store review needs native features beyond the website, a demo account, account deletion in the app, no purchases in the app, and the privacy forms. Every frontend release is an app release.
+  - **CLIENT-3h CarPlay voice** (waits for VOICE-1): a native CarPlay scene with Apple's entitlement. Android Auto has no category for this yet.
+  - **Open questions:** rename `gendox-desktop` to `gendox-app`; `dev.gendox.app` cannot change after the first store release; whether Google or Microsoft sign-in is offered at submission (Apple 4.8).
+- The terminal is a `CLIENT` tool in the CLIENT-2 app (#585, #592); the CODE-3 runner is a later option.
+- No local terminal on mobile: iOS does not let an app start processes, and Android does not let current apps run binaries they downloaded. The server terminal (CODE-2) and the browser sandbox (CODE-1) work from the mobile apps as on the web, and later the phone can run commands on the owner's desktop through the CODE-3 runner.
+
+### SEARCH (#564, #559, #550)
+
+SRCH-1 and SRCH-3 are done (#550, #559). The context lists the files; tools read them.
+Both are implemented (#550, #559, 2026-11-14); remaining validation is listed at the top of this roadmap.
+
+- **SRCH-1 — Done.** Attached documents reach the model (#559, #550) through a thread-wide file listing and tools. Includes the automatic `gendox-files` skill, `list_files`, `view_page` and file context for sub-agents. Uploads are not embedded or inlined in the prompt.
+- **SRCH-2.** #564 as written: metadata filters, markdown chunking, embedding migration.
+- **SRCH-3 — Done.** Source time returned by search and shown with the citation: the document's last update (`modified`, also the sync time for a synced file), as agreed in #550 and #559. Search hits carry numbered text and line ranges; the default section template includes file metadata; v2 citations show the updated date.
+
+### GOVERN (#531, #563, #555, #561, #484)
+
+- **GOV-1 Activity.** "What the agent did" per thread and per organization, read from the saved messages. No new table.
+- **GOV-2 Usage** (#531). **GOV-3 Visitor conversations** (#563, #555).
+- **GOV-4 Policies.** Which tool sources and connections an organization and an agent may use; enforced in the CORE-2 check.
+- **GOV-5.** Several roles per member (#484). The API keys part moved to SEC-1.
+- **SEC-1 Secrets at rest.** Every stored secret, API keys included, is encrypted two-way, with a key provider per deployment (environment, file, AWS KMS). Decided on 2026-11-13 in place of "API keys stored as a hash" (#561). Implemented; keys are listed in `GENDOX_SECRETS_KEYS`, the first one encrypts, and `secretsReencryptJob` moves stored values to it. Operator guide: `documentation/docs/05-maintenance/secrets-encryption.md`. CONN-1 can build on it.
+
+### PACKS (#554 export, #567 import)
+
+- **PACK-1 — Partial.** Export and import an agent: behaviour, model, tools, skills, the connections it needs.
+  - **Done:** JSON/YAML definition export, including behaviour, named models, settings, chat settings, tools and skills; v2 preview, copy and download. Commits: `0ba53f4e`, `fd2cf34b`, `7a2986fa` (2026-11-12).
+  - **Pending:** import of a definition is tracked in [#567](https://github.com/ctrl-space-labs/gendox-core/issues/567): create a new agent from JSON/YAML, with a preview, model fallback, format-version and plan-limit checks, and transactional creation of its tools and skills. It excludes integrations and updating an existing agent. The file shape is an open decision to settle before import is built, per #554's export comment.
+  - **Additional roadmap scope:** declaration of the connections an agent needs. This is not included in #567. PACK-1 as a whole remains open.
+- **PACK-2.** Skill packs for the domains Gendox is used in: contract review, financial analysis, historical ship-log digitization, briefing.
+
+### MCP-SERVER (#530)
+
+- **MCPS-1.** Gendox as an MCP server: an agent's search, document reading, tasks and "ask the agent", with API keys. Built on the same Spring AI MCP server setup as CONN-4.
+
+### Later
+
+- **VOICE-1** (#528): investigation and cost model. The desktop runner (CODE-3). Single sign-on per organization.
+
+### Minor follow-ups
+
+- **Guest widget attachments.** Loading a guest conversation should render its history without an attachment-list error. Show attachments where guest access permits and treat an unavailable list as empty.
+- **Approval card titles** ([#558](https://github.com/ctrl-space-labs/gendox-core/issues/558)). Let agent authors set a visitor-facing title per tool. Keep the generated title as the default for existing tools.
+- **Widget SDK context callbacks.** Collect context from all registered callbacks by default so integrators no longer have to count responses. Make configuration updates issued before the iframe is ready take effect once it can receive them.
+- **Widget typography.** Fix the missing bold Greek omega (`ω`) and check that Greek text renders in both regular and bold chat messages.
+
+## 6. Order
+
+| Phase | Tasks |
+|---|---|
+| 0 | Done: CORE-1 … CORE-4, SRCH-1, SRCH-3, SEC-1. Pending: APP-1. |
+| 1 | CORE-5, CLIENT-1, CLIENT-2 (#583, moved from phase 2 on 2026-11-19; done except releases #586–#588), APPR-1 (done for client and action tools), APPR-2, CONN-1, MCP-1, MCP-2, CODE-1, ART-1, ART-2, CHAN-1, GOV-1, GOV-2, GOV-3, PACK-1 (export done; import and connection requirements pending) |
+| 2 | CONN-2, CONN-3, CONN-4, SKILL-1, SKILL-2, BOARD-1, BOARD-2, BOARD-3, RUN-1, RUN-2, RUN-3, MEM-1, CODE-2, ART-3, CHAN-2, CHAN-3, MCPS-1, PACK-2, SRCH-2 |
+| 3 | DSS-1, CHAN-4, CLIENT-3 (3a done early, on 2026-11-22), CODE-3, VAULT-1, GOV-4, GOV-5, VOICE-1 |
+
+Where parallel branches would collide:
+
+| Shared surface | Rule |
+|---|---|
+| `CompletionService`, the tool execution class, `CompletionTurnService` | Only CORE and APPR-1 change them. A later workstream that needs a change states the architectural need in its plan first. |
+| `Chat.js`, `ChatTurn.js` | APP-1 adds the handler and card registry in phase 0; cards are then separate files. |
+| Agent → Tools, Add tool dialog | APPR-2 first; MCP-2 adds a section after it. |
+| Organization → Connected services, `organization_connectors` | CONN-1 first; MCP-1 builds on it. |
+| `gendox-frontend-v2` build, Keycloak client | CLIENT-1 first (manifest, service worker); CLIENT-2 added the `gendox-pkce-public-client-desktop` Keycloak client; CLIENT-3b adds the mobile one. |
+| Flyway migrations | One per workstream, timestamped the day it merges. |
+
+## 7. Decisions
+
+| | Question | Outcome |
+|---|---|---|
+| D1 | Extension boundary | **Agreed.** MCP for tools. Native adapters only for transports (Slack, Teams, Discord, mail) and knowledge sync. No plugin SDK. Where no first-party MCP server exists, we write our own (Microsoft 365, CONN-4) rather than run a community one. No HTTP tools: APIs are called from the terminal (2026-11-17). |
+| D2 | Whose credentials | **Decided.** The organization's by default; a project may override. No user-level connections. Access to the agent is access to its connections. |
+| D3 | Where code runs | **Decided, in two parts.** Browser sandbox for JavaScript (CODE-1). Terminal in a server sandbox first (CODE-2); the runner has two drivers: Docker for self-hosted installations, AWS Bedrock AgentCore Code Interpreter for the SaaS (2026-11-17). In the desktop app, a `CLIENT` tool that runs on the user's computer (2026-11-19, CLIENT-2); a desktop runner later (CODE-3). |
+| D4 | Desktop shell | **Decided (2026-11-17).** The CLIENT workstream: a PWA first, then Tauri 2 apps for desktop and mobile that wrap the v2 web app. The terminal in the desktop app is a `CLIENT` tool, brought forward with CLIENT-2 on 2026-11-19; the CODE-3 runner is a later option. |
+| D5 | Split `CompletionService` | **Agreed.** Resolver and tool execution move out; the loop and chat entry points stay. |
+| D6 | Access to synced documents | **Agreed.** Ownership sits with the agent; access to the agent is access to its documents. |
+| D7 | First connectors | **Agreed.** Google Workspace, Microsoft 365, Slack. |
+
+**D3, the terminal — decided: a server sandbox first, with one tool contract that a local runner can implement later.** Why:
+
+| | Server sandbox | The user's machine |
+|---|---|---|
+| Works with Slack, Teams, schedules, the monitoring agent | Yes | No: nobody's machine is open |
+| Works for every user of an agent | Yes | Only for whoever installed the app |
+| Reaches local files and local tools | No | Yes, its real advantage |
+| Where the risk sits | With the operator: isolation of untrusted code | With the customer: an agent with a shell on a work computer |
+| What it costs | Running a sandbox service | Building and shipping a desktop app |
+
+Triggers, channels and decision support all need a terminal that is there when no one is, which only the server
+gives. The requirement for it: a separate runner, never the API's own host; one short-lived box per thread; no
+network by default; no Gendox credentials inside; files in and out as artifacts. The local runner then arrives with
+the desktop app as a third driver of the same contract (CODE-3), usable only by the computer's owner.
+
+**The runner — decided on 2026-11-17: one contract, two drivers chosen by a setting.** Docker for the open-source
+and self-hosted installation; AWS Bedrock AgentCore Code Interpreter for the SaaS. The CODE-2 plan settles the
+details listed at the end.
+
+- **The contract.** The API calls a runner service over HTTP with six calls: create a box, run a command, stop it,
+  write a file, read a file, delete the box. The API never talks to Docker, Kubernetes or AWS, so what is behind the
+  runner can change without touching Gendox.
+- **Docker driver (open source, self-hosted).** Three kinds of container: the API (unchanged); the runner service,
+  its own container, new in the Compose file; the boxes, one container per thread, started by the runner. gVisor is
+  an optional runtime for the boxes: installed once on the VM that hosts the runner and registered with its Docker,
+  not part of an image. One setting chooses the runtime, so a developer machine without gVisor uses plain
+  containers. Plain containers share the host's kernel: acceptable on a dedicated VM where everyone who can reach the
+  agents is trusted, not for public agents or shared hosting. In production the runner and its boxes sit on a VM
+  apart from the API and the database, because the runner controls Docker on its host.
+- **AgentCore driver (SaaS).** A box is an AgentCore Code Interpreter session, isolated by AWS. Sessions last 15
+  minutes by default and up to 8 hours. Its "sandbox" network mode (AWS services only) and "public" mode map to the
+  agent's network setting. Files go in and out through S3. No Docker host to run, and the API can stay on a managed
+  container service.
+- **Left for the CODE-2 plan.** Whether the Docker driver turns gVisor on by default. For AgentCore: whether we can
+  add our own packages (for example the libraries ART-3 needs), the cost per hour of a session, and how a thread that
+  lasts days maps to sessions that end (files are kept as artifacts and copied into the next session).
+- **Later, with no new contract.** A Kubernetes driver (a pod per box, gVisor or Kata as its runtime) when a customer
+  runs Kubernetes. A small VM per box only if a customer requires it.
+
+## 8. The decision-support ticket (draft, not created)
+
+**DSS-1 — Decision support workspace**
+
+## Goal
+Operators watch many data sources in one workspace, are told which one needs attention, and act through the chat.
+
+## Scope
+- An agent template, "Decision support", with the skills below and a controller run.
+- **Source onboarding skill:** when a source is connected (SharePoint, Google Drive, a mailbox, an MCP server, an API), the agent explores it and writes one skill for it: what it is, how to query it, which fields matter, units, freshness.
+- **Board skill:** how to propose and build a board for a source, and when to ask before adding one.
+- **Controller run:** on a schedule and on "source changed", reads the sources through their skills, ranks what changed, flags the most important board with a reason, opens a new feed when one appears, notifies.
+- **Actions:** operators ask in the chat; the agent acts with MCP tools or terminal commands after approval.
+- **v2:** a workspace preset for this template: boards on the left, chat on the right, an attention strip on top.
+
+## Notes
+- No new backend primitive: this ticket assembles connections, connector tools, agent-written skills, boards, the shared workspace, workspace tools, runs, triggers, notifications and approval.
+- Anything missing while building it is a gap in a primitive and is fixed there.
+- Emergency-management content (source lists, report formats) is out of scope; it is a skill pack on top.
+
+## Relationships
+- Builds on: CONN-1, CONN-3, MCP-1, CODE-2, SKILL-1, SKILL-2, BOARD-1, BOARD-2, BOARD-3, RUN-1, RUN-2, RUN-3, APPR-1.
+
+## 9. How to run this
+
+1. Review the workstreams (section 5) and the architecture map. D1–D7 are settled, and so is the runner: Docker for self-hosted installations, AgentCore for the SaaS (section 7).
+2. Per workstream, a plan file in `.ai/` with its contract (tables, endpoints, events, files owned), reviewed before code. Tickets are created only when asked, with `needs-review`.
+3. CORE was implemented by one agent and reviewed line by line. It is done.
+4. Phase 1 workstreams run as parallel agents, one branch each, verified on the branch's ephemeral stack (`gendox-compose-scripts/ephemeral`) with the unit tests and the API tests of `gendox-e2e-tests`, merged in dependency order.
+
+## Sources for section 2
+
+- https://techcrunch.com/2026/09/29/meta-is-expanding-its-ai-agent-muse-to-small-businesses/
+- https://www.unite.ai/meta-adds-small-business-skills-and-app-connectors-to-muse-ai-agent
+- https://x.ai/news/grok-bot-for-enterprise
+- https://docs.x.ai/grok/connectors/microsoft-teams
+- https://fourweekmba.com/ai-xai-team-bots-shared-skills-private-memory/
+- https://www.glean.com/perspectives/comparing-leading-ai-agent-platforms-features-and-pricing

@@ -1,5 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services.skills;
 
+import tools.jackson.databind.json.JsonMapper;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.AiToolRegistry;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AgentSkill;
@@ -9,6 +10,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.MessageLocalContext;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Skill;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.AgentSkillRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ArtifactThreadRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.SkillRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,8 +49,17 @@ class SkillServiceTest {
     @Mock
     private TypeService typeService;
 
+    @Mock
+    private ArtifactThreadRepository artifactThreadRepository;
+
     private static String md(String name, String description, String body) {
         return "---\nname: " + name + "\ndescription: " + description + "\n---\n" + body;
+    }
+
+    private static MessageLocalContext context(String type) {
+        MessageLocalContext context = new MessageLocalContext();
+        context.setContextTypeName(type);
+        return context;
     }
 
     private static Skill version(String name, int version, boolean latest, String content) {
@@ -150,6 +161,22 @@ class SkillServiceTest {
     }
 
     @Test
+    void aChatWithAttachedFilesGetsTheFilesSkill() {
+        UUID agentId = UUID.randomUUID();
+        Skill files = version("gendox-files", 1, true, md("gendox-files", "d", "body"));
+        when(skillRepository.findByNameAndLatestTrue("gendox-files")).thenReturn(Optional.of(files));
+        Message withFiles = new Message();
+        withFiles.setThreadId(UUID.randomUUID());
+        when(messageLocalContextRepository.existsByMessage_ThreadIdAndDocumentIsNotNull(withFiles.getThreadId())).thenReturn(true);
+        Message without = new Message();
+        without.setThreadId(UUID.randomUUID());
+
+        assertEquals(List.of("gendox-files"),
+                skillService.getCompletionSkills(agentId, withFiles).stream().map(AgentSkill::getName).toList());
+        assertEquals(List.of(), skillService.getCompletionSkills(agentId, without));
+    }
+
+    @Test
     void anAgentThatHasTheAssistantSkillDoesNotGetItTwice() {
         UUID agentId = UUID.randomUUID();
         AgentSkill linked = AgentSkill.builder().name("gendox-assistant").content("linked").build();
@@ -161,6 +188,118 @@ class SkillServiceTest {
 
         assertEquals(List.of(linked), skillService.getCompletionSkills(agentId, fromPage));
         verify(skillRepository, never()).findByNameAndLatestTrue(any());
+    }
+
+    @Test
+    void desktopSkillIsAddedOnlyForTheCurrentDesktopPromptAndSurvivesResume() {
+        UUID agentId = UUID.randomUUID();
+        Skill desktop = version("gendox-desktop", 1, true, md("gendox-desktop", "Desktop context", "Use local tools."));
+        when(skillRepository.findByNameAndLatestTrue("gendox-desktop")).thenReturn(Optional.of(desktop));
+        Message unsaved = new Message();
+        unsaved.getLocalContexts().add(context("GENDOX_DESKTOP"));
+        assertEquals(List.of("gendox-desktop"), skillService.getCompletionSkills(agentId, unsaved)
+                .stream().map(AgentSkill::getName).toList());
+        UUID threadId = UUID.randomUUID();
+        Message desktopPrompt = new Message();
+        desktopPrompt.setId(UUID.randomUUID());
+        desktopPrompt.setThreadId(threadId);
+        when(messageLocalContextRepository.existsByMessage_IdAndContextTypeName(desktopPrompt.getId(), "GENDOX_DESKTOP"))
+                .thenReturn(true);
+        // A resumed turn reads the same stored prompt without its lazy local-context collection.
+        assertEquals(List.of("gendox-desktop"), skillService.getCompletionSkills(agentId, desktopPrompt)
+                .stream().map(AgentSkill::getName).toList());
+        verify(agentSkillRepository, never()).save(any());
+
+        Message browserPrompt = new Message();
+        browserPrompt.setId(UUID.randomUUID());
+        browserPrompt.setThreadId(threadId);
+        assertTrue(skillService.getCompletionSkills(agentId, browserPrompt).isEmpty(),
+                "A later browser prompt must not inherit desktop context from its thread");
+        assertTrue(skillService.getCompletionSkills(agentId, null).isEmpty(),
+                "Background runs without a desktop prompt must not gain the skill");
+    }
+
+    @Test
+    void desktopContextAlsoWorksBeforeThePromptIsStoredAndDoesNotDuplicateAssignedSkills() {
+        UUID agentId = UUID.randomUUID();
+        AgentSkill linked = AgentSkill.builder().name("gendox-desktop").content("customized").build();
+        when(agentSkillRepository.findAllByAgentIdOrderByNameAsc(agentId)).thenReturn(List.of(linked));
+        Message prompt = new Message();
+        prompt.getLocalContexts().add(context("GENDOX_DESKTOP"));
+        assertEquals(List.of(linked), skillService.getCompletionSkills(agentId, prompt));
+        verify(skillRepository, never()).findByNameAndLatestTrue("gendox-desktop");
+    }
+
+    @Test
+    void desktopSkillsComposeWithPageAndFilesSkillsAndRespectLibraryDeletion() {
+        UUID agentId = UUID.randomUUID();
+        for (String name : List.of("gendox-assistant", "gendox-files", "gendox-desktop")) {
+            when(skillRepository.findByNameAndLatestTrue(name)).thenReturn(Optional.of(version(name, 1, true, md(name, "d", "body"))));
+        }
+        Message prompt = new Message();
+        prompt.setThreadId(UUID.randomUUID());
+        prompt.getLocalContexts().add(context("GENDOX_PAGE"));
+        prompt.getLocalContexts().add(context("GENDOX_DESKTOP"));
+        when(messageLocalContextRepository.existsByMessage_ThreadIdAndDocumentIsNotNull(prompt.getThreadId())).thenReturn(true);
+        assertEquals(List.of("gendox-assistant", "gendox-files", "gendox-desktop"),
+                skillService.getCompletionSkills(agentId, prompt).stream().map(AgentSkill::getName).toList());
+        Skill deleted = version("gendox-desktop", 1, true, md("gendox-desktop", "d", "body"));
+        deleted.setDeleted(true);
+        when(skillRepository.findByNameAndLatestTrue("gendox-desktop")).thenReturn(Optional.of(deleted));
+        assertEquals(List.of("gendox-assistant", "gendox-files"),
+                skillService.getCompletionSkills(agentId, prompt).stream().map(AgentSkill::getName).toList());
+    }
+
+    @Test
+    void aChatOpenedOnAnArtifactGetsTheArtifactsSkillFromTheLibrary() {
+        UUID agentId = UUID.randomUUID();
+        Skill artifacts = version("artifacts", 1, true, md("artifacts", "d", ""));
+        AgentSkill own = AgentSkill.builder().name("info-card").content("mine").build();
+        when(agentSkillRepository.findAllByAgentIdOrderByNameAsc(agentId)).thenReturn(List.of(own));
+        when(skillRepository.findByNameAndLatestTrue("artifacts")).thenReturn(Optional.of(artifacts));
+        Message openedOnOne = new Message();
+        openedOnOne.setThreadId(UUID.randomUUID());
+        when(artifactThreadRepository.existsByThreadId(openedOnOne.getThreadId())).thenReturn(true);
+        Message elsewhere = new Message();
+        elsewhere.setThreadId(UUID.randomUUID());
+
+        List<AgentSkill> skills = skillService.getCompletionSkills(agentId, openedOnOne);
+
+        assertEquals(List.of("info-card", "artifacts"), skills.stream().map(AgentSkill::getName).toList());
+        assertEquals(artifacts.getId(), skills.get(1).getSkillId());
+        assertEquals(List.of(own), skillService.getCompletionSkills(agentId, elsewhere));
+    }
+
+    @Test
+    void anAgentThatHasTheArtifactsSkillDoesNotGetItTwice() {
+        UUID agentId = UUID.randomUUID();
+        AgentSkill linked = AgentSkill.builder().name("artifacts").content("linked").build();
+        when(agentSkillRepository.findAllByAgentIdOrderByNameAsc(agentId)).thenReturn(List.of(linked));
+        Message openedOnOne = new Message();
+        openedOnOne.setThreadId(UUID.randomUUID());
+        when(artifactThreadRepository.existsByThreadId(openedOnOne.getThreadId())).thenReturn(true);
+
+        assertEquals(List.of(linked), skillService.getCompletionSkills(agentId, openedOnOne));
+        verify(skillRepository, never()).findByNameAndLatestTrue(any());
+    }
+
+    @Test
+    void aChatFromAGendoxPageOpenedOnAnArtifactGetsBoth() {
+        UUID agentId = UUID.randomUUID();
+        when(agentSkillRepository.findAllByAgentIdOrderByNameAsc(agentId)).thenReturn(List.of());
+        when(skillRepository.findByNameAndLatestTrue("gendox-assistant"))
+                .thenReturn(Optional.of(version("gendox-assistant", 1, true, md("gendox-assistant", "d", ""))));
+        when(skillRepository.findByNameAndLatestTrue("artifacts"))
+                .thenReturn(Optional.of(version("artifacts", 1, true, md("artifacts", "d", ""))));
+        Message prompt = new Message();
+        prompt.setThreadId(UUID.randomUUID());
+        MessageLocalContext page = new MessageLocalContext();
+        page.setContextTypeName("GENDOX_PAGE");
+        prompt.getLocalContexts().add(page);
+        when(artifactThreadRepository.existsByThreadId(prompt.getThreadId())).thenReturn(true);
+
+        assertEquals(List.of("gendox-assistant", "artifacts"),
+                skillService.getCompletionSkills(agentId, prompt).stream().map(AgentSkill::getName).toList());
     }
 
     @Test
@@ -183,7 +322,7 @@ class SkillServiceTest {
     void aBrowserToolWithAToolExampleCanBeNamed() throws Exception {
         // open_web_page has no backend handler: the widget runs it
         when(typeService.getToolExampleDefinitions()).thenReturn(Map.of("open_web_page",
-                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"name\":\"open_web_page\",\"description\":\"Open a page\"}")));
+                JsonMapper.shared().readTree("{\"name\":\"open_web_page\",\"description\":\"Open a page\"}")));
 
         assertEquals(List.of("open_web_page"),
                 skillService.parse("---\nname: nav\ndescription: d\nallowed-tools: open_web_page\n---\n").tools());

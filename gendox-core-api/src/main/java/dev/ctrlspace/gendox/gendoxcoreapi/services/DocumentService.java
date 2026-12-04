@@ -7,6 +7,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.DocumentCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.DocumentPredicates;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.templates.agents.FileListing;
 import jakarta.persistence.EntityManager;
 import jakarta.transaction.Transactional;
 import org.jetbrains.annotations.NotNull;
@@ -82,6 +83,12 @@ public class DocumentService {
 
     }
 
+    /** A document as an agent sees it ({@link FileListing}): under ./uploads when it was uploaded to a chat, else ./knowledge. */
+    public String getFileLine(UUID id) throws GendoxException {
+        String directory = documentInstanceRepository.isChatUpload(id) ? FileListing.UPLOADS : FileListing.KNOWLEDGE;
+        return FileListing.line(directory, getDocumentInstanceById(id));
+    }
+
 
     public Page<DocumentInstance> getAllDocuments(DocumentCriteria criteria) throws GendoxException {
         return this.getAllDocuments(criteria, PageRequest.of(0, 100));
@@ -99,6 +106,11 @@ public class DocumentService {
     public DocumentInstance getDocumentByFileName(UUID projectId, UUID organizationId, String fileName) throws GendoxException {
         return documentInstanceRepository.findByProjectIdAndOrganizationIdAndFileName(projectId, organizationId, fileName)
                 .orElse(null);
+    }
+
+    /** The project's own instance of the content at {@code remoteUrl}, or null when the project has none. */
+    public DocumentInstance getProjectDocumentByRemoteUrl(UUID projectId, String remoteUrl) {
+        return documentInstanceRepository.findByProjectIdAndRemoteUrl(projectId, remoteUrl).orElse(null);
     }
 
     public DocumentInstance getDocumentByRemoteUrl(UUID organizationId, String remoteUrl) throws GendoxException {
@@ -299,6 +311,11 @@ public class DocumentService {
         return documentInstanceRepository.save(documentInstance);
     }
 
+    /** Stores the hash, token count and external URL found while splitting, without changing updatedAt. */
+    public void updateSplitResult(DocumentInstance split) {
+        documentInstanceRepository.updateSplitResult(split.getId(), split.getDocumentSha256Hash(), split.getTotalTokens(), split.getExternalUrl());
+    }
+
 
     @Transactional
     public void deleteAllDocumentInstances(List<UUID> documentIds) throws GendoxException {
@@ -324,8 +341,15 @@ public class DocumentService {
 
     @Transactional(rollbackOn = Exception.class)
     public @NotNull DocumentInstance uploadSingleFile(MultipartFile file, boolean messageAttachment, UUID threadId, UUID organizationId, UUID projectId) throws IOException, GendoxException, NoSuchAlgorithmException {
+        return uploadSingleFile(file, messageAttachment, threadId, organizationId, projectId, null);
+    }
+
+    // with the address the content came from, e.g. a scraped web page
+    @Transactional(rollbackOn = Exception.class)
+    public @NotNull DocumentInstance uploadSingleFile(MultipartFile file, boolean messageAttachment, UUID threadId, UUID organizationId, UUID projectId,
+                                                      String externalUrl) throws IOException, GendoxException, NoSuchAlgorithmException {
         UUID userId = securityUtils.getUserId();
-        DocumentInstance documentInstance = uploadService.uploadFile(file, organizationId, projectId, messageAttachment, userId, threadId);
+        DocumentInstance documentInstance = uploadService.uploadFile(file, organizationId, projectId, messageAttachment, userId, threadId, externalUrl);
 
         DocumentCriteria.DocumentCriteriaBuilder documentCriteriaBuilder = DocumentCriteria
                 .builder()

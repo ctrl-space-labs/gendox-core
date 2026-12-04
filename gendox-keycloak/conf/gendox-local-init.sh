@@ -19,6 +19,7 @@ PROVEN_BASE_URL="http://localhost:3001"
 # Client names
 GENDOX_PKCE_CLIENT="gendox-pkce-public-client-local"
 PROVEN_PKCE_CLIENT="proven-pkce-public-client-local"
+DESKTOP_PKCE_CLIENT="gendox-pkce-public-client-desktop"
 GENDOX_PRIVATE_CLIENT="gendox-private-client"
 PROVEN_PRIVATE_CLIENT="proven-ai-private-client"
 
@@ -107,6 +108,60 @@ EOF
   fi
 }
 
+# Create the installed apps' PKCE client. Desktop sign-in and sign-out use the system browser, which
+# returns to a loopback address the app listens on: http://127.0.0.1:<port>/callback.
+# The port changes every time; Keycloak matches a loopback redirect on any port (RFC 8252, section 7.3).
+# Mobile signs in to the app's webview origin on iOS or Android.
+# offline_access, one of the realm's optional scopes, gives the app a refresh token that keeps it signed in.
+create_desktop_client() {
+  CLIENT_ID=$1
+
+  echo "Processing desktop client '$CLIENT_ID'..."
+
+  CLIENT_UUID=$($KCADM get clients --insecure -r "$REALM_NAME" -q clientId="$CLIENT_ID" --fields id --format json | jq -r '.[0].id')
+
+  if [ "$CLIENT_UUID" = "null" ] || [ -z "$CLIENT_UUID" ]; then
+    echo "Creating desktop client '$CLIENT_ID'..."
+    $KCADM create clients --insecure -r "$REALM_NAME" -f - <<EOF
+{
+  "clientId": "$CLIENT_ID",
+  "name": "Gendox Desktop",
+  "enabled": true,
+  "publicClient": true,
+  "protocol": "openid-connect",
+  "redirectUris": [
+    "http://127.0.0.1/callback",
+    "tauri://localhost/oidc-callback/",
+    "http://tauri.localhost/oidc-callback/",
+    "tauri://localhost/silent-renew",
+    "http://tauri.localhost/silent-renew"
+  ],
+  "webOrigins": ["tauri://localhost", "http://tauri.localhost"],
+  "defaultClientScopes": ["web-origins", "acr", "roles", "profile", "basic", "email"],
+  "alwaysDisplayInConsole": true,
+  "frontchannelLogout": true,
+  "standardFlowEnabled": true,
+  "directAccessGrantsEnabled": false,
+  "attributes": {
+    "pkce.code.challenge.method": "S256",
+    "post.logout.redirect.uris": "tauri://localhost/login##http://tauri.localhost/login##http://127.0.0.1/callback"
+  }
+}
+EOF
+    echo "Desktop client '$CLIENT_ID' created successfully."
+  else
+    echo "Desktop client '$CLIENT_ID' already exists. Doing nothing..."
+  fi
+
+  # The realm may have different defaults. Attach the standard optional scope to this client explicitly.
+  local scope_uuid
+  scope_uuid=$($KCADM get client-scopes --insecure -r "$REALM_NAME" --fields id,name --format json |
+    jq -er '.[] | select(.name == "offline_access") | .id') || return 1
+  CLIENT_UUID=$($KCADM get clients --insecure -r "$REALM_NAME" -q clientId="$CLIENT_ID" --fields id --format json |
+    jq -er '.[0].id') || return 1
+  $KCADM update "clients/$CLIENT_UUID/optional-client-scopes/$scope_uuid" --insecure -r "$REALM_NAME" -n
+}
+
 # Function to create Private Client with Secret
 create_private_client() {
   CLIENT_ID=$1
@@ -154,6 +209,7 @@ assign_role_to_service_account() {
 echo "=== Creating PKCE Clients ==="
 create_pkce_client "$GENDOX_PKCE_CLIENT" "$GENDOX_BASE_URL" "$GENDOX_BASE_URL/login"
 create_pkce_client "$PROVEN_PKCE_CLIENT" "$PROVEN_BASE_URL" "$PROVEN_BASE_URL/login"
+create_desktop_client "$DESKTOP_PKCE_CLIENT" || exit 1
 echo "=== PKCE Clients Processing Complete ==="
 
 # Create Private Clients and Set Secrets

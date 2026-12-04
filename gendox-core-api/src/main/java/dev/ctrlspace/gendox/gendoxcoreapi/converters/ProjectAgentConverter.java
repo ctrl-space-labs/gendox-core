@@ -46,6 +46,8 @@ public class ProjectAgentConverter implements GendoxConverter<ProjectAgent, Proj
             projectAgentDTO.setAdvancedSearchMode(projectAgent.getAdvancedSearchMode());
         }
 
+        projectAgentDTO.setChatSettings(projectAgent.getChatSettings());
+
         if (projectAgent.getAutoDigitization() != null) {
             projectAgentDTO.setAutoDigitization(projectAgent.getAutoDigitization());
         }
@@ -96,6 +98,8 @@ public class ProjectAgentConverter implements GendoxConverter<ProjectAgent, Proj
         if (projectAgentDTO.getAdvancedSearchMode() != null) {
             projectAgent.setAdvancedSearchMode(projectAgentDTO.getAdvancedSearchMode());
         }
+
+        projectAgent.setChatSettings(projectAgentDTO.getChatSettings());
 
         if (projectAgentDTO.getAutoDigitization() != null) {
             projectAgent.setAutoDigitization(projectAgentDTO.getAutoDigitization());

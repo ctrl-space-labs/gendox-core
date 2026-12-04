@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
+Guidance for coding agents (Codex, Claude Code and others) working in this repository. `CLAUDE.md` only points here.
 
 ## Issue Tracker Rules (MANDATORY)
 
@@ -14,6 +14,10 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 Implementation plans and audits live in `.ai/`, one file per topic, named `<topic>-<YYYY-MM-DD>.md`. Read the relevant plan before starting work on a ticket it covers — the plan holds the design decisions and grounding, while the GitHub issue deliberately carries only Goal / Scope / Notes / Relationships.
 
+When implementation changes a plan substantially, leave the original file exactly as written and continue in a new file dated the day of the revision. The design as first agreed stays readable next to what it became; **Pending plans** below always links the current file.
+
+Two files per topic, no more: **the original, which never changes, and the current one, which is self-contained.** A revision carries forward everything still true from the file it replaces, and that file is then deleted — so a reader never has to assemble the design from a chain, and no superseded file can be mistaken for the plan.
+
 **`.ai/` is committed to a PUBLIC repository.** Before writing or editing anything there:
 
 - No secrets, tokens, or API keys — env var *names* are fine, values never.
@@ -24,7 +28,11 @@ Implementation plans and audits live in `.ai/`, one file per topic, named `<topi
 
 ### Pending plans
 
-- [Web Scraping Integration (Firecrawl) — #526](.ai/issue-526-web-scraping-integration-2026-09-10.md) — not started.
+- [Artifacts and mini apps in the chat — #523](.ai/issue-523-artifacts-2026-11-25.md) — phase 1 implemented: backend (#568) and v2 frontend (#569), verified in Chrome, Firefox and Safari. Phase 2 (#570) implemented: shared artifacts with roles and Change it in a chat, sizes, Restore this version, the public page. Widgets, separate from artifacts, replace inline artifacts. Artifact data (#600) is built. The organization's setting for public links, the output floor and sharing outside the agent are left for later. Self-contained: it replaces the [original 2026-11-13 plan](.ai/issue-523-artifacts-2026-11-13.md), which is kept unchanged.
+
+- [Gendox as an agentic platform — roadmap](.ai/agentic-platform-roadmap-2026-11-10.md) — the workstreams, their order and status; each task gets its own plan before code is written. Implemented plans are removed and what remains of them lives here, including the desktop and mobile apps (CLIENT-2, CLIENT-3) and secrets at rest (SEC-1).
+
+- [Use your own AI subscription](.ai/ai-subscription-usage-2026-11-17.md) — planned, nothing implemented; comes after the agentic platform roadmap. A ChatGPT plan through OpenAI's sign-in in Gendox's own loop (workstream PLAN), then the Claude Code and Codex CLIs on the user's machine (workstream LOCAL). The plan as first written.
 
 ## Common Development Commands
 
@@ -61,15 +69,24 @@ yarn lint:fix
 ```
 
 ### End-to-End Tests (gendox-e2e-tests)
+
+A fast way to check that a change did not break the application. It is a tool you may use, not a required step: checking in a browser or with direct API calls is fine when that suits the task better. The tests run against this checkout's ephemeral environment (see Docker below). `gendox-e2e-tests/AGENTS.md` explains the suite and how to read its results.
+
 ```bash
 cd gendox-e2e-tests
-npm install
-npx playwright install
-npx playwright test
-npx playwright test --ui
-npx playwright test --project=chromium
-npx playwright test auth.spec.js          # Run a single spec file
+npm install && npx playwright install chromium   # first time in a checkout
+
+npm run smoke                        # between turns, about 30 seconds; 60-second cap
+npx playwright test documents        # the tests of what you are working on (file name, or -g "title")
+npx playwright test --last-failed    # re-run what failed
+npm test                             # whole suite, at the end of the work
+npm run list                         # what tests exist
+npm run report                       # the last run, in a browser
 ```
+
+Results of every run, including the errors, traces and API log of failed ones, are kept in `gendox-e2e-tests/test-history/`. Start with `STATUS.md` there.
+
+The same smoke suite verifies a deploy: `npm run smoke:dev` (cheap real models of every provider) or `E2E_CONFIRM_PROD=yes npm run smoke:prod`. On a deployed environment the tests remove what they made through the application's delete APIs and may change only what they created. `E2E_TARGET` (local, dev, prod) says where, `E2E_MODELS` (mock, small, large) with which models; see "Deployed environments" in `gendox-e2e-tests/AGENTS.md`. Never run against prod unless the user asks.
 
 ### Documentation (documentation)
 ```bash
@@ -90,20 +107,20 @@ docker-compose logs -f gendox-api
 Available compose environments in `gendox-compose-scripts/`:
 - `build-ci-installation/` — CI build (`.env.local`)
 - `dev-ci-installation/` — Development CI (`.env`)
-- `local-development-test/` — **Use this one for agentic development and testing.** A full stack (DB, API, Keycloak, frontend) isolated from your normal local setup: its own Postgres volume and shifted ports (DB 5533, API 8081, Keycloak 8543, frontend 3100), so it can run beside `dev-ci-installation`. See its `README.md`.
-  - Start: `cp env.local.example .env.local` (first time), then `docker compose --env-file .env.local up -d`. `--env-file` is required.
-  - Migrations run only on an empty data directory, so pick up a new migration with `docker compose --env-file .env.local down -v` and `up -d` again.
-  - `keycloak-init/gendox-test-users.sh` adds a test user and a direct-grant client, so tokens can be fetched without a browser (credentials in that script).
+- `ephemeral/` — **Use this one for agentic development and testing.** A full stack (DB, API, Keycloak, frontend), one per checkout or worktree, running beside anything else. It is plain Docker Compose; see its `README.md`.
+  - Once per checkout: `./init-env.sh` writes `.env` with a name (`gendox-eph-<folder>`) and free ports. Then `docker compose up -d --wait` starts it, and applies new migrations on every later run.
+  - After a backend change: `mvn -q package -DskipTests` in `gendox-core-api`, then `docker compose restart api`. After a frontend change: `yarn build` in `gendox-frontend-v2`, the frontend this stack serves.
   - Point agents at the `mock-gemini-2.0-flash` model to exercise completions with no API key and no cost.
-- `local-tests-installation/` — Older local e2e file (`docker-compose-with-tests.yml`). Currently broken (healthcheck targets the wrong port); not a basis for testing.
+  - **Always ask the user before deleting an environment** (`docker compose down`), a volume, or anything else, also when it is named `gendox-eph-*` and can be rebuilt. `docker compose stop` keeps the data and needs no question.
 
 ## Architecture Overview
 
 ### Project Structure
-- **gendox-core-api/**: Spring Boot 3.5.8, Java 25, Spring AI 1.0.3, QueryDSL, PostgreSQL + pgvector
-- **gendox-frontend/**: Next.js 15.1.7, React 19, Material-UI 5, Redux Toolkit 2.5.0
-- **gendox-keycloak/**: Custom Keycloak 25.0.4 configuration for OAuth2/OIDC
-- **database/**: 98+ Flyway migration files under `src/main/resources/db/migrations/gendox-core/`
+- **gendox-core-api/**: Spring Boot 4.1, Java 25, Spring AI 2.0, Jackson 3, QueryDSL, PostgreSQL + pgvector
+- **gendox-frontend/**: the first frontend. Next.js 15, React 19, Material-UI 5, Redux Toolkit 2.5.0
+- **gendox-frontend-v2/**: the redesigned frontend, the one the ephemeral stack serves. The Frontend Architecture section below describes `gendox-frontend`.
+- **gendox-keycloak/**: Custom Keycloak 26.4 configuration for OAuth2/OIDC
+- **database/**: about 130 Flyway migration files under `src/main/resources/db/migrations/gendox-core/`
 - **gendox-e2e-tests/**: Playwright with Page Object Model
 - **documentation/**: Docusaurus site, deployed to Cloudflare Pages
 - **gendox-compose-scripts/**: Docker Compose configurations per environment
@@ -154,12 +171,26 @@ Swagger UI is available at `/api-documentation` when the server is running.
 ### Notable Backend Features
 - **Virtual threads**: Enabled (Java 21+ structured concurrency).
 - **Caching**: Caffeine with 5-min expiry / 1000-item limit; custom `GendoxKeyGenerator` formats keys as `ClassName:methodName:param1:param2`.
-- **Jackson**: Custom `ObjectMapper` — `JavaTimeModule` registered, dates as ISO strings (not timestamps), unknown properties ignored, Hibernate lazy-load properties excluded via MixIn.
+- **Jackson 3** (`tools.jackson`; annotations stay under `com.fasterxml.jackson.annotation`): Spring Boot's default mapper, dates as ISO strings, unknown properties ignored; a builder customizer keeps Hibernate lazy-load properties out. Hibernate JSON columns use the Jackson 3 format mapper.
 - **HTTP client**: Spring 6 `RestClient` (not `RestTemplate`), configured in `RestClientConfiguration.java`.
 - **Document upload**: Max 150 MB; supported extensions `.txt`, `.md`, `.rst`, `.pdf`, `.docx`, `.doc`, `.xls`, `.xlsx`; default split at 500 words / 768 tokens.
-- **Flyway**: Disabled by default in local/dev profiles; runs automatically on startup in prod.
-- **Observability**: Micrometer + Brave tracing at 100% sample rate; Prometheus metrics endpoint; Spring Boot Actuator with `show-details: always`.
+- **Flyway**: disabled inside the application; migrations run on their own (the ephemeral stack's `flyway` service, or `mvn flyway:migrate`).
+- **Observability**: OpenTelemetry through Spring Boot's defaults, with the trace sampling set per profile; Spring Boot Actuator. See `gendox-core-api/OBSERVABILITY.md`.
 - **S3 + Git integrations**: `services/integrations/` contains `GitIntegrationUpdateService`, `S3BucketIntegrationUpdateService`, `ApiIntegrationUpdateService`, orchestrated by `IntegrationManager`.
+
+### Maintenance Jobs
+Long-running maintenance work on the data (re-encryption, a backfill, a migration that SQL alone cannot do) is a Spring Batch job, not a script or a one-off endpoint. `secretsReencryptJob` (`spring/batch/jobs/secretsReencrypt/`) is the example to copy.
+
+- A chunk-oriented step (reader, writer, a commit per chunk), safe to stop and to run again.
+- The job's config class is added to the `@ComponentScan` of `SpringBatchConfiguration`.
+- Two ways to start it. An endpoint for platform administrators calls `jobOperator.start(...)`, and the job runs in the background. Or from the command line, where the application starts, runs the one job and exits (code 0 when the job completed):
+
+```bash
+java -jar target/gendox-core-api-*.jar --spring.batch.job.name=secretsReencryptJob --server.port=0
+mvn spring-boot:run -Dspring-boot.run.arguments="--spring.batch.job.name=secretsReencryptJob --server.port=0"
+```
+
+Arguments of the form `name=value` become job parameters. The run needs the same environment variables as a normal start; `--server.port=0` keeps it away from the port of a running instance. `SpringBatchConfiguration#run` is what reads `spring.batch.job.name`.
 
 ---
 
@@ -256,7 +287,7 @@ Feature-flagged (`PROVEN_AI_ENABLED`). Main classes under `provenAi/utils/`: `Pr
 - **Repeatable**: `R__Description.sql` for functions/triggers
 - **Demo/test data**: separate subdirectories (`demo-data/`, `test-data/`)
 - Migrations are forward-only. Plan schema changes carefully before writing a migration.
-- Migrations run automatically on backend startup via Flyway.
+- Migrations run separately from the backend (see Flyway under Notable Backend Features).
 
 ### Core Table Groups
 - **Tenancy**: `organizations`, `organization_users`, `projects`, `project_users`

@@ -20,7 +20,6 @@ import dev.ctrlspace.gendox.gendoxcoreapi.repositories.UserRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.UserPredicate;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.JWTUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.ObservabilityTags;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.OrganizationRoleUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.OrganizationRolesConstants;
 import io.micrometer.observation.annotation.Observed;
@@ -176,6 +175,15 @@ public class UserService implements UserDetailsService {
         return userProfileConverter.toDTO(rawUser);
     }
 
+    /**
+     * True while the profile of this identifier is cached, which also means that the user exists.
+     * Uses the same cache key as {@link #evictUserProfileByUniqueIdentifier(String)}.
+     */
+    public boolean isUserProfileCached(String userIdentifier) {
+        Cache cache = cacheManager.getCache("UserProfileByIdentifier");
+        return cache != null && cache.get("UserService:getUserProfileByUniqueIdentifier:" + userIdentifier) != null;
+    }
+
     public void evictUserProfileByUniqueIdentifier(String userIdentifier) {
         // Evict the cache entry for the user
         Cache cache = cacheManager.getCache("UserProfileByIdentifier");
@@ -256,13 +264,7 @@ public class UserService implements UserDetailsService {
 
 
     @Observed(name = "get.jwt.claims",
-            contextualName = "get-jwt-claims",
-            lowCardinalityKeyValues = {
-                    ObservabilityTags.LOGGABLE, "true",
-                    ObservabilityTags.LOG_LEVEL, ObservabilityTags.LOG_LEVEL_INFO,
-                    ObservabilityTags.LOG_METHOD_NAME, "true",
-                    ObservabilityTags.LOG_ARGS, "true"
-            })
+            contextualName = "get-jwt-claims")
     public JwtClaimsSet getJwtClaims(String userIdentifier) throws GendoxException {
 
         UserProfile userProfile = this.getUserProfileByUniqueIdentifier(userIdentifier);

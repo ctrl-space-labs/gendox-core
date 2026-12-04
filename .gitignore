@@ -51,6 +51,7 @@ cmake-build-*/
 
 # IntelliJ
 out/
+/gendox-core.iml
 
 # mpeltonen/sbt-idea plugin
 .idea_modules/
@@ -122,3 +123,6 @@ file:/
 
 # Local-only end-user workspace (kept locally, not tracked)
 gendox-workspace/
+
+# Local Claude Code settings and worktrees
+.claude/

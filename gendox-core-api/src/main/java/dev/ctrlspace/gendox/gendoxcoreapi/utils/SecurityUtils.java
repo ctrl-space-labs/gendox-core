@@ -10,6 +10,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.AccessCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.UserCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ChatThreadDocumentsRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ChatThreadRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.MessageRepository;
 import dev.ctrlspace.gendox.authentication.ApiKeyAuthenticationToken;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.DocumentInstanceRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.MessageLocalContextService;
@@ -54,6 +55,7 @@ public class SecurityUtils {
     private DocumentInstanceRepository documentInstanceRepository;
     private UserOrganizationService userOrganizationService;
     private MessageLocalContextService messageLocalContextService;
+    private MessageRepository messageRepository;
 
     @Autowired
     public SecurityUtils(ChatThreadRepository chatThreadRepository,
@@ -63,7 +65,8 @@ public class SecurityUtils {
                          MessageLocalContextService messageLocalContextService,
                          ChatThreadDocumentsRepository chatThreadDocumentsRepository,
                          TaskRepository taskRepository,
-                         TaskNodeRepository taskNodeRepository) {
+                         TaskNodeRepository taskNodeRepository,
+                         MessageRepository messageRepository) {
         this.chatThreadRepository = chatThreadRepository;
         this.projectAgentService = projectAgentService;
         this.documentInstanceRepository = documentInstanceRepository;
@@ -72,6 +75,7 @@ public class SecurityUtils {
         this.chatThreadDocumentsRepository = chatThreadDocumentsRepository;
         this.taskRepository = taskRepository;
         this.taskNodeRepository = taskNodeRepository;
+        this.messageRepository = messageRepository;
     }
 
 
@@ -89,10 +93,17 @@ public class SecurityUtils {
         }
     }
 
-    public void requireDocumentsInProject(Collection<UUID> ids, UUID projectId) throws GendoxException {
+    /**
+     * Documents used in a thread of a project: each one is in the project's knowledge base, attached to the thread, or
+     * uploaded by the current user (a new upload is in no thread until it is first attached).
+     */
+    public void requireDocumentsInProject(Collection<UUID> ids, UUID projectId, @Nullable UUID threadId) throws GendoxException {
         if (ids != null && !ids.isEmpty()
                 && (projectId == null || ids.stream().anyMatch(Objects::isNull) || !documentInstanceRepository.areAllDocumentIdsInProjectsOrChats(
-                        ids.stream().distinct().toArray(UUID[]::new), new UUID[]{projectId}))) {
+                        ids.stream().distinct().toArray(UUID[]::new), new UUID[]{projectId})
+                        || !ids.stream().allMatch(id -> documentInstanceRepository.existsByDocumentIdAndProjectIds(id, List.of(projectId))
+                                || threadHasDocumentInMessageLocalContext(threadId, id)
+                                || isDocumentCreatedByCurrentUser(id)))) {
             throw new GendoxException("DOCUMENT_NOT_IN_PROJECT", "Documents must belong to the selected project", HttpStatus.FORBIDDEN);
         }
     }
@@ -174,6 +185,20 @@ public class SecurityUtils {
                 UserNamesConstants.GENDOX_USER.equals(
                         userProfile.getGlobalUserRoleType().getName()
                 );
+    }
+
+    /**
+     * A person signed in: not an API key and not an agent, whatever their user type. For actions that speak for a
+     * person, such as sharing an artifact.
+     */
+    public boolean isSignedInPerson() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication instanceof ApiKeyAuthenticationToken
+                || !(authentication.getPrincipal() instanceof UserProfile userProfile)) {
+            return false;
+        }
+        String userType = userProfile.getGlobalUserRoleType() == null ? null : userProfile.getGlobalUserRoleType().getName();
+        return !UserNamesConstants.GENDOX_AGENT.equals(userType) && !UserNamesConstants.GENDOX_API_KEY.equals(userType);
     }
 
     public boolean isAgent(Authentication authentication) {
@@ -353,7 +378,9 @@ public class SecurityUtils {
         return documentInstanceRepository.existsByDocumentIdAndProjectIds(documentId, authorizedProjectIds);
     }
 
-    /** A task is accessible when it belongs to a project the user has the authority in. */
+    /**
+     * A task is accessible when it belongs to a project the user has the authority in.
+     */
     private boolean canAccessTask(String authority, UserProfile userProfile, UUID taskId) {
         return taskRepository.existsByIdAndProjectIdIn(taskId, authorizedProjectIds(authority, userProfile));
     }
@@ -561,12 +588,16 @@ public class SecurityUtils {
         return getRequestedDocumentIdAccessCriteria(documentId);
     }
 
-    /** The ?documentId= of the endpoints that take a single document as a request param. */
+    /**
+     * The ?documentId= of the endpoints that take a single document as a request param.
+     */
     private AccessCriteria getRequestedDocumentIdFromRequestParam() {
         return getRequestedDocumentIdAccessCriteria(getCurrentHttpRequest().getParameter(QueryParamNames.DOCUMENT_INSTANCE_ID));
     }
 
-    /** The {taskId} of the path, so a task of another project can't be reached through it. */
+    /**
+     * The {taskId} of the path, so a task of another project can't be reached through it.
+     */
     private AccessCriteria getRequestedTaskIdFromPathVariable() {
         AccessCriteria accessCriteria = new AccessCriteria();
         accessCriteria.setTaskId(getUriTemplateVariable(QueryParamNames.TASK_ID));
@@ -574,7 +605,9 @@ public class SecurityUtils {
         return accessCriteria;
     }
 
-    /** The ?id= of a task node, for the endpoints that address a node directly. */
+    /**
+     * The ?id= of a task node, for the endpoints that address a node directly.
+     */
     private AccessCriteria getRequestedTaskNodeIdFromRequestParam() {
         AccessCriteria accessCriteria = new AccessCriteria();
         String taskNodeId = getCurrentHttpRequest().getParameter(QueryParamNames.TASK_NODE_ID);
@@ -686,6 +719,29 @@ public class SecurityUtils {
     public boolean isPublicThread(UUID threadId) {
 
         return chatThreadRepository.existsByIdAndPublicThreadIsTrue(threadId);
+    }
+
+    /**
+     * Whether the caller may read the thread of a message: a member of the thread, or anyone when the thread is public.
+     */
+    public boolean canReadThreadOfMessage(UUID messageId) {
+        Optional<UUID> threadId = messageRepository.findThreadIdById(messageId);
+        if (threadId.isEmpty()) {
+            return false;
+        }
+        if (isPublicThread(threadId.get())) {
+            return true;
+        }
+        if (!(SecurityContextHolder.getContext().getAuthentication().getPrincipal() instanceof UserProfile userProfile)) {
+            return false;
+        }
+        return hasAuthority(userProfile, "OP_READ_DOCUMENT", AccessCriteria
+                .builder()
+                .orgIds(new HashSet<>())
+                .projectIds(new HashSet<>())
+                .threadId(threadId.get().toString())
+                .documentIds(List.of())
+                .build()) && hasThreadMemberAccess(threadId.get());
     }
 
     public boolean threadHasDocumentInMessageLocalContext(UUID threadId, UUID documentId) {

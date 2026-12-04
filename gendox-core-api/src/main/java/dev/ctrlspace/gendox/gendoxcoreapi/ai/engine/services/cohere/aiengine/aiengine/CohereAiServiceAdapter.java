@@ -1,10 +1,10 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.services.cohere.aiengine.aiengine;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming.CompletionDelta;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.streaming.ProviderStreamClient;
 import java.util.function.Consumer;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.converters.CohereRerankResponseConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.cohere.request.CohereCompletionRequest;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.cohere.request.CohereEmbedRequest;
@@ -33,6 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -75,14 +76,10 @@ public class CohereAiServiceAdapter implements AiModelApiAdapterService {
 
     public CohereEmbedResponse getEmbeddingResponse(CohereEmbedRequest embeddingRequestHttpEntity, AiModel aiModel, String apiKey) {
         String embeddingsApiUrl = aiModel.getUrl();
-        logger.trace("Sending Embedding Request to '{}': {}", embeddingsApiUrl, embeddingRequestHttpEntity);
-        logger.info("AiModel for embeddings-->: {}", aiModel.getModel());
         ResponseEntity<CohereEmbedResponse> responseEntity = restTemplate.postForEntity(
                 embeddingsApiUrl,
                 new HttpEntity<>(embeddingRequestHttpEntity, buildHeader(apiKey)),
                 CohereEmbedResponse.class);
-        logger.info("Received Embedding Response from '{}'. Tokens billed: {}", embeddingsApiUrl,
-                responseEntity.getBody().getMeta().getBilled_units().getInput_tokens());
 
         return responseEntity.getBody();
     }
@@ -90,28 +87,21 @@ public class CohereAiServiceAdapter implements AiModelApiAdapterService {
 
     public CohereCompletionResponse getCompletionResponse(CohereCompletionRequest chatRequestHttpEntity, AiModel aiModel, String apiKey) {
         String completionApiUrl = aiModel.getUrl();
-        logger.debug("Sending completion Request to '{}': {}", completionApiUrl, chatRequestHttpEntity);
-        logger.info("AiModel for completion: {}", aiModel.getModel());
         ResponseEntity<CohereCompletionResponse> responseEntity = restTemplate.postForEntity(
                 completionApiUrl,
                 new HttpEntity<>(chatRequestHttpEntity, buildHeader(apiKey)),
                 CohereCompletionResponse.class);
-        logger.info("Received completion Response from '{}'. Tokens billed: {}", completionApiUrl,
-                responseEntity.getBody().getUsage().getBilled_units().getInput_tokens() + responseEntity.getBody().getUsage().getBilled_units().getOutput_tokens());
 
         return responseEntity.getBody();
     }
 
     public CohereRerankResponse getRerankResponse(CohereRerankRequest rerankRequestHttpEntity, AiModel aiModel, String apiKey) {
         String rerankApiUrl = aiModel.getUrl();
-        logger.debug("Sending Rerank Request to '{}': {}", rerankApiUrl, rerankRequestHttpEntity);
-        logger.info("AiModel for rerank: {}", aiModel.getModel());
         ResponseEntity<CohereRerankResponse> responseEntity = restTemplate.postForEntity(
                 rerankApiUrl,
                 new HttpEntity<>(rerankRequestHttpEntity, buildHeader(apiKey)),
                 CohereRerankResponse.class);
-        logger.info("Received Rerank Response from '{}'. Tokens billed: {}", rerankApiUrl,
-                responseEntity.getBody().getMeta().getBilled_units().getSearch_units());
+        // Cohere-compatible servers (vLLM, Jina, LiteLLM) may send no billing meta
 
         return responseEntity.getBody();
     }
