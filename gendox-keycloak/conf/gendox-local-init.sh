@@ -144,6 +144,7 @@ create_desktop_client() {
   "directAccessGrantsEnabled": false,
   "attributes": {
     "pkce.code.challenge.method": "S256",
+    "oauth2.device.authorization.grant.enabled": "true",
     "post.logout.redirect.uris": "tauri://localhost/login##http://tauri.localhost/login##http://127.0.0.1/callback"
   }
 }
@@ -152,6 +153,12 @@ EOF
   else
     echo "Desktop client '$CLIENT_ID' already exists. Doing nothing..."
   fi
+
+  # The CLI signs in with a device code where no browser can reach a loopback address (a server over SSH).
+  CLIENT_UUID=$($KCADM get clients --insecure -r "$REALM_NAME" -q clientId="$CLIENT_ID" --fields id --format json |
+    jq -er '.[0].id') || return 1
+  $KCADM update "clients/$CLIENT_UUID" --insecure -r "$REALM_NAME" \
+    -s 'attributes."oauth2.device.authorization.grant.enabled"=true' || return 1
 
   # The realm may have different defaults. Attach the standard optional scope to this client explicitly.
   local scope_uuid

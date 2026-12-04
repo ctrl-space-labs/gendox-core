@@ -15,6 +15,8 @@ import java.util.List;
  * @param serverVersion        version of this server, or null when the build carries none
  * @param apiVersion           version of the API, as in its path
  * @param minDesktopAppVersion lowest desktop app version this server accepts
+ * @param webAppUrl            the web app served beside this API, as users reach it: where a client without a page,
+ *                             such as the CLI, opens a chat or an artifact
  */
 public record ClientConfigDTO(
         String apiUrl,
@@ -24,5 +26,6 @@ public record ClientConfigDTO(
         List<String> allowedServers,
         String serverVersion,
         String apiVersion,
-        String minDesktopAppVersion) {
+        String minDesktopAppVersion,
+        String webAppUrl) {
 }

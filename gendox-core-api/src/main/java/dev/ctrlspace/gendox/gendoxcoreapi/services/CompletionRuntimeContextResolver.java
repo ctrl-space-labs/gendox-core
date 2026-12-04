@@ -68,12 +68,17 @@ public class CompletionRuntimeContextResolver {
         WIDGET,
         /** the desktop app */
         DESKTOP,
+        /** the Gendox CLI in a terminal: no page to show a widget in */
+        CLI,
         /** the REST API, with an API key */
         API
     }
 
     /** The channels where an agent with web search on gets web_search and web_page_read. A channel is added or removed here. */
-    static final Set<Channel> WEB_SEARCH_CHANNELS = EnumSet.of(Channel.APP, Channel.DESKTOP, Channel.API);
+    static final Set<Channel> WEB_SEARCH_CHANNELS = EnumSet.of(Channel.APP, Channel.DESKTOP, Channel.CLI, Channel.API);
+
+    /** The channels that can show a widget; elsewhere show_widget is not offered. A channel is added or removed here. */
+    static final Set<Channel> WIDGET_CHANNELS = EnumSet.of(Channel.APP, Channel.WIDGET, Channel.DESKTOP, Channel.API);
 
     /** The local context the widget sends with every prompt. */
     public static final String GENDOX_WIDGET_CONTEXT = "GENDOX_WIDGET";
@@ -140,13 +145,13 @@ public class CompletionRuntimeContextResolver {
         UUID projectId = resolveProjectId(project, overrides);
         UUID createdByAgentUserId = resolveCreatedByAgentUserId(agent, overrides);
         // the tools before the output limit: the floor depends on which tools remain
-        List<AiTools> availableTools = withoutArtifactToolsInPublicThreads(
+        List<AiTools> availableTools = withoutWidgetsWhereNotShown(withoutArtifactToolsInPublicThreads(
                 withArtifactToolsIfPlanAllows(
                         withWebTools(
                                 resolveAvailableTools(agent, overrides, agentSkills, clientToolNames(message, overrides)),
                                 agent, message, organizationId),
                         organizationId),
-                message.getThreadId());
+                message.getThreadId()), message);
         Long maxTokens = withArtifactOutputFloor(resolveMaxTokens(agent, overrides), availableTools);
 
         AiModelRequestParams aiModelRequestParams = AiModelRequestParams.builder()
@@ -246,7 +251,7 @@ public class CompletionRuntimeContextResolver {
 
     /**
      * The client tools the client application says it runs with this prompt: {@code clientTools} in its
-     * GENDOX_DESKTOP context. Saved with the prompt, so a turn resumed with a tool result keeps them. A caller
+     * GENDOX_DESKTOP or GENDOX_CLI context. Saved with the prompt, so a turn resumed with a tool result keeps them. A caller
      * that replaces the system prompt (a sub-agent) runs in Gendox, with no client, and gets none.
      */
     // package-private for tests
@@ -254,7 +259,7 @@ public class CompletionRuntimeContextResolver {
         if (hasSystemPromptOverride(overrides)) {
             return List.of();
         }
-        return messageLocalContextService.contextValue(prompt, SkillService.GENDOX_DESKTOP_CONTEXT)
+        return localClientContext(prompt)
                 .map(value -> {
                     try {
                         JsonNode names = objectMapper.readTree(value).path("clientTools");
@@ -486,12 +491,40 @@ public class CompletionRuntimeContextResolver {
                 .build()));
     }
 
+    /**
+     * The context of the client that runs tools on the user's computer: the CLI's or the desktop app's. The CLI
+     * also sends the desktop's, for servers that know only that one; its own comes first.
+     */
+    private Optional<String> localClientContext(Message prompt) {
+        return messageLocalContextService.contextValue(prompt, SkillService.GENDOX_CLI_CONTEXT)
+                .or(() -> messageLocalContextService.contextValue(prompt, SkillService.GENDOX_DESKTOP_CONTEXT));
+    }
+
+    /**
+     * No show_widget where nothing can show it, such as a terminal: the agent would believe the user saw it.
+     * Artifacts stay; the CLI links them to the web app.
+     */
+    // package-private for tests
+    List<AiTools> withoutWidgetsWhereNotShown(List<AiTools> tools, Message prompt) {
+        if (tools.stream().map(this::toolName).noneMatch(ShowWidgetTool.NAME::equals)
+                || WIDGET_CHANNELS.contains(channelOf(prompt))) {
+            return tools;
+        }
+        return tools.stream()
+                .filter(tool -> !ShowWidgetTool.NAME.equals(toolName(tool)))
+                .collect(Collectors.toList());
+    }
+
     // package-private for tests
     Channel channelOf(Message prompt) {
         // a public thread is a visitor's who is not signed in, and only the widget lets one chat
         if (messageLocalContextService.contextValue(prompt, GENDOX_WIDGET_CONTEXT).isPresent()
                 || (prompt.getThreadId() != null && chatThreadRepository.existsByIdAndPublicThreadIsTrue(prompt.getThreadId()))) {
             return Channel.WIDGET;
+        }
+        // before the desktop: the CLI also sends the desktop's context, for servers that know only that one
+        if (messageLocalContextService.contextValue(prompt, SkillService.GENDOX_CLI_CONTEXT).isPresent()) {
+            return Channel.CLI;
         }
         if (messageLocalContextService.contextValue(prompt, SkillService.GENDOX_DESKTOP_CONTEXT).isPresent()) {
             return Channel.DESKTOP;

@@ -100,6 +100,8 @@ class CompletionRuntimeContextResolverTest {
         when(contexts.contextValue(desktop, SkillService.GENDOX_DESKTOP_CONTEXT)).thenReturn(Optional.of(
                 "{\"source\":\"gendox-desktop\",\"clientTools\":[\"run_command\",\"format_disk\"]}"));
         when(contexts.contextValue(browser, SkillService.GENDOX_DESKTOP_CONTEXT)).thenReturn(Optional.empty());
+        when(contexts.contextValue(desktop, SkillService.GENDOX_CLI_CONTEXT)).thenReturn(Optional.empty());
+        when(contexts.contextValue(browser, SkillService.GENDOX_CLI_CONTEXT)).thenReturn(Optional.empty());
 
         List<String> fromDesktop = withContexts.clientToolNames(desktop, null);
         List<AiTools> desktopTools = withContexts.resolveAvailableTools(agent, null, List.of(), fromDesktop);
@@ -266,6 +268,34 @@ class CompletionRuntimeContextResolverTest {
                 names(resolver.withWebTools(List.of(tool("advanced_search")), agent, inApp, organizationId)));
         assertEquals(List.of("advanced_search"),
                 names(resolver.withWebTools(List.of(tool("advanced_search")), agent, inWidget, organizationId)));
+    }
+
+    @Test
+    void aCliPromptGetsItsClientToolsAndTheWebTools_butNoWidget() throws Exception {
+        UUID organizationId = UUID.randomUUID();
+        agent.setWebSearchEnabled(true);
+        agent.setWebSearchProvider("PERPLEXITY");
+        when(webSearchService.isAvailable(organizationId, "PERPLEXITY")).thenReturn(true);
+        when(webSearchService.canReadPages(organizationId)).thenReturn(true);
+        Message inCli = new Message();
+        Message inApp = new Message();
+        inCli.setValue("From a terminal");
+        inApp.setValue("From the app");
+        lenient().when(messageLocalContextService.contextValue(inCli, SkillService.GENDOX_CLI_CONTEXT))
+                .thenReturn(Optional.of("{\"source\":\"gendox-cli\",\"clientTools\":[\"run_command\"]}"));
+
+        assertEquals(CompletionRuntimeContextResolver.Channel.CLI, resolver.channelOf(inCli));
+        // the CLI also sends the desktop's context, for older servers: it is still the CLI
+        lenient().when(messageLocalContextService.contextValue(inCli, SkillService.GENDOX_DESKTOP_CONTEXT))
+                .thenReturn(Optional.of("{\"source\":\"gendox-cli\",\"clientTools\":[\"run_command\"]}"));
+        assertEquals(CompletionRuntimeContextResolver.Channel.CLI, resolver.channelOf(inCli));
+        assertEquals(List.of("run_command"), resolver.clientToolNames(inCli, null));
+        assertEquals(List.of("advanced_search", "web_search", "web_page_read"),
+                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, inCli, organizationId)));
+        List<AiTools> artifactTools = List.of(tool("create_artifact"), tool("show_widget"));
+        // a terminal cannot show a widget; the artifact stays, and the CLI links it
+        assertEquals(List.of("create_artifact"), names(resolver.withoutWidgetsWhereNotShown(artifactTools, inCli)));
+        assertEquals(List.of("create_artifact", "show_widget"), names(resolver.withoutWidgetsWhereNotShown(artifactTools, inApp)));
     }
 
     @Test

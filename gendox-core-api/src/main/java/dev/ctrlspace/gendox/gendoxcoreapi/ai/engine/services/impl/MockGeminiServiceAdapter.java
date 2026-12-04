@@ -13,6 +13,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.AiTools;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -24,6 +25,12 @@ import java.util.Set;
 public class MockGeminiServiceAdapter implements AiModelApiAdapterService {
 
     Logger logger = LoggerFactory.getLogger(MockGeminiServiceAdapter.class);
+
+    @Value("${GENDOX_MOCK_CLI_COMMAND_ENABLED:false}")
+    private boolean mockCliCommandEnabled;
+
+    private static final java.util.regex.Pattern CLI_SMOKE_PROMPT =
+            java.util.regex.Pattern.compile("\\[gendox-cli-smoke] (allow|deny|stop|outside)\\b");
 
     protected Set<String> supportedApiType = Set.of("MOCK_GEMINI_API");
 
@@ -67,6 +74,46 @@ public class MockGeminiServiceAdapter implements AiModelApiAdapterService {
         return response;
     }
 
+    /** Fixed commands for the native CLI smoke test, enabled only in its ephemeral stack. */
+    private CompletionResponse mockLocalCommand(List<AiModelMessage> messages, List<AiTools> tools, AiModel aiModel) {
+        if (!mockCliCommandEnabled || messages.isEmpty()
+                || tools.stream().noneMatch(tool -> tool.getJsonSchema() != null
+                            && tool.getJsonSchema().contains("\"run_command\""))) {
+            return null;
+        }
+        AiModelMessage last = messages.getLast();
+        if (!"user".equals(last.getRole()) || last.getContent() == null) {
+            return null;
+        }
+        var scenario = CLI_SMOKE_PROMPT.matcher(last.getContent());
+        if (!scenario.find()) {
+            return null;
+        }
+        String script = switch (scenario.group(1)) {
+            case "allow", "deny" ->
+                    "echo gendox-cli-ok > gendox-cli-marker.txt; echo gendox-cli-ok";
+            case "stop" -> "echo before-stop; sleep 20; echo after-stop";
+            case "outside" -> "echo outside > ../gendox-cli-outside.txt";
+            default -> null;
+        };
+        if (script == null) {
+            return null;
+        }
+        ObjectNode arguments = JsonNodeFactory.instance.objectNode()
+                .put("command", script)
+                .put("description", "Verify the local command runner");
+        ObjectNode call = JsonNodeFactory.instance.objectNode()
+                .put("id", "mock-cli-" + UUID.randomUUID())
+                .put("type", "function");
+        call.putObject("function").put("name", "run_command").put("arguments", arguments.toString());
+        return CompletionResponse.builder().model(aiModel.getModel())
+                .usage(Usage.builder().completionTokens(1).promptTokens(1).totalTokens(2).build())
+                .choices(List.of(Choice.builder().index(0).finishReason("tool_calls")
+                        .message(AiModelMessage.builder().role("assistant")
+                                .toolCalls(JsonNodeFactory.instance.arrayNode().add(call)).build()).build()))
+                .build();
+    }
+
     private static void streamInPieces(String field, String text, Consumer<CompletionDelta> deltas) {
         if (text == null) {
             return;
@@ -86,6 +133,11 @@ public class MockGeminiServiceAdapter implements AiModelApiAdapterService {
         logger.info("MOCK GEMINI: Instant completion for testing - model: {}", aiModel.getModel());
         logger.debug("Messages count: {}, Agent role: {}, Tools: {}",
                 messages.size(), agentRole, tools.size());
+
+        CompletionResponse localCommand = mockLocalCommand(messages, tools, aiModel);
+        if (localCommand != null) {
+            return localCommand;
+        }
 
         // Honor the chat contract in ALWAYS mode. CompletionService executes the real tool;
         // only the provider decision is deterministic. The next call returns the final answer.
@@ -108,6 +160,18 @@ public class MockGeminiServiceAdapter implements AiModelApiAdapterService {
         if (offers(tools, "web_search") && asksTheWeb && !searched) {
             return toolCall(aiModel, "web_search", JsonNodeFactory.instance.objectNode().put("query", "mock web search"),
                     "Searching the web.");
+        }
+
+        // "make an artifact" in the question calls create_artifact once, when it is offered
+        boolean asksForAnArtifact = question >= 0
+                && String.valueOf(messages.get(question).getContent()).toLowerCase().contains("make an artifact");
+        boolean made = messages.subList(question + 1, messages.size()).stream()
+                .anyMatch(m -> String.valueOf(m.getToolCalls()).contains("\"create_artifact\""));
+        if (offers(tools, "create_artifact") && asksForAnArtifact && !made) {
+            return toolCall(aiModel, "create_artifact", JsonNodeFactory.instance.objectNode()
+                            .put("title", "Mock artifact").put("kind", "markdown")
+                            .put("content", "# Mock artifact\n\nMade by the mock model."),
+                    "Making an artifact.");
         }
 
         String mockContent = generateMockGeminiResponse(messages, agentRole);

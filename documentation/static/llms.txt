@@ -34,6 +34,7 @@ Pages use the exact names of buttons and fields in the app, in bold, and write n
 - [The workspace](/user-manual/workspace-tour): sidebar, agent switcher, agent home windows, search, account menu, Gendox assistant
 - [Knowledge](/user-manual/knowledge): upload, write, websites, WordPress, processing and document states
 - [Chat with an agent](/user-manual/chat): asking, sources, attachments, Deep thinking, conversations
+- [Gendox terminal chat](/user-manual/terminal-chat): chat from a terminal, one-message asks, background jobs, device-code sign-in, local command approvals, and mock-model smoke tests
 - [Configure the agent](/user-manual/configure-the-agent): Behavior, Tools, Skills, Deploy, Members, General
 - [Tasks](/user-manual/tasks): create, run, stop, export, duplicate tasks; the assistant and tasks
 - [Invite people](/user-manual/invite-user): roles, inviting to an agent or the organization
