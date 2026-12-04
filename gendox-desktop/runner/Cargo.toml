@@ -1,0 +1,16 @@
+[package]
+name = "gendox-runner"
+version = "0.12.0"
+edition = "2021"
+license = "AGPL-3.0"
+
+[dependencies]
+getrandom = "0.3"
+process-wrap = { version = "=10.0.1", default-features = false, features = ["tokio1", "process-group", "job-object", "kill-on-drop", "creation-flags"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["process", "io-util", "time", "sync", "macros", "rt-multi-thread"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_System_Threading"] }

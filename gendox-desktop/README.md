@@ -3,6 +3,8 @@
 The Gendox app for macOS, Windows and Linux: [Tauri 2](https://tauri.app) around the static export of
 `gendox-frontend-v2`. What remains to do is in the CLIENT workstream of `.ai/agentic-platform-roadmap-2026-11-10.md`.
 
+The [Gendox CLI](cli/README.md) uses the same chat API and local shell runner.
+
 ## Build and run
 
 Needs Node, Yarn and Rust (`rustup`); on macOS the Xcode Command Line Tools.

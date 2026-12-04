@@ -10,6 +10,8 @@ import chatDemo from './img/v2/chat-ask-and-sources.gif';
 
 The agent answers from its [knowledge](./knowledge.md) and shows the passages each answer is based on.
 
+You can also open your conversations from a terminal with the [Gendox CLI](./terminal-chat.md).
+
 ## Quick demo
 
 <img src={chatDemo} alt="Asking the agent a question and opening the sources of its answer" width="100%" />

@@ -14,9 +14,13 @@ How to write pages and capture screenshots and GIFs: [AGENTS.md](./AGENTS.md).
 ## Run it locally
 
 ```bash
-npm install
+npm ci
 npm start          # http://localhost:4000, reloads as you edit
 ```
+
+Run `npm ci` in each checkout or worktree. Keep its own `node_modules` directory;
+linking one from another checkout can resolve generated Docusaurus imports against
+the wrong site and fail static rendering.
 
 ## Build
 
@@ -26,6 +30,7 @@ npm run serve      # serve the build locally
 ```
 
 The build fails on broken links, so run it before you push.
+If generated files came from another checkout, run `npm run clear` before rebuilding.
 
 ## Deployment
 

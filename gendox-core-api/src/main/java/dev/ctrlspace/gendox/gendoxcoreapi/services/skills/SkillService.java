@@ -47,6 +47,9 @@ public class SkillService {
     public static final String FILES_SKILL = "gendox-files";
     /** Capability context sent by the top-level desktop client, not a permission grant. */
     public static final String GENDOX_DESKTOP_CONTEXT = "GENDOX_DESKTOP";
+    /** Capability context sent by the Gendox CLI, as the desktop app sends its own; not a permission grant. */
+    public static final String GENDOX_CLI_CONTEXT = "GENDOX_CLI";
+    /** The local-commands skill, for a prompt from the desktop app or the CLI. */
     public static final String DESKTOP_SKILL = "gendox-desktop";
     /**
      * The skill a chat opened on an artifact gets, whether or not the agent has it.
@@ -243,7 +246,7 @@ public class SkillService {
      * The skills of a completion: the agent's own, plus contextual skills from the library when the agent doesn't have
      * them. {@link #ASSISTANT_SKILL} when the prompt came from a Gendox page ({@link #GENDOX_PAGE_CONTEXT}),
      * {@link #FILES_SKILL} when its thread has attached files, and {@link #ARTIFACTS_SKILL} when its thread was opened
-     * on an artifact. {@link #DESKTOP_SKILL} applies only to the current desktop prompt, including its resumed turn.
+     * on an artifact. {@link #DESKTOP_SKILL} applies only to the current desktop or CLI prompt, including its resumed turn.
      * Those are not stored on the agent;
      * read_skill finds them in the library.
      */
@@ -255,7 +258,7 @@ public class SkillService {
         if (hasFiles(prompt)) {
             addFromLibrary(skills, FILES_SKILL);
         }
-        if (hasContext(prompt, GENDOX_DESKTOP_CONTEXT)) {
+        if (hasContext(prompt, GENDOX_DESKTOP_CONTEXT) || hasContext(prompt, GENDOX_CLI_CONTEXT)) {
             addFromLibrary(skills, DESKTOP_SKILL);
         }
         if (openedOnAnArtifact(prompt)) {

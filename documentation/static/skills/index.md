@@ -14,6 +14,7 @@ Copy a skill folder into your project:
 | Skill | Entry point | Description |
 |-------|-------------|-------------|
 | [gendox-widget-integration](./gendox-widget-integration/SKILL.md) | `SKILL.md` | Embed the Gendox chat widget, wire up local page context, and register browser-side agent tools. |
+| [gendox-cli](./gendox-cli/SKILL.md) | `SKILL.md` | Ask Gendox agents from a terminal or script: streamed answers, JSON Lines, and background jobs you follow and approve. |
 | [gendox-wordpress-integration](./gendox-wordpress-integration/SKILL.md) | `SKILL.md` | Set up the Gendox WP AI Agent plugin, and register agent tools/local context on WordPress specifically. |
 
 Install instructions: [/](/#for-ai-coding-assistants) · Human widget docs: [/website-widget/website-widget-installation](/website-widget/website-widget-installation)

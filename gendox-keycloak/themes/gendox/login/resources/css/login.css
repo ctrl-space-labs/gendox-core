@@ -125,6 +125,27 @@ h1#kc-page-title {
     box-shadow: 0 6px 12px rgba(8, 182, 141, 0.3);
 }
 
+/* Secondary buttons, such as "No" on the access consent page */
+.pf-c-button.btn-default {
+    background: transparent;
+    color: #EAEAFF;
+    border: 1px solid rgba(234, 241.75, 255, 0.22);
+    border-radius: 8px;
+    text-transform: uppercase;
+    font-weight: 500;
+    padding: 12px 16px;
+    font-size: 18px;
+    width: 100%;
+    margin-top: 12px;
+    cursor: pointer;
+}
+
+.pf-c-button.btn-default:hover {
+    background: transparent;
+    color: #EAEAFF;
+    border-color: #0CD4A5;
+}
+
 .pf-c-button.pf-m-control {
     position: absolute;
     right: 10px; /* Position the button inside the input field */

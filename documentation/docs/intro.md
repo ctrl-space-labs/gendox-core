@@ -77,11 +77,14 @@ curl -fsSL https://docs.gendox.dev/skills/gendox-widget-integration/references/t
 
 For WordPress, also install `gendox-wordpress-integration` (one `SKILL.md`) next to it.
 
+To ask Gendox agents from a terminal or script, install `gendox-cli` (one `SKILL.md`) the same way.
+
 ### Available skills
 
 | Skill | What it covers |
 |-------|---------------|
 | <a href="/skills/gendox-widget-integration/SKILL.md" target="_self">gendox-widget-integration</a> | Embed the Gendox chat widget, wire up local page context, and register browser-side agent tools. See the [Website Widget docs](./03-website-widget/01-website-widget-installation.md) for the descriptive human guides. |
+| <a href="/skills/gendox-cli/SKILL.md" target="_self">gendox-cli</a> | Ask Gendox agents from a terminal or script with the `gendox` CLI: streamed answers, JSON Lines, and background jobs you follow and approve. See [Gendox terminal chat](./01-user-manual/terminal-chat.md) for the human guide. |
 | <a href="/skills/gendox-wordpress-integration/SKILL.md" target="_self">gendox-wordpress-integration</a> | Set up the Gendox WP AI Agent plugin, and register agent tools/local context on WordPress specifically. See the [Plugin for WordPress docs](./03-website-widget/04-wordpress-plugin.md) for the descriptive human guide. |
 
 ### How to invoke a skill

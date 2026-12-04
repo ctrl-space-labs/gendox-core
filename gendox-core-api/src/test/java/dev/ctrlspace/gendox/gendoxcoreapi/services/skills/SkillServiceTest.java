@@ -220,6 +220,23 @@ class SkillServiceTest {
     }
 
     @Test
+    void aCliPromptGetsTheLocalCommandsSkillAndSurvivesResume() {
+        UUID agentId = UUID.randomUUID();
+        Skill desktop = version("gendox-desktop", 1, true, md("gendox-desktop", "Desktop context", "Use local tools."));
+        when(skillRepository.findByNameAndLatestTrue("gendox-desktop")).thenReturn(Optional.of(desktop));
+        Message unsaved = new Message();
+        unsaved.getLocalContexts().add(context("GENDOX_CLI"));
+        assertEquals(List.of("gendox-desktop"), skillService.getCompletionSkills(agentId, unsaved)
+                .stream().map(AgentSkill::getName).toList());
+        Message cliPrompt = new Message();
+        cliPrompt.setId(UUID.randomUUID());
+        when(messageLocalContextRepository.existsByMessage_IdAndContextTypeName(cliPrompt.getId(), "GENDOX_CLI"))
+                .thenReturn(true);
+        assertEquals(List.of("gendox-desktop"), skillService.getCompletionSkills(agentId, cliPrompt)
+                .stream().map(AgentSkill::getName).toList());
+    }
+
+    @Test
     void desktopContextAlsoWorksBeforeThePromptIsStoredAndDoesNotDuplicateAssignedSkills() {
         UUID agentId = UUID.randomUUID();
         AgentSkill linked = AgentSkill.builder().name("gendox-desktop").content("customized").build();

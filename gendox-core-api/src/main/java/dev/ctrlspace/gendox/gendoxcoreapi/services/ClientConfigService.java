@@ -24,6 +24,7 @@ public class ClientConfigService {
     private final String webClientId;
     private final List<String> allowedServers;
     private final String minDesktopAppVersion;
+    private final String webAppUrl;
     private final Optional<BuildProperties> buildProperties;
 
     public ClientConfigService(@Value("${gendox.client-config.api-url}") String apiUrl,
@@ -32,6 +33,7 @@ public class ClientConfigService {
                                @Value("${gendox.client-config.web-client-id:}") String webClientId,
                                @Value("${gendox.client-config.allowed-servers:}") String allowedServers,
                                @Value("${gendox.client-config.min-desktop-app-version}") String minDesktopAppVersion,
+                               @Value("${gendox.domains.frontend:}") String webAppUrl,
                                Optional<BuildProperties> buildProperties) {
         this.apiUrl = apiUrl.endsWith("/") ? apiUrl : apiUrl + "/";
         this.oidcAuthority = oidcAuthority;
@@ -43,6 +45,7 @@ public class ClientConfigService {
                 .filter(server -> !server.isEmpty())
                 .toList();
         this.minDesktopAppVersion = minDesktopAppVersion;
+        this.webAppUrl = webAppUrl == null || webAppUrl.isBlank() ? null : webAppUrl.trim().replaceAll("/+$", "");
         this.buildProperties = buildProperties;
     }
 
@@ -55,6 +58,7 @@ public class ClientConfigService {
                 allowedServers,
                 buildProperties.map(BuildProperties::getVersion).orElse(null),
                 API_VERSION,
-                minDesktopAppVersion);
+                minDesktopAppVersion,
+                webAppUrl);
     }
 }

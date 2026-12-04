@@ -72,6 +72,24 @@ class ChatTemplateAuthorTest {
     }
 
     @Test
+    void theCliContextIsShownOnceThoughTheDesktopsComesWithIt() {
+        Message question = new Message();
+        for (String type : List.of("GENDOX_CLI", "GENDOX_DESKTOP")) {
+            MessageLocalContext context = new MessageLocalContext();
+            context.setContextTypeName(type);
+            context.setValue("{\"source\":\"gendox-cli\"}");
+            question.getLocalContexts().add(context);
+        }
+        String fromCli = new ChatTemplateAuthor().toChatValues(question, "", List.of(), null).get("localContexts");
+        assertTrue(fromCli.contains("<type>GENDOX_CLI</type>"));
+        assertFalse(fromCli.contains("<type>GENDOX_DESKTOP</type>"));
+
+        question.getLocalContexts().removeIf(c -> "GENDOX_CLI".equals(c.getContextTypeName()));
+        String fromDesktop = new ChatTemplateAuthor().toChatValues(question, "", List.of(), null).get("localContexts");
+        assertTrue(fromDesktop.contains("<type>GENDOX_DESKTOP</type>"));
+    }
+
+    @Test
     void aConversationWithVeryManyFilesListsTheNewestAndSaysHowManyAreLeftOut() {
         List<DocumentInstance> files = IntStream.rangeClosed(1, 53).mapToObj(i -> file("file-" + i + ".txt")).toList();
 

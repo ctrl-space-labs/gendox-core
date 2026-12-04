@@ -1,5 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.utils.templates.agents;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.services.skills.SkillService;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.DocumentInstance;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
 import org.springframework.lang.Nullable;
@@ -43,6 +44,9 @@ public class ChatTemplateAuthor {
                                             @Nullable String openedArtifacts) {
         Map<String, String> questionTemplateValues = new HashMap<>();
         questionTemplateValues.put("context", escapePlaceholders(sectionValues));
+        // the CLI sends the desktop's context too, for servers that know only that one: the model reads it once
+        boolean fromCli = message.getLocalContexts().stream()
+                .anyMatch(c -> SkillService.GENDOX_CLI_CONTEXT.equals(c.getContextTypeName()));
         questionTemplateValues.put(
                 "localContexts",
                 Stream.of(
@@ -50,6 +54,7 @@ public class ChatTemplateAuthor {
                                 // an attached document is a line of the files listing, not an item of its own
                                 message.getLocalContexts().stream()
                                         .filter(c -> !"ATTACHED_DOCUMENT".equals(c.getContextTypeName()))
+                                        .filter(c -> !(fromCli && SkillService.GENDOX_DESKTOP_CONTEXT.equals(c.getContextTypeName())))
                                         .map(c -> sessionItem(c.getContextTypeName(), c.getValue())),
                                 threadFiles.isEmpty() ? Stream.<String>empty() : Stream.of(sessionItem("ATTACHED_FILES", listing(threadFiles))),
                                 openedArtifacts == null ? Stream.<String>empty() : Stream.of(sessionItem("OPENED_ARTIFACTS", openedArtifacts)))
