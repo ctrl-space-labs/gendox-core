@@ -18,6 +18,7 @@ public class CompletionListener {
     // Given to an anonymous session when its turn starts; the turn keeps its hash if it waits for tools
     private final String resumeToken;
     private CompletionTurn waitingTurn;
+    private boolean answersApprovals;
 
     /**
      * @param waitsForClientTools whether this client runs CLIENT tools and sends their results back,
@@ -40,6 +41,18 @@ public class CompletionListener {
 
     public boolean waitsForClientTools() {
         return waitsForClientTools;
+    }
+
+    /**
+     * Whether this client answers approval requests. A client that runs CLIENT tools does.
+     */
+    public boolean answersApprovals() {
+        return waitsForClientTools || answersApprovals;
+    }
+
+    public CompletionListener answeringApprovals(boolean answersApprovals) {
+        this.answersApprovals = answersApprovals;
+        return this;
     }
 
     public String getResumeToken() {

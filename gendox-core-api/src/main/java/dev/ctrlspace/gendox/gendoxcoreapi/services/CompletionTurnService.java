@@ -136,9 +136,13 @@ public class CompletionTurnService {
             throw new GendoxException("INVALID_TOOL_RESULT", "A tool result needs a threadId, a toolCallId and a value", HttpStatus.BAD_REQUEST);
         }
         Optional<CompletionTurn> waiting = turnRepository.lockWaitingTurn(threadId);
-        Optional<PendingCall> call = waiting.flatMap(turn -> pendingCall(turn, toolCallId));
+        Optional<PendingCall> call = waiting.flatMap(turn -> pendingCall(turn, toolCallId))
+                .filter(pending -> !pending.isApproved());
         if (call.isEmpty()) {
-            requireSaved(threadId, toolCallId, value);
+            if (!isApproval(value)) {
+                // A repeated approval is ignored
+                requireSaved(threadId, toolCallId, value);
+            }
             return Optional.empty();
         }
 
@@ -146,16 +150,33 @@ public class CompletionTurnService {
         if (!turn.getProjectId().equals(projectId) || !canAnswer(turn, resumeToken)) {
             throw forbidden();
         }
-        saveToolMessage(turn, call.get(), value);
-        List<PendingCall> stillPending = new ArrayList<>(turn.getPendingCalls());
-        stillPending.remove(call.get());
-        turn.setPendingCalls(stillPending);
-        if (!stillPending.isEmpty()) {
+        List<PendingCall> calls = new ArrayList<>(turn.getPendingCalls());
+        if (call.get().runsOnServer() && isApproval(value)) {
+            // An allowed server call runs when the turn resumes
+            calls.set(calls.indexOf(call.get()), call.get().withApproved());
+        } else {
+            saveToolMessage(turn, call.get(), value);
+            calls.remove(call.get());
+        }
+        turn.setPendingCalls(calls);
+        if (calls.stream().anyMatch(pending -> !pending.isApproved())) {
             turnRepository.save(turn);
             return Optional.empty();
         }
         turn.setStatus(CompletionTurn.RESUMED);
         return Optional.of(turnRepository.save(turn));
+    }
+
+    /** The server calls the user allowed. */
+    public static List<PendingCall> approvedCalls(CompletionTurn turn) {
+        return turn.getPendingCalls().stream().filter(PendingCall::isApproved).toList();
+    }
+
+    /**
+     * Whether the answer allows a SERVER call: {@code {"approved": true}}. Any other answer is saved as the result.
+     */
+    static boolean isApproval(String value) {
+        return value != null && value.replaceAll("\\s", "").equals("{\"approved\":true}");
     }
 
     private static Optional<PendingCall> pendingCall(CompletionTurn turn, String toolCallId) {

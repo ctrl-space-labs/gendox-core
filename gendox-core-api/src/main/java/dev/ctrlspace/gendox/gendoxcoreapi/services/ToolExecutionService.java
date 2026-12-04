@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 /**
@@ -56,20 +57,15 @@ public class ToolExecutionService {
      */
     public ToolRound run(Message assistantMessage, List<AiModelMessage> history, CompletionRuntimeContext context,
                          CompletionListener listener, boolean canWait) {
-        Map<String, AiTools> toolMap = new HashMap<>();
-        //map available tools for quick lookup, parse the jsonSchema to JsonNode and find the .function.name property
-        context.availableTools().forEach(tool -> {
+        return run(assistantMessage, history, context, listener, canWait, canWait);
+    }
 
-            JsonNode functionObj = null; // json_schema is the whole function block
-            try {
-                functionObj = objectMapper.readTree(tool.getJsonSchema());
-            } catch (JacksonException e) {
-                throw new GendoxRuntimeException(HttpStatus.BAD_REQUEST, "AI_TOOL_NOT_PROPER_JSON_SCHEMA", "Tool json schema is not a valid JSON", e);
-            }
-            String toolName = functionObj.get("name").asText();
-            toolMap.put(toolName, tool);
-        });
-
+    /**
+     * @param canAsk whether server tools that ask first can wait for the user's answer
+     */
+    public ToolRound run(Message assistantMessage, List<AiModelMessage> history, CompletionRuntimeContext context,
+                         CompletionListener listener, boolean canWait, boolean canAsk) {
+        Map<String, AiTools> toolMap = toolMap(context);
 
         List<AiModelMessage> toolExecutionMessages = new ArrayList<>();
         List<PendingCall> pendingCalls = new ArrayList<>();
@@ -87,11 +83,13 @@ public class ToolExecutionService {
 
             // Tools without a backend handler run on the page or app that sent the message
             boolean runsOnClient = !aiToolRegistry.supports(toolName);
-            // A tool that asks first waits for the user's answer, also when the page only acts on it
-            boolean asksFirst = runsOnClient && toolDefinition.isRequiresApproval();
-            if (runsOnClient && canWait && ("CLIENT".equals(toolDefinition.getExecution()) || asksFirst)) {
+            // A tool that asks first waits for the user's answer
+            boolean asksFirst = toolDefinition.isRequiresApproval();
+            boolean canWaitForIt = runsOnClient ? canWait : canAsk;
+            if ((asksFirst && canWaitForIt) || (canWait && runsOnClient && "CLIENT".equals(toolDefinition.getExecution()))) {
                 pendingCalls.add(new PendingCall(toolCall.get("id").asText(), assistantMessage.getId(), toolName,
-                        toolCall.get("function").get("arguments").asText(), toolDefinition.getExecution(),
+                        toolCall.get("function").get("arguments").asText(),
+                        runsOnClient ? toolDefinition.getExecution() : PendingCall.SERVER,
                         toolDefinition.isRequiresApproval()));
                 return;
             }
@@ -124,6 +122,41 @@ public class ToolExecutionService {
     }
 
     /**
+     * Runs the server tool calls the user allowed, in the given order. A newer question cancels
+     * calls that have not started; they still get results so the saved calls are all answered.
+     */
+    public ToolRound runApproved(Message assistantMessage, List<PendingCall> approved, List<AiModelMessage> history,
+                                 CompletionRuntimeContext context, BooleanSupplier superseded) {
+        Map<String, AiTools> toolMap = toolMap(context);
+        List<AiModelMessage> results = new ArrayList<>();
+        List<ContentPart> images = new ArrayList<>();
+        boolean cancelled = false;
+        for (PendingCall call : approved) {
+            JsonNode toolCall = objectMapper.createObjectNode()
+                    .put("id", call.id())
+                    .set("function", objectMapper.createObjectNode()
+                            .put("name", call.name())
+                            .put("arguments", call.arguments()));
+            cancelled = cancelled || superseded.getAsBoolean();
+            if (cancelled) {
+                results.add(toolMessage(toolCall, objectMapper.createObjectNode()
+                        .put("error", "TOOL_CALL_CANCELLED")
+                        .put("message", "The user sent a new message before this tool call ran.")));
+                continue;
+            }
+            AiTools toolDefinition = toolMap.get(call.name());
+            if (toolDefinition == null || !aiToolRegistry.supports(call.name())) {
+                results.add(toolMessage(toolCall, notOffered(toolCall, toolMap)));
+                continue;
+            }
+            ToolExecutionContext ctx = new ToolExecutionContext(context.project(), context.agent(), assistantMessage,
+                    history, toolDefinition, context.cancellationToken(), images);
+            results.add(toolMessage(toolCall, aiToolRegistry.execute(call.name(), toolCall.get("function").get("arguments"), ctx)));
+        }
+        return new ToolRound(results, List.of(), images);
+    }
+
+    /**
      * The results of tool calls the output limit cut short: none of them runs, since its arguments
      * may end halfway. Each call gets an error the model reads like any other tool error, so it
      * can write smaller or build in steps. Every call needs a result, or the next request is refused.
@@ -140,6 +173,21 @@ public class ToolExecutionService {
                     toolsHandlerAdvice.handleToolException(error, toolName, toolCall.get("function").get("arguments"), null))));
         });
         return results;
+    }
+
+    // The offered tools by function name
+    private Map<String, AiTools> toolMap(CompletionRuntimeContext context) {
+        Map<String, AiTools> toolMap = new HashMap<>();
+        context.availableTools().forEach(tool -> {
+            JsonNode functionObj; // json_schema is the whole function block
+            try {
+                functionObj = objectMapper.readTree(tool.getJsonSchema());
+            } catch (JacksonException e) {
+                throw new GendoxRuntimeException(HttpStatus.BAD_REQUEST, "AI_TOOL_NOT_PROPER_JSON_SCHEMA", "Tool json schema is not a valid JSON", e);
+            }
+            toolMap.put(functionObj.get("name").asText(), tool);
+        });
+        return toolMap;
     }
 
     private static AiModelMessage toolMessage(JsonNode toolCall, JsonNode result) {

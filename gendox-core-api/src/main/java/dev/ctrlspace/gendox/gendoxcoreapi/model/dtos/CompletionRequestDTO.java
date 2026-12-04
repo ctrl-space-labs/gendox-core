@@ -31,6 +31,10 @@ public class CompletionRequestDTO {
     @Builder.Default
     @JsonSetter(nulls = Nulls.SKIP)
     private boolean clientToolResults = false;
+    // The client answers approval requests
+    @Builder.Default
+    @JsonSetter(nulls = Nulls.SKIP)
+    private boolean approvals = false;
     private UUID threadId;
 
     /** @deprecated Use the standard completion flow with stream=true. */

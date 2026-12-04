@@ -124,6 +124,8 @@ public interface MessageRepository extends JpaRepository<Message, UUID>, Queryds
 
     Optional<Message> findFirstByThreadIdAndRoleOrderByCreatedAtDesc(UUID threadId, String role);
 
+    boolean existsByThreadIdAndRoleAndCreatedAtAfter(UUID threadId, String role, Instant createdAt);
+
     Optional<Message> findFirstByThreadIdAndRoleAndToolCallIdOrderByCreatedAtDesc(UUID threadId, String role, String toolCallId);
 
     /** The results of some tools in a thread: what the artifact tools returned, to know which version it has seen. */

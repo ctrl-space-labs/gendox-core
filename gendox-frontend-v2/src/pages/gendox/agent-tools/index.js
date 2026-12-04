@@ -24,7 +24,9 @@ const GENDOX_TOOLS = [
   'read_document',
   'regex_search',
   'summarize',
-  'view_page'
+  'view_page',
+  'web_page_read',
+  'web_search'
 ]
 
 const TYPES = ['string', 'number', 'integer', 'boolean', 'array', 'object']
@@ -198,11 +200,21 @@ const ToolDialog = ({ open, tool, examples, examplesLoading, onClose, onSave }) 
     }
     setIsSaving(true)
     const inGendox = runsInGendox(name)
-    await onSave(JSON.stringify(schema, null, 2), inGendox ? 'ACTION' : execution, !inGendox && requiresApproval)
+    await onSave(JSON.stringify(schema, null, 2), inGendox ? 'ACTION' : execution, requiresApproval)
     setIsSaving(false)
   }
 
   const name = mode === 'form' ? form.name.trim() : parseSchema(json).name
+
+  const askFirst = (
+    <label className='row sm' style={{ marginTop: 10, gap: 8 }}>
+      <input type='checkbox' checked={requiresApproval} onChange={event => setRequiresApproval(event.target.checked)} />
+      <span>
+        <b>Ask before running</b>
+        <span className='muted'> · the chat shows the call and runs it only after the user allows it</span>
+      </span>
+    </label>
+  )
 
   return (
     <Dialog
@@ -366,16 +378,19 @@ const ToolDialog = ({ open, tool, examples, examplesLoading, onClose, onSave }) 
         <div className='field' style={{ marginTop: 18 }}>
           <span className='lab'>Who runs it</span>
           {runsInGendox(name) ? (
-            <div className='alert' style={{ '--c': 'var(--accent-text)' }}>
-              <b>
-                <Server className='lucide' />
-                Runs in Gendox
-              </b>
-              <span className='muted'>
-                <span className='mono'>{name}</span> is built into Gendox. The agent gets its result straight away;
-                nothing to set up on your side.
-              </span>
-            </div>
+            <>
+              <div className='alert' style={{ '--c': 'var(--accent-text)' }}>
+                <b>
+                  <Server className='lucide' />
+                  Runs in Gendox
+                </b>
+                <span className='muted'>
+                  <span className='mono'>{name}</span> is built into Gendox. The agent gets its result straight away;
+                  nothing to set up on your side.
+                </span>
+              </div>
+              {askFirst}
+            </>
           ) : (
             <>
               <div className='choice sm'>
@@ -394,17 +409,7 @@ const ToolDialog = ({ open, tool, examples, examplesLoading, onClose, onSave }) 
                   </label>
                 ))}
               </div>
-              <label className='row sm' style={{ marginTop: 10, gap: 8 }}>
-                <input
-                  type='checkbox'
-                  checked={requiresApproval}
-                  onChange={event => setRequiresApproval(event.target.checked)}
-                />
-                <span>
-                  <b>Ask before running</b>
-                  <span className='muted'> · the chat shows the call and runs it only after the user allows it</span>
-                </span>
-              </label>
+              {askFirst}
               {execution === 'CLIENT' && (
                 <div className='alert' style={{ '--c': 'var(--warn)', marginTop: 10 }}>
                   <b>

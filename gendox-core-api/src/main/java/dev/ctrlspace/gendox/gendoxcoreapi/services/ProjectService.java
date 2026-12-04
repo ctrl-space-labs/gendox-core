@@ -1,5 +1,8 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
+import org.springframework.transaction.annotation.Transactional;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.AgentDefinitionDTO;
+import dev.ctrlspace.gendox.gendoxcoreapi.converters.AgentDefinitionConverter;
 import org.jspecify.annotations.Nullable;
 import dev.ctrlspace.gendox.gendoxcoreapi.converters.ProjectConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
@@ -36,6 +39,7 @@ public class ProjectService {
     private TypeService typeService;
     private AuditLogsService auditLogsService;
     private SubscriptionValidationService subscriptionValidationService;
+    private AgentDefinitionConverter agentDefinitionConverter;
 
 
     @Autowired
@@ -46,7 +50,8 @@ public class ProjectService {
                           UserOrganizationService userOrganizationService,
                           TypeService typeService,
                           AuditLogsService auditLogsService,
-                          SubscriptionValidationService subscriptionValidationService) {
+                          SubscriptionValidationService subscriptionValidationService,
+                          AgentDefinitionConverter agentDefinitionConverter) {
         this.projectRepository = projectRepository;
         this.projectAgentService = projectAgentService;
         this.projectConverter = projectConverter;
@@ -55,6 +60,7 @@ public class ProjectService {
         this.typeService = typeService;
         this.auditLogsService = auditLogsService;
         this.subscriptionValidationService = subscriptionValidationService;
+        this.agentDefinitionConverter = agentDefinitionConverter;
     }
 
     public Project getProjectById(UUID id) throws GendoxException {
@@ -138,6 +144,33 @@ public class ProjectService {
 
         return project;
 
+    }
+
+
+    /**
+     * Validates the definition on an unsaved draft before creating the project or its identity-provider account.
+     * The same setup checks run again when the definition is applied to the created agent.
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Project createProject(ProjectDTO projectDTO, AgentDefinitionDTO definition, String creatorUserId) throws Exception {
+        Project draft = projectConverter.toEntity(projectDTO);
+        ProjectAgent draftAgent = draft.getProjectAgent();
+        projectAgentService.populateAgentDefaultValues(draftAgent);
+        draftAgent.setAiTools(new ArrayList<>());
+        draftAgent.setAgentSkills(new ArrayList<>());
+        projectAgentService.applyProjectAgentSetup(agentDefinitionConverter.toEntity(definition, draftAgent), draftAgent);
+
+        Project project = createProject(projectDTO, creatorUserId);
+        ProjectAgent agent = project.getProjectAgent();
+        // the new agent's lists are not loaded yet
+        if (agent.getAiTools() == null) {
+            agent.setAiTools(new ArrayList<>());
+        }
+        if (agent.getAgentSkills() == null) {
+            agent.setAgentSkills(new ArrayList<>());
+        }
+        projectAgentService.updateProjectAgent(agentDefinitionConverter.toEntity(definition, agent));
+        return project;
     }
 
 

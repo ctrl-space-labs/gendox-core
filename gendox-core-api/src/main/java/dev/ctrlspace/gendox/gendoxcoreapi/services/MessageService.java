@@ -63,6 +63,11 @@ public class MessageService {
         return messageRepository.findAll(MessagePredicates.build(criteria), pageable);
     }
 
+    /** Whether a user question was sent in the thread after {@code question}. */
+    public boolean hasNewerQuestion(Message question) {
+        return messageRepository.existsByThreadIdAndRoleAndCreatedAtAfter(question.getThreadId(), "user", question.getCreatedAt());
+    }
+
     public Message getMessageById(UUID messageId) throws GendoxException {
         return messageRepository.findById(messageId)
                 .orElseThrow(() -> new GendoxException("MESSAGE_NOT_FOUND",

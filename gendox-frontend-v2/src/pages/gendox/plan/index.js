@@ -48,7 +48,6 @@ const Meter = ({ label, used, max, note }) => {
 /**
  * The organization's plan and what it uses of it: GET organizations/{o}/organization-plans, …/subscription-plans,
  * and the counts the app can read today (members, agents, websites, website pages read).
- * Usage statistics (messages, tokens, by agent and model) are gendox-core#531.
  */
 const PlanPage = () => {
   const { organization, organizationId, projects } = useActiveScope()
@@ -283,7 +282,7 @@ const PlanPage = () => {
 }
 
 PlanPage.getLayout = page => (
-  <AppLayout page='organization' title='Plan & usage' crumb='Organization'>
+  <AppLayout page='organization' title='Plan' crumb='Organization'>
     {page}
   </AppLayout>
 )

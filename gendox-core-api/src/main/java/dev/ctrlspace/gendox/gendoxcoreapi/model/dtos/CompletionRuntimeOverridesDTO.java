@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.AiModelMessage;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiTools;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.CompletionTurn;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CancellationToken;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -44,6 +45,9 @@ public class CompletionRuntimeOverridesDTO {
     // A resumed chat turn: the messages it already made after its question, and its model calls so far
     private List<AiModelMessage> turnMessages;
     private int turnIterations;
+    // Allowed server tool calls of a resumed turn, run before the next model call
+    @JsonIgnore
+    private List<CompletionTurn.PendingCall> approvedToolCalls;
 
     // Appended to the system prompt, e.g. chat's instructions for searching the documents
     private String instructions;

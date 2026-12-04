@@ -4,6 +4,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.converters.OrganizationConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.authentication.UserProfile;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.ModelUsageDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.UpdateUserRoleRequestDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.UserOrganizationDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.OrganizationCriteria;
@@ -26,9 +27,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -174,6 +178,19 @@ public class OrganizationController {
                 .organizationId(organizationId.toString())
                 .build());
         return organizationUsers;
+    }
+
+
+    @PreAuthorize("@securityUtils.hasAuthority('OP_READ_ORGANIZATION_PLAN', 'getRequestedOrgIdFromPathVariable')")
+    @GetMapping("/organizations/{organizationId}/usage")
+    @Operation(summary = "Get the organization's usage",
+            description = "Model calls, tokens, web searches and estimated cost per day, agent and model, from a daily summary " +
+                    "of the audit log. Dates are UTC days, both included; without them, the last 30 days.")
+    public List<ModelUsageDTO> getUsage(@PathVariable UUID organizationId,
+                                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) throws GendoxException {
+        LocalDate end = to != null ? to : LocalDate.now(ZoneOffset.UTC);
+        return organizationService.getModelUsage(organizationId, from != null ? from : end.minusDays(29), end);
     }
 
 

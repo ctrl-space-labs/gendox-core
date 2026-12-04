@@ -141,7 +141,7 @@ const ToolCalls = ({ batches: allBatches, live, recovered = new Set(), onOpenArt
 const FAILURES = {
   MAX_MESSAGES_EXCEED: [
     'This month’s messages are used up',
-    'The organization has used all the messages of its plan. An admin can upgrade in Plan & usage.'
+    'The organization has used all the messages of its plan. An admin can upgrade in Organization → Plan.'
   ],
   RATE_LIMIT_EXCEEDED: ['Too many questions at once', 'Please wait a few seconds and ask again.']
 }

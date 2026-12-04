@@ -49,10 +49,31 @@ public class CompletionTurn {
     private String resumeToken;
 
     /**
-     * A call the page or app answers. {@code execution} is CLIENT (it sends the tool's result) or ACTION
-     * (it acts on the call, after the user allowed it); {@code requiresApproval} tells it to ask the user
-     * first. Both are null in turns saved before they existed, which means CLIENT, without asking.
+     * A call the turn waits for. {@code execution} is CLIENT (the page or app sends the tool's result), ACTION
+     * (the page acts on the call after the user allows it) or SERVER (Gendox runs it after the user allows it);
+     * {@code requiresApproval} tells the page to ask the user first. Both null means CLIENT, without asking.
+     * {@code approved} marks a SERVER call the user allowed; it runs when the turn resumes.
      */
     public record PendingCall(String id, UUID messageId, String name, String arguments, String execution,
-                              Boolean requiresApproval) {}
+                              Boolean requiresApproval, Boolean approved) {
+
+        public static final String SERVER = "SERVER";
+
+        public PendingCall(String id, UUID messageId, String name, String arguments, String execution,
+                           Boolean requiresApproval) {
+            this(id, messageId, name, arguments, execution, requiresApproval, null);
+        }
+
+        public boolean runsOnServer() {
+            return SERVER.equals(execution);
+        }
+
+        public boolean isApproved() {
+            return Boolean.TRUE.equals(approved);
+        }
+
+        public PendingCall withApproved() {
+            return new PendingCall(id, messageId, name, arguments, execution, requiresApproval, true);
+        }
+    }
 }

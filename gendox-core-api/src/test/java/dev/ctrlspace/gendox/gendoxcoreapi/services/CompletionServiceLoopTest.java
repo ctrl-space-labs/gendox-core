@@ -13,6 +13,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiModel;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiTools;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AuditLogs;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.CompletionTurn.PendingCall;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionRuntimeOverridesDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CancellationToken;
@@ -107,6 +108,72 @@ class CompletionServiceLoopTest extends CompletionServiceFixture {
             assertEquals(project.getOrganizationId(), log.getOrganizationId());
             assertEquals(model.getId(), log.getAiModelId());
         }
+    }
+
+    @Test
+    void aNewerQuestionStopsTheTurnBeforeTheModelIsCalled() throws Exception {
+        when(messageService.hasNewerQuestion(question)).thenReturn(true);
+
+        List<Message> messages = service.getCompletion(question, List.of(), project, null);
+
+        assertTrue(messages.isEmpty());
+        assertTrue(sentMessages.isEmpty());
+        verify(messageService, never()).createMessage(any());
+    }
+
+    @Test
+    void aNewerQuestionCancelsApprovedCallsBeforeAnyToolOrModelRuns() throws Exception {
+        agent.getAiTools().add(tool("lookup", "ACTION"));
+        Message assistant = new Message();
+        assistant.setId(UUID.randomUUID());
+        PendingCall approved = new PendingCall("approved-call", assistant.getId(), "lookup", "{}", "SERVER", true).withApproved();
+        when(messageService.getMessageById(assistant.getId())).thenReturn(assistant);
+        when(messageService.hasNewerQuestion(question)).thenReturn(true);
+
+        List<Message> messages = service.getCompletion(question, List.of(), project, null,
+                CompletionRuntimeOverridesDTO.builder().approvedToolCalls(List.of(approved)).build());
+
+        assertEquals(1, messages.size());
+        Message cancelled = messages.getFirst();
+        assertEquals("tool", cancelled.getRole());
+        assertEquals("approved-call", cancelled.getToolCallId());
+        assertEquals("TOOL_CALL_CANCELLED", mapper.readTree(cancelled.getValue()).get("error").asText());
+        assertEquals(question.getThreadId(), cancelled.getThreadId());
+        verify(messageService).createMessage(cancelled);
+        verify(aiToolRegistry, never()).execute(anyString(), any(), any());
+        assertTrue(sentMessages.isEmpty());
+    }
+
+    @Test
+    void approvedCallsOfTheCurrentTurnStillRunBeforeTheNextModelCall() throws Exception {
+        agent.getAiTools().add(tool("lookup", "ACTION"));
+        Message assistant = new Message();
+        assistant.setId(UUID.randomUUID());
+        PendingCall approved = new PendingCall("approved-call", assistant.getId(), "lookup", "{}", "SERVER", true).withApproved();
+        when(messageService.getMessageById(assistant.getId())).thenReturn(assistant);
+        when(aiToolRegistry.supports("lookup")).thenReturn(true);
+        respondWithAnswer();
+
+        List<Message> messages = service.getCompletion(question, List.of(), project, null,
+                CompletionRuntimeOverridesDTO.builder().approvedToolCalls(List.of(approved)).build());
+
+        assertEquals(List.of("tool", "assistant"), roles(messages));
+        assertEquals("approved-call", messages.getFirst().getToolCallId());
+        assertEquals("approved-call", sentMessages.getFirst().getLast().getToolCallId());
+        verify(aiToolRegistry).execute(eq("lookup"), any(), any());
+    }
+
+    @Test
+    void aReplyToAQuestionTheUserMovedOnFromIsDropped() throws Exception {
+        // the newer question arrives while the model is answering
+        when(messageService.hasNewerQuestion(question)).thenReturn(false, true);
+        respondWithAnswer();
+
+        List<Message> messages = service.getCompletion(question, List.of(), project, null);
+
+        assertEquals(1, sentMessages.size());
+        assertTrue(messages.isEmpty());
+        verify(messageService, never()).createMessage(any());
     }
 
     @Test

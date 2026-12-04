@@ -44,6 +44,8 @@ export default {
 
   createProject: organizationId => `${url}organizations/${organizationId}/projects`,
 
+  createProjectFromDefinition: organizationId => `${url}organizations/${organizationId}/projects/definition`,
+
   createOrganization: () => `${url}organizations`,
 
   completionStatus: threadId => `${url}threads/${threadId}/completion-status`,
@@ -155,6 +157,8 @@ export default {
   acceptInvitation: (email, token) => `${url}invitations/acceptance?email=${email}&token=${token}`,
 
   organizationPlans: organizationId => `${url}organizations/${organizationId}/organization-plans`,
+
+  organizationUsage: organizationId => `${url}organizations/${organizationId}/usage`,
 
   cancelSubscriptionPlan: (organizationPlanId, organizationId) =>
     `${url}organizations/${organizationId}/organization-plans/${organizationPlanId}/cancel`,

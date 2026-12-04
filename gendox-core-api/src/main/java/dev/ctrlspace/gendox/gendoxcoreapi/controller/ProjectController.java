@@ -1,5 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.controller;
 
+import org.springframework.http.HttpHeaders;
 import tools.jackson.core.JacksonException;
 import dev.ctrlspace.gendox.authentication.GendoxAuthenticationToken;
 import dev.ctrlspace.gendox.gendoxcoreapi.converters.AgentDefinitionConverter;
@@ -151,6 +152,31 @@ public class ProjectController {
         return ResponseEntity.ok()
                 .contentType(new MediaType("application", "yaml", StandardCharsets.UTF_8))
                 .body(agentDefinitionConverter.toYaml(definition));
+    }
+
+
+    @PreAuthorize("@securityUtils.hasAuthority('OP_CREATE_PROJECT', 'getRequestedOrgIdFromPathVariable')")
+    @PostMapping(value = "organizations/{organizationId}/projects/definition",
+            consumes = {MediaType.APPLICATION_JSON_VALUE, AgentDefinitionConverter.APPLICATION_YAML})
+    @ResponseStatus(value = HttpStatus.CREATED)
+    @Operation(summary = "Create an agent from a definition file",
+            description = "A new agent with the setup of a definition file, as the export writes it, in JSON or YAML by the " +
+                    "Content-Type. Models are found by their Gendox name. Documents, threads and members are not part of it.")
+    public Project createProjectFromDefinition(@PathVariable UUID organizationId,
+                                               @RequestHeader(HttpHeaders.CONTENT_TYPE) String contentType,
+                                               @RequestBody String body) throws Exception {
+        AgentDefinitionDTO definition = agentDefinitionConverter.read(body, contentType);
+        ProjectDTO projectDTO = ProjectDTO.builder()
+                .organizationId(organizationId)
+                .name(definition.getName())
+                .description(definition.getDescription())
+                .autoTraining(definition.getSettings() != null ? definition.getSettings().getAutoTraining() : null)
+                .projectAgent(new ProjectAgentDTO())
+                .build();
+
+        String creatorUserId = ((UserProfile) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).getId();
+        userService.evictUserProfileByUniqueIdentifier(securityUtils.getUserIdentifier());
+        return projectService.createProject(projectDTO, definition, creatorUserId);
     }
 
 

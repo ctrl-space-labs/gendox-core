@@ -286,7 +286,7 @@ export const sendMessage = createAsyncThunk(
         : await _streamCompletion({ projectId, organizationId, token, dispatch, getState, chatKey, iFrameMessageManager,
             // Only an embedded chat has a host page to answer CLIENT tools; elsewhere they run as ACTION
             payload: { threadId, value: message, localContexts: chatLocalContextResponses, documentInstanceIds,
-              stream: true, clientToolResults: Boolean(iFrameMessageManager?.isEmbedded) } })
+              stream: true, clientToolResults: Boolean(iFrameMessageManager?.isEmbedded), approvals: true } })
     } catch (error) {
       // the chat shows the failure under the question, with Try again
       return rejectWithValue({ errorCode: error.response?.data?.errorCode, errorMessage: getErrorMessage(error) })
@@ -530,6 +530,8 @@ const gendoxChatSlice = createSlice({
       if (event === 'connect') {
         session.streamRequestId = data.requestId
         session.isStreaming = true
+        // a new message replaces an answer still streaming
+        thread.messages = thread.messages.filter(m => !m.isStreaming)
       }
       if (data.requestId && data.requestId !== session.streamRequestId) return
       if (event === 'start') {
@@ -992,6 +994,7 @@ function dispatchHostCalls(data, context, replayed = false) {
     const route = routeHostCall(call, { nativeHost, replayed, sent, decisions: approvalDecisions })
     if (route === 'send') direct.push(call)
     if (route === 'decline') submitApprovalResult(call, data, context, false)
+    if (route === 'approve') submitApprovalResult(call, data, context, true)
     if (route === 'ask') askBeforeHostCall(call, data, context, sendToHost)
   }
   sendToHost(direct)
@@ -999,15 +1002,24 @@ function dispatchHostCalls(data, context, replayed = false) {
 
 const TOOL_DECLINED = { declined: true, message: 'The user did not allow this tool call. Nothing ran.' }
 
+// The chat key now showing the thread: a new chat's tab moves to the thread's key once it is created
+const chatKeyShowing = (getState, threadId, chatKey) => {
+  const sessions = getState?.().gendoxChat?.sessions || {}
+  const showing = Object.keys(sessions).filter(key => sessions[key]?.currentThread?.threadId === threadId)
+
+  return showing.find(key => key !== chatKey) ?? chatKey
+}
+
 function submitApprovalResult(call, data, context, allowed) {
-  const { dispatch, token, projectId, organizationId, iFrameMessageManager, chatKey } = context
+  const { dispatch, getState, token, projectId, organizationId, iFrameMessageManager } = context
+  const chatKey = chatKeyShowing(getState, data.threadId, context.chatKey)
   dispatch(submitClientToolResult({
     result: {
       threadId: data.threadId,
       turnId: data.turnId,
       messageId: call.messageId || data.messageId,
       toolCallId: call.id,
-      value: JSON.stringify(allowed ? { status: 'executed' } : TOOL_DECLINED)
+      value: JSON.stringify(allowed ? (call.execution === 'SERVER' ? { approved: true } : { status: 'executed' }) : TOOL_DECLINED)
     },
     token,
     projectId,
@@ -1038,7 +1050,8 @@ async function askBeforeHostCall(call, data, context, sendToHost) {
   const { turnId, approvalDecisions } = readCompletionSession(data.threadId)
   if (turnId && data.turnId && turnId !== data.turnId) return
   saveCompletionSession(data.threadId, { approvalDecisions: { ...approvalDecisions, [call.id]: yes } })
-  if (yes) sendToHost([call], { [call.id]: true })
+  if (yes && call.execution === 'SERVER') submitApprovalResult(call, data, context, true)
+  else if (yes) sendToHost([call], { [call.id]: true })
   else submitApprovalResult(call, data, context, false)
 }
 

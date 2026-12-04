@@ -5,6 +5,7 @@ import {
   Cable,
   Check,
   ChevronsUpDown,
+  BarChart3,
   CreditCard,
   LogOut,
   Monitor,
@@ -39,7 +40,8 @@ const organizationPages = [
   { title: 'Members', icon: Users, path: '/gendox/organization-members' },
   { title: 'Integrations', icon: Cable, path: '/gendox/integrations' },
   { title: 'WordPress', icon: WordPressIcon, path: '/gendox/wordpress' },
-  { title: 'Plan & usage', icon: CreditCard, path: '/gendox/plan' }
+  { title: 'Plan', icon: CreditCard, path: '/gendox/plan' },
+  { title: 'Usage', icon: BarChart3, path: '/gendox/usage' }
 ]
 
 const AccountMenu = () => {
