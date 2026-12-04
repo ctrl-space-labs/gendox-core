@@ -1,5 +1,6 @@
 ---
-title: WordPress Plugin
+title: Plugin for WordPress
+description: Install the Gendox WP AI Agent plugin, connect it to a Gendox agent with an API key, and choose which posts, pages and products the agent learns from.
 ---
 
 # Gendox AI Agent - for WordPress Websites

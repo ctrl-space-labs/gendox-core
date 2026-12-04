@@ -78,7 +78,7 @@ public class ApiIntegrationUpdateService implements IntegrationUpdateService {
         // Retrieve lists of document actions
         List<TempIntegrationFileCheck> docsToCreate = tempIntegrationFileCheckService.getDocsToCreate(integration.getId(), traceId);
         List<TempIntegrationFileCheck> docsToUpdate = tempIntegrationFileCheckService.getDocsToUpdate(integration.getId(), traceId);
-        List<UUID> docsToDelete = tempIntegrationFileCheckService.getDocsToDelete(integration.getId(), organizationId, projectIds);
+        List<UUID> docsToDelete = tempIntegrationFileCheckService.getDocsToDelete(integration, domain, traceId);
 
         // Log the results
         logger.debug("Docs to Create (content IDs): {}", docsToCreate.size());

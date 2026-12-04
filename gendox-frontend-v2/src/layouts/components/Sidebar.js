@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import Link from 'next/link'
 import {
+  Bot,
   Check,
   ChevronsUpDown,
   Layers,
@@ -39,11 +40,26 @@ const AgentSwitcher = () => {
         width={260}
         trigger={({ onClick }) => (
           <button className='org' onClick={onClick}>
-            <Avatar name={project?.name} seed={project?.id} size='s' />
-            <span className='trunc'>
-              {project?.name ?? 'Agent'}
-              <small>Agent · {project?.projectAgent?.privateAgent === false ? 'Public' : 'Private'}</small>
-            </span>
+            {project ? (
+              <>
+                <Avatar name={project.name} seed={project.id} size='s' />
+                <span className='trunc'>
+                  {project.name}
+                  <small>Agent · {project.projectAgent?.privateAgent === false ? 'Public' : 'Private'}</small>
+                </span>
+              </>
+            ) : (
+              // a new organization, or one whose agents were all deleted
+              <>
+                <Avatar size='s'>
+                  <Bot className='lucide' />
+                </Avatar>
+                <span className='trunc'>
+                  No agent yet
+                  <small>Create one to start</small>
+                </span>
+              </>
+            )}
             <ChevronsUpDown className='lucide' />
           </button>
         )}

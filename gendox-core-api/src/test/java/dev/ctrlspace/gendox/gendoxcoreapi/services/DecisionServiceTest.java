@@ -49,6 +49,7 @@ class DecisionServiceTest {
         project.setOrganizationId(UUID.randomUUID());
 
         model = new AiModel();
+        model.setId(UUID.randomUUID());
         model.setModel("jev-latest");
         model.setUrl("https://api.typesafe.ai/v1/systemone");
         model.setApiType(Type.builder().name("TYPESAFE_DECISION_API").build());
@@ -88,9 +89,11 @@ class DecisionServiceTest {
         assertThat(service.evaluate(agent, request)).isSameAs(response);
 
         assertThat(requestAuditLog.getTokenCount()).isEqualTo(769L);
+        assertThat(requestAuditLog.getAiModelId()).isEqualTo(model.getId());
         assertThat(requestAuditLog.getProjectId()).isEqualTo(agent.getProject().getId());
         assertThat(requestAuditLog.getOrganizationId()).isEqualTo(agent.getProject().getOrganizationId());
         assertThat(responseAuditLog.getTokenCount()).isEqualTo(352L);
+        assertThat(responseAuditLog.getAiModelId()).isEqualTo(model.getId());
         assertThat(responseAuditLog.getProjectId()).isEqualTo(agent.getProject().getId());
         assertThat(responseAuditLog.getOrganizationId()).isEqualTo(agent.getProject().getOrganizationId());
         verify(auditLogsService).saveAuditLogs(requestAuditLog);

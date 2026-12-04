@@ -5,7 +5,7 @@
 Developed by Ctrl+Space Labs, Gendox provides an AI agent harness that connects large language models (LLMs) to organizational knowledge, tools and document workflows.
 
 - **Knowledge bases and RAG:** Gendox processes uploaded documents and content from websites, WordPress, Git repositories and AWS S3. Semantic search retrieves relevant passages for AI answers with source citations.
-- **AI agents and agentic websites:** Agents run in the Gendox app, through an embeddable chat widget or WordPress plugin, or via the REST API. Configured website tools let agents filter listings, fill forms and navigate pages. Each agent has its own instructions, knowledge, model and tools, plus skills defined in SKILL.md files.
+- **AI agents and agentic websites:** Agents run in the Gendox app, through an embeddable chat widget or plugin for WordPress, or via the REST API. Configured website tools let agents filter listings, fill forms and navigate pages. Each agent has its own instructions, knowledge, model and tools, plus skills defined in SKILL.md files.
 - **Document Insights:** Batch document analysis applies shared questions to multiple files, producing a table of answers with explanations, status flags, document summaries and CSV export.
 - **Document Digitization:** Page-by-page processing extracts text or structured JSON from scans, PDFs and office files. Vision models support page images, including handwriting and tables; JSON schemas define extraction fields.
 - **Deployment and model choice:** Gendox supports self-hosting and providers including OpenAI, Anthropic, Gemini, Mistral, Groq, Cohere, xAI and Ollama. Organizations can configure their own provider API keys.
@@ -51,14 +51,14 @@ Pages use the exact names of buttons and fields in the app, in bold, and write n
 - [Website widget](/website-widget/website-widget-installation): embed the chat widget
 - [Agent tool use](/website-widget/agent-tool-use-and-website-tool-support): client-side tools
 - [Widget programmer guide](/website-widget/widget-programmer-guide)
-- [WordPress plugin](/website-widget/wordpress-plugin)
+- [Plugin for WordPress](/website-widget/wordpress-plugin)
 - [Import data integrations](/integrations/integrations-types): Git and AWS S3
 - [Agent Skills for coding assistants](/skills/)
 
 ## Blog
 
 - [SeaScope, automatic document digitization and Deep thinking](/blog/gendox-v0-11-seascope-and-auto-digitization): Earth observation, document processing and multi-step chat workflows
-- [WordPress agents and structured answers from documents](/blog/gendox-v0-12-wordpress-and-decisions): WordPress integration, decision questions and supported reasoning summaries
+- [Agents for WordPress and structured answers from documents](/blog/gendox-v0-12-wordpress-and-decisions): integration with WordPress, decision questions and supported reasoning summaries
 - [Agent skills, streaming answers and the Gendox assistant](/blog/gendox-v0-13-skills-streaming-and-the-assistant): reusable skills, client tools, streaming and knowledge search
 - [A new Gendox workspace built around agents](/blog/the-new-gendox): agent navigation, guided setup, settings and document review
 

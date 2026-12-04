@@ -484,9 +484,9 @@ public class ArtifactService {
     }
 
     /**
-     * Whether a conversation may make, change or read artifacts and widgets. Not a public thread: anyone who knows
-     * one may write in it, signed in or not, so "a conversation reaches the artifacts made in it" would let one visitor
-     * change or read what another made there. Until a policy for public threads is decided, they get none.
+     * Whether a conversation may make, change or read artifacts. Not a public thread: anyone who knows one may write
+     * in it, signed in or not, so "a conversation reaches the artifacts made in it" would let one visitor change or
+     * read what another made there. Widgets are allowed there: they store nothing and reach no data.
      */
     public boolean artifactsAllowedIn(@Nullable UUID threadId) {
         return threadId != null && !chatThreadRepository.existsByIdAndPublicThreadIsTrue(threadId);

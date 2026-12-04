@@ -30,9 +30,18 @@ public class AiModel {
 //    @Basic
 //    @Column(name = "api_key", nullable = true, length = -1)
 //    private String apiKey;
+    // USD per 1M tokens. The deprecated price column (input per 1K tokens) is no longer mapped.
     @Basic
-    @Column(name = "price", nullable = false, precision = 12)
-    private BigDecimal price;
+    @Column(name = "input_price_per_1m", nullable = false)
+    private BigDecimal inputPricePer1m = BigDecimal.ZERO;
+    // Cache reads; null when the provider publishes no cached price
+    @Basic
+    @Column(name = "cached_input_price_per_1m")
+    private BigDecimal cachedInputPricePer1m;
+    // Reasoning included; null when not applicable (embeddings, rerankers) or unknown
+    @Basic
+    @Column(name = "output_price_per_1m")
+    private BigDecimal outputPricePer1m;
     @Basic
     @Column(name = "created_at", nullable = true)
     @CreatedDate
@@ -140,12 +149,28 @@ public class AiModel {
     }
 
 
-    public BigDecimal getPrice() {
-        return price;
+    public BigDecimal getInputPricePer1m() {
+        return inputPricePer1m;
     }
 
-    public void setPrice(BigDecimal price) {
-        this.price = price;
+    public void setInputPricePer1m(BigDecimal inputPricePer1m) {
+        this.inputPricePer1m = inputPricePer1m;
+    }
+
+    public BigDecimal getCachedInputPricePer1m() {
+        return cachedInputPricePer1m;
+    }
+
+    public void setCachedInputPricePer1m(BigDecimal cachedInputPricePer1m) {
+        this.cachedInputPricePer1m = cachedInputPricePer1m;
+    }
+
+    public BigDecimal getOutputPricePer1m() {
+        return outputPricePer1m;
+    }
+
+    public void setOutputPricePer1m(BigDecimal outputPricePer1m) {
+        this.outputPricePer1m = outputPricePer1m;
     }
 
     public Instant getCreatedAt() {
@@ -261,11 +286,11 @@ public class AiModel {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         AiModel aiModel = (AiModel) o;
-        return Objects.equals(id, aiModel.id) && Objects.equals(model, aiModel.model) && Objects.equals(url, aiModel.url) && Objects.equals(name, aiModel.name) && Objects.equals(price, aiModel.price) && Objects.equals(createdAt, aiModel.createdAt) && Objects.equals(updatedAt, aiModel.updatedAt) && Objects.equals(description, aiModel.description) && Objects.equals(aiModelType, aiModel.aiModelType) && Objects.equals(modelTierType, aiModel.modelTierType) && Objects.equals(organizationId, aiModel.organizationId) && Objects.equals(aiModelProvider, aiModel.aiModelProvider) && Objects.equals(isActive, aiModel.isActive);
+        return Objects.equals(id, aiModel.id) && Objects.equals(model, aiModel.model) && Objects.equals(url, aiModel.url) && Objects.equals(name, aiModel.name) && Objects.equals(inputPricePer1m, aiModel.inputPricePer1m) && Objects.equals(cachedInputPricePer1m, aiModel.cachedInputPricePer1m) && Objects.equals(outputPricePer1m, aiModel.outputPricePer1m) && Objects.equals(createdAt, aiModel.createdAt) && Objects.equals(updatedAt, aiModel.updatedAt) && Objects.equals(description, aiModel.description) && Objects.equals(aiModelType, aiModel.aiModelType) && Objects.equals(modelTierType, aiModel.modelTierType) && Objects.equals(organizationId, aiModel.organizationId) && Objects.equals(aiModelProvider, aiModel.aiModelProvider) && Objects.equals(isActive, aiModel.isActive);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, model, url, name, price, createdAt, updatedAt, description, aiModelType, modelTierType, organizationId, aiModelProvider, isActive);
+        return Objects.hash(id, model, url, name, inputPricePer1m, cachedInputPricePer1m, outputPricePer1m, createdAt, updatedAt, description, aiModelType, modelTierType, organizationId, aiModelProvider, isActive);
     }
 }

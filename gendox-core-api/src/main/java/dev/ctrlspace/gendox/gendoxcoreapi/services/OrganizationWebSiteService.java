@@ -71,7 +71,9 @@ public class OrganizationWebSiteService {
 
     @Transactional(rollbackOn = Exception.class)
     public OrganizationWebSite integrateOrganizationWebSite(UUID organizationId, WebsiteIntegrationDTO websiteIntegrationDTO) throws GendoxException {
-        logger.info("Integrating OrganizationWebSite for Organization ID: {}, WebsiteIntegrationDTO: {}", organizationId, websiteIntegrationDTO);
+        // never the whole DTO: it carries the site's API key
+        logger.info("Integrating OrganizationWebSite for Organization ID: {}, domain: {}, context path: {}",
+                organizationId, websiteIntegrationDTO.getDomain(), websiteIntegrationDTO.getContextPath());
         // Validate API Key
         ApiKey apiKey = validateApiKey(organizationId, websiteIntegrationDTO.getApiKey().getApiKey());
 

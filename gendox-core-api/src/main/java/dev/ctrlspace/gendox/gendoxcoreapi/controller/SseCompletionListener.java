@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -55,7 +56,12 @@ public class SseCompletionListener extends CompletionListener {
     private int messageIndex = 0;
 
     public SseCompletionListener(Message question, boolean waitsForClientTools) {
-        super(waitsForClientTools);
+        this(question, waitsForClientTools, null);
+    }
+
+    /** @param resumeToken sent with {@code start}, for an anonymous session whose turn may wait for tools */
+    public SseCompletionListener(Message question, boolean waitsForClientTools, String resumeToken) {
+        super(waitsForClientTools, resumeToken);
         this.threadId = question.getThreadId();
         this.turnId = question.getId();
         emitter.onCompletion(this::disconnect);
@@ -70,7 +76,11 @@ public class SseCompletionListener extends CompletionListener {
 
     /** Runs the completion and ends the stream. Meant to run on a background thread. */
     public void run(ChatCompletion completion) {
-        send("start", Map.of("threadId", threadId, "turnId", turnId));
+        Map<String, Object> start = new HashMap<>(Map.of("threadId", threadId, "turnId", turnId));
+        if (getResumeToken() != null) {
+            start.put("resumeToken", getResumeToken());
+        }
+        send("start", start);
         try {
             CompletionMessageDTO result = completion.run(this);
             if (getWaitingTurn() == null) {

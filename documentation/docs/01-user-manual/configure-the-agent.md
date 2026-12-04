@@ -160,7 +160,7 @@ The editor checks the front matter as you type. **Download** saves the file, **S
 
 The **Live preview** on the right is the real widget, signed in as you: try a question.
 
-Using WordPress? Install the plugin instead: see [WordPress plugin](../03-website-widget/04-wordpress-plugin.md). Developers: see [Website widget](../03-website-widget/01-website-widget-installation.md).
+Using WordPress? Install the plugin instead: see [Plugin for WordPress](../03-website-widget/04-wordpress-plugin.md). Developers: see [Website widget](../03-website-widget/01-website-widget-installation.md).
 
 ### Look and branding
 

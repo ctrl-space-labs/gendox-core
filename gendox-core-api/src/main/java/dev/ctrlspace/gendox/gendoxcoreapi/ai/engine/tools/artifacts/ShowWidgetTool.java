@@ -62,7 +62,7 @@ public class ShowWidgetTool extends DefinedToolHandler {
 
     @Override
     public JsonNode execute(JsonNode arguments, ToolExecutionContext context) throws GendoxException {
-        ArtifactToolSupport.callMessage(context, artifactService);
+        // unlike the artifact tools, also in a public thread: nothing is stored, and the widget reaches no data
         Args args = readArguments(objectMapper, arguments, Args.class);
         artifactService.checkWidget(args.kind(), args.content());
 

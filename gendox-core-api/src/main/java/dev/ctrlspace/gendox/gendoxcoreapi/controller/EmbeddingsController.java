@@ -322,11 +322,13 @@ public class EmbeddingsController {
                 throw e;
             }
         };
+        // An anonymous session gets its resume token now: a page reloaded before the turn waits can still answer
+        String resumeToken = waitsForClientTools ? completionTurnService.startToken(question) : null;
         if (!stream) {
-            return ResponseEntity.ok(recordsFailure.run(new CompletionListener(waitsForClientTools)));
+            return ResponseEntity.ok(recordsFailure.run(new CompletionListener(waitsForClientTools, resumeToken)));
         }
 
-        SseCompletionListener events = new SseCompletionListener(question, waitsForClientTools);
+        SseCompletionListener events = new SseCompletionListener(question, waitsForClientTools, resumeToken);
         taskExecutor.execute(new DelegatingSecurityContextRunnable(() -> events.run(recordsFailure)));
         return ResponseEntity.ok()
                 .contentType(MediaType.TEXT_EVENT_STREAM)

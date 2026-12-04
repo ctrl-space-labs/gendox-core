@@ -65,7 +65,7 @@ public class TempIntegrationFileCheckService {
                         tempIntegrationFileCheck.setCreatedAt(assignedContentDTO.getCreatedAt());
                         tempIntegrationFileCheck.setUpdatedAt(assignedContentDTO.getUpdatedAt());
                         tempIntegrationFileCheck.setTitle(assignedContentDTO.getTitle());
-                        tempIntegrationFileCheck.setRemoteUrl(domain + integration.getUrl() + "/content?content_id=" + assignedContentDTO.getContentId());
+                        tempIntegrationFileCheck.setRemoteUrl(contentUrlPrefix(domain, integration.getUrl()) + assignedContentDTO.getContentId());
                         tempIntegrationFileCheck.setExternalUrl(assignedContentDTO.getExternalUrl()); // null as of 2024-11-18
                         if (tracer.currentSpan() != null) {
                             tempIntegrationFileCheck.setTraceId(tracer.currentSpan().context().traceId());
@@ -99,13 +99,17 @@ public class TempIntegrationFileCheckService {
     }
 
     /**
-     * Retrieves the IDs of DocumentInstance entities to be deleted.
+     * The documents of this site to delete after a run: in every project of the organization, not only the
+     * projects the site listed this time, so the last post removed from a project goes too.
      */
-    public List<UUID> getDocsToDelete(UUID integrationId, UUID organizationId, List<UUID> projectIds) {
-        if (projectIds == null || projectIds.isEmpty()) {
-            return Collections.emptyList();
-        }
-        return tempIntegrationFileCheckRepository.findDocsToDeleteByOrganizationId(integrationId, organizationId, projectIds);
+    public List<UUID> getDocsToDelete(Integration integration, String domain, String traceId) {
+        return tempIntegrationFileCheckRepository.findSiteDocsToDelete(integration.getId(), traceId,
+                integration.getOrganizationId(), contentUrlPrefix(domain, integration.getUrl()));
+    }
+
+    /** The start of the remote URL of every piece of content of a site; the content id follows it. */
+    public static String contentUrlPrefix(String domain, String integrationPath) {
+        return domain + integrationPath + "/content?content_id=";
     }
 
     public void deleteTempIntegrationFileCheck(UUID tempIntegrationFileCheckId) {

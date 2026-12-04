@@ -97,8 +97,10 @@ test.describe('V2 browser smoke', { tag: '@smoke' }, () => {
         await expect(page.getByText(/least squares/i).last()).toBeVisible();
         await openChat(page, w);
         await send(page, 'What are the drawbacks of least squares?', 1);
-        await page.getByText('Used advanced_search', { exact: true }).click();
-        await expect(page.getByText('↳ result', { exact: true }).first()).toBeVisible();
+        // a turn's tool calls are grouped in one line that opens, then each call opens on its own
+        await page.getByText('1 tool call', { exact: true }).click();
+        await page.getByText('Advanced search', { exact: true }).click();
+        await expect(page.getByRole('group', { name: 'Result', exact: true }).first()).toBeVisible();
         await expect(page).toHaveURL(/#\/chat\/[0-9a-f-]{36}$/);
         const threadId = page.url().split('#/chat/')[1];
         await send(page, 'How does that relate to outliers?', 2);

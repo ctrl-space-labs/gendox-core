@@ -163,7 +163,7 @@ class CustomAiModelServiceTest {
         assertEquals(provider, rerank.getAiModelProvider());
         assertEquals(ORGANIZATION_ID, rerank.getOrganizationId());
         assertEquals("FREE_MODEL", rerank.getModelTierType().getName());
-        assertEquals(BigDecimal.ZERO, rerank.getPrice());
+        assertEquals(BigDecimal.ZERO, rerank.getInputPricePer1m());
     }
 
     @Test

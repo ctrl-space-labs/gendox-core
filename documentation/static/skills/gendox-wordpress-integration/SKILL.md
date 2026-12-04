@@ -3,7 +3,7 @@ name: gendox-wordpress-integration
 description: Integrate Gendox on a WordPress site running the Gendox WP AI Agent plugin. Use when a developer or agent needs to set up the plugin, register browser-side agent tools or local context callbacks on WordPress, or understand what the plugin does and doesn't expose. Not for generic (non-WordPress) websites - use gendox-widget-integration for those.
 ---
 
-# Gendox WordPress Integration
+# Gendox Integration for WordPress
 
 For a **WordPress site running the [Gendox WP AI Agent](https://github.com/ctrl-space-labs/gendox-wp-ai-agent) plugin**.
 If the site is not WordPress, use [`gendox-widget-integration`](../gendox-widget-integration/SKILL.md) instead —
@@ -16,7 +16,7 @@ this skill only covers what differs on WordPress.
    not support authenticated end-users yet.
 3. In WordPress: **Gendox AI Chat → AI Chat Settings**, paste your Gendox API key, click
    **Test Connection**.
-4. **WordPress Settings** tab → **Fetch Projects**, then use **Assign Content** to pick
+4. In the **Gendox Projects** section, click **Fetch Projects**, then use **Assign Content** to pick
    which posts/pages/products feed the project, and **Assign Chat** to choose which post
    types and taxonomies display the widget.
 5. If you self-host Gendox, set both URLs under **API Settings** (or the hidden page at
@@ -91,7 +91,7 @@ window.gendox.tools.registerTool('navigate_to_section', function (args) {
 });
 ```
 
-### Passing WordPress data into context
+### Passing data from WordPress into context
 
 Use `wp_localize_script` or `wp_add_inline_script` on your own theme handle, or inline
 values with `wp_json_encode()` — never interpolate raw post content into JavaScript.

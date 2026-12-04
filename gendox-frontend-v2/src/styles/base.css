@@ -203,6 +203,7 @@ body.docked { overflow: hidden; }
 .avatar { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; background: hsl(var(--h, 220) 70% 55% / .16); color: hsl(var(--h, 220) 70% var(--tint-l)); }
 .avatar.s { width: 22px; height: 22px; border-radius: 6px; font-size: 10.5px; }
 .avatar.round { border-radius: 50%; }
+.avatar.s svg.lucide { width: 13px; height: 13px; }
 .avatar.l { width: 48px; height: 48px; border-radius: 13px; font-size: 16px; }
 /* in the website widget the agent wears the accent colour that Deploy sets, not a colour from its id */
 .gc-widget .avatar { background: var(--accent-soft); color: var(--accent-text); }

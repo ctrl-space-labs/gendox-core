@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 @Data
 @AllArgsConstructor
@@ -22,6 +23,8 @@ public class WebsiteIntegrationDTO {
     @AllArgsConstructor
     @NoArgsConstructor
     public static class ApiKeyDTO {
+        // a secret: kept out of toString, so logging the DTO cannot print it
+        @ToString.Exclude
         private String apiKey;
     }
 
