@@ -136,6 +136,7 @@ export const DockChat = ({ chatKey, threadId }) => {
       chatKey={chatKey}
       variant='window'
       mentions
+      agentOptions
       prefill={prefill}
       onOpenSources={(threadId, answer) => actions.open(sourcesUrlOf(threadId, answer.messageId))}
       onOpenArtifact={(threadId, ref) => actions.open(artifactUrlOf(threadId, ref.artifactId))}

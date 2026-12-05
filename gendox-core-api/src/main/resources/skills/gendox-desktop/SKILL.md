@@ -59,10 +59,18 @@ Use the `approvalMode` in the current desktop context:
   command when the request already authorizes the work.
 - `auto`: the user selected automatic command approval within permitted folders. This does
   not authorize unrelated work or expand folder access.
+- `full`: Windows only. Commands run without asking and without a write boundary: they can
+  change any file the user can. Take the same care as in `ask`, keep writes to the working
+  folder unless the task needs more, and never run a destructive command the user did not ask for.
 - `plan`: discuss and plan the work without calling local command tools. Let the user select
   another mode before execution; never change the mode yourself.
 
-The native runner enforces writable folders for the command and its descendants. A denied
+The user chooses the mode per agent in the chat, so it can differ between your turns; use the
+one in the current context.
+
+On macOS and Linux the native runner enforces writable folders for the command and its
+descendants. On Windows nothing stops a write outside the allowed folders yet, so keep to them as
+the user's intent. A denied
 write is not permission to work around the boundary: let the frontend request an explicit
 folder grant through the client's confirmation when a command requests a specific working folder. Do not disable protection, change permission
 settings, use a symlink, or delegate the write to another process to evade that decision.

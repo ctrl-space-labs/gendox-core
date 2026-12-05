@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { MODES } from 'src/utils/clientTools/preferences'
+import { MODES, agentMode, listedModes, modeDisabled } from 'src/utils/clientTools/preferences'
 import {
   chooseFolder,
   enableNotifications,
@@ -81,22 +81,26 @@ const ClientSettings = () => {
               <select
                 id='client-approval-mode'
                 className='input'
-                value={preferences.mode}
+                value={agentMode(preferences, folders)}
                 onChange={event => save({ mode: event.target.value })}
               >
-                {Object.entries(MODES).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
+                {listedModes(folders).map(value => (
+                  <option key={value} value={value} disabled={modeDisabled(value, folders)}>
+                    {MODES[value]}
                   </option>
                 ))}
               </select>
               <span className='help'>
-                Auto runs local commands without asking unless the tool requires approval. Plan disables local commands.
-                Folder limits guard against accidental writes. Approve only commands you trust.
+                The default; each agent can have its own, chosen beside Send in its chat. Auto runs local commands
+                without asking unless the tool requires approval. Plan disables local commands.
+                {folders.full_access_available
+                  ? ' On Windows commands are not limited to the allowed folders yet, so Auto is unavailable.'
+                  : ' Folder limits guard against accidental writes.'}{' '}
+                Approve only commands you trust.
               </span>
             </div>
 
-            {!folders.enforcement_available && (
+            {!folders.enforcement_available && !folders.full_access_available && (
               <p role='alert'>Folder write protection is unavailable on this platform. Local commands are disabled.</p>
             )}
 

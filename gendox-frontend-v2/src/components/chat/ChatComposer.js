@@ -53,7 +53,8 @@ const ChatComposer = ({
   replacesWaitingTurn,
   replacesRunningTurn,
   inputRef,
-  mentions = false
+  mentions = false,
+  options = null
 }) => {
   const fileInputRef = useRef(null)
   const mention = useMentions({ enabled: mentions, inputRef, value, onChange })
@@ -130,6 +131,7 @@ const ChatComposer = ({
         <span className='sp' />
         {replacesWaitingTurn && <span className='faint sm'>Sending starts a new turn and cancels pending tool calls.</span>}
         {replacesRunningTurn && <span className='faint sm'>Sending stops this answer and starts a new one.</span>}
+        {options}
         <button className='btn primary s icon gc-send' aria-label='Send' disabled={disabled}>
           <ArrowUp className='lucide' />
         </button>

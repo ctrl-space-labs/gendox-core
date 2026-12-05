@@ -1,10 +1,12 @@
 // Client capability metadata only: no local paths, commands or saved note contents.
+import { agentMode } from './preferences.js'
+
 export const DESKTOP_CONTEXT_TYPE = 'GENDOX_DESKTOP'
 
-export function desktopMessageContext(desktopApp, device) {
+export function desktopMessageContext(desktopApp, device, projectId) {
   if (!desktopApp) return null
-  const mode = ['ask', 'auto', 'plan'].includes(device?.preferences?.mode) ? device.preferences.mode : 'ask'
-  const localCommandsAvailable = device?.folders?.enforcement_available === true
+  const mode = agentMode(device?.preferences, device?.folders, projectId)
+  const localCommandsAvailable = device?.folders?.enforcement_available === true || device?.folders?.full_access_available === true
   return {
     contextType: DESKTOP_CONTEXT_TYPE,
     value: JSON.stringify({

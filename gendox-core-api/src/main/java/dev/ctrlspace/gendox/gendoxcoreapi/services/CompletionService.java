@@ -158,29 +158,31 @@ public class CompletionService {
      */
     @Observed(name = "CompletionService.getCompletionSearch",
             contextualName = "CompletionService#getCompletionSearch")
-    public CompletionMessageDTO getCompletionSearch(Message message, Project project, CompletionListener listener) throws GendoxException, IOException, NoSuchAlgorithmException {
+    public CompletionMessageDTO getCompletionSearch(Message message, Project project, @Nullable CompletionRuntimeOverridesDTO overrides,
+                                                    CompletionListener listener) throws GendoxException, IOException, NoSuchAlgorithmException {
 
         // The agent searches the documents itself, with advanced_search
         List<Message> completions = self.getCompletion(message, List.of(), project, null,
-                chatOverrides(message, project), listener);
+                chatOverrides(message, project, overrides), listener);
 
         linkSources(message);
         return chatResponse(message, completions, listener);
     }
 
     public CompletionMessageDTO getCompletionSearch(Message message, Project project) throws GendoxException, IOException, NoSuchAlgorithmException {
-        return getCompletionSearch(message, project, CompletionListener.none());
+        return getCompletionSearch(message, project, null, CompletionListener.none());
     }
 
     /**
      * Continues a chat turn that waited for CLIENT tool results, once they are all saved.
      */
-    public CompletionMessageDTO resumeCompletionSearch(CompletionTurn turn, CompletionListener listener) throws GendoxException {
+    public CompletionMessageDTO resumeCompletionSearch(CompletionTurn turn, @Nullable CompletionRuntimeOverridesDTO requested,
+                                                       CompletionListener listener) throws GendoxException {
         Project project = projectService.getProjectById(turn.getProjectId());
         Message message = messageService.getMessageWithLocalContexts(turn.getUserMessageId());
         message.setAdditionalResources(messageLocalContextService.getImageContentPartsFromLocalContext(message));
 
-        CompletionRuntimeOverridesDTO overrides = chatOverrides(message, project).toBuilder()
+        CompletionRuntimeOverridesDTO overrides = chatOverrides(message, project, requested).toBuilder()
                 .turnMessages(turnMessages(message))
                 .turnIterations(turn.getIteration())
                 .approvedToolCalls(CompletionTurnService.approvedCalls(turn))
@@ -201,13 +203,14 @@ public class CompletionService {
     /**
      * What chat sends differently from other callers: advanced_search among the tools and the
      * instructions to use it. In ALWAYS mode the first model call of a turn must call a tool.
+     * Starts from the caller's overrides, e.g. the model the user chose in the chat.
      */
-    private CompletionRuntimeOverridesDTO chatOverrides(Message message, Project project) {
+    private CompletionRuntimeOverridesDTO chatOverrides(Message message, Project project, @Nullable CompletionRuntimeOverridesDTO requested) {
         // A fixed order, so a resumed turn renders the question exactly as it was first sent
         message.getLocalContexts().sort(Comparator.comparing(MessageLocalContext::getId));
 
         String mode = searchMode(project.getProjectAgent());
-        CompletionRuntimeOverridesDTO.CompletionRuntimeOverridesDTOBuilder overrides = CompletionRuntimeOverridesDTO.builder()
+        CompletionRuntimeOverridesDTO.CompletionRuntimeOverridesDTOBuilder overrides = (requested == null ? CompletionRuntimeOverridesDTO.builder() : requested.toBuilder())
                 .aiTools(chatTools(project, message, mode));
         switch (mode) {
             case "ALWAYS" -> overrides.instructions(ALWAYS_SEARCH_INSTRUCTIONS).firstToolChoice("required");

@@ -30,6 +30,8 @@ const projectToAgent = (project) => {
     description: project.description || '',
     // how the chat looks: welcome message, suggested questions, theme, colours, disclaimer and branding
     chatSettings: projectAgent.chatSettings || null,
+    // the agent's own model; the chat may use another one chosen on this device
+    completionModelName: projectAgent.completionModel?.name || null,
   };
 };
 

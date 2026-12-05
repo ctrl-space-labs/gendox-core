@@ -12,6 +12,9 @@ pub struct Folders {
     pub folders: Vec<String>,
     pub working_directory: String,
     pub enforcement_available: bool,
+    /// Windows, until it has a write boundary: commands run unrestricted (Ask or Full access).
+    #[serde(default)]
+    pub full_access_available: bool,
 }
 
 #[derive(Clone)]
@@ -28,6 +31,7 @@ pub fn load(path: &Path, home: &Path) -> Result<Folders, String> {
                     "Folder permissions are unreadable. Select folders again in settings."
                 })?;
         settings.enforcement_available = enforcement_available();
+        settings.full_access_available = full_access_available();
         return Ok(settings);
     }
     let working = home.join("Gendox").to_string_lossy().into_owned();
@@ -39,6 +43,7 @@ pub fn load(path: &Path, home: &Path) -> Result<Folders, String> {
         folders: vec![working.clone()],
         working_directory: working,
         enforcement_available: enforcement_available(),
+        full_access_available: full_access_available(),
     })
 }
 
@@ -114,6 +119,10 @@ pub fn grant_directory(path: &Path) -> Result<PathBuf, String> {
     Err("Choose an existing folder with an absolute path.".into())
 }
 
+pub fn full_access_available() -> bool {
+    cfg!(windows)
+}
+
 pub fn enforcement_available() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -141,6 +150,9 @@ pub fn restrict(
     roots: &[PathBuf],
     protected: &[PathBuf],
 ) -> Result<(), String> {
+    if !enforcement_available() && full_access_available() {
+        return Ok(());
+    }
     if !enforcement_available() {
         return Err(
             "Folder write protection is unavailable on this platform. Local commands are disabled."
@@ -222,6 +234,7 @@ mod tests {
             folders: vec![allowed.to_string_lossy().into()],
             working_directory: allowed.to_string_lossy().into(),
             enforcement_available: false,
+            full_access_available: false,
         };
         assert!(resolve_directory(allowed.to_str().unwrap(), &settings)
             .unwrap()

@@ -112,7 +112,7 @@ class CompletionServiceChatTest extends CompletionServiceFixture {
         turn.setResumeToken("token");
         when(completionTurnService.suspend(eq(question), any(), anyList(), eq(1), any())).thenReturn(turn);
 
-        CompletionMessageDTO response = service.getCompletionSearch(question, project, new CompletionListener(true));
+        CompletionMessageDTO response = service.getCompletionSearch(question, project, null, new CompletionListener(true));
 
         assertEquals(1, sentMessages.size());
         assertEquals(CompletionTurn.WAITING_FOR_TOOLS, response.getStatus());
@@ -154,7 +154,7 @@ class CompletionServiceChatTest extends CompletionServiceFixture {
         turn.setIteration(1);
         respondWithAnswer();
 
-        service.resumeCompletionSearch(turn, CompletionListener.none());
+        service.resumeCompletionSearch(turn, null, CompletionListener.none());
 
         List<AiModelMessage> sent = sentMessages.get(0);
         assertEquals("Q:What is new? C:", sent.get(0).getContent());

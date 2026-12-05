@@ -149,3 +149,15 @@ test('tool arguments are shown as lines a person reads', async () => {
   ])
   assert.deepEqual(argumentFields('not json'), [{ label: 'Input', value: 'not json' }])
 })
+test('an agent uses its own mode, else the default; Windows has Full access and no Auto', async () => {
+  const { agentMode, approvalDecision, listedModes } = await moduleOf('preferences.js')
+  const windows = { enforcement_available: false, full_access_available: true }
+  const preferences = { mode: 'ask', agents: { trusted: { mode: 'full' }, macos: { mode: 'auto' } } }
+  assert.equal(agentMode(preferences, windows, 'trusted'), 'full')
+  assert.equal(agentMode(preferences, windows, 'other'), 'ask')
+  assert.equal(agentMode(preferences, windows, 'macos'), 'ask')
+  assert.equal(agentMode(preferences, { enforcement_available: true }, 'trusted'), 'ask')
+  assert.deepEqual(listedModes(windows), ['ask', 'auto', 'full', 'plan'])
+  assert.deepEqual(listedModes({ enforcement_available: true }), ['ask', 'auto', 'plan'])
+  assert.equal(approvalDecision('full'), 'allow')
+})

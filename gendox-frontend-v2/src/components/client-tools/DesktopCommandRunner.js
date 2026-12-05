@@ -3,6 +3,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux'
 import desktopBridge, { isDesktopApp } from 'src/services/desktopBridge'
 import { createCommandRunner } from 'src/utils/clientTools/commandRunner'
 import { readCompletionSession } from 'src/utils/chatCompletionSession'
+import { agentMode } from 'src/utils/clientTools/preferences'
 import {
   commandFinished,
   commandOutput,
@@ -30,7 +31,11 @@ const DesktopCommandRunner = () => {
         chooseFolder: desktopBridge.chooseFolder,
         stop: desktopBridge.stopCommand
       },
-      preferences: () => store.getState().clientDevice.preferences,
+      // the mode of the agent the call's thread is with
+      preferences: call => {
+        const { preferences, folders } = store.getState().clientDevice
+        return { mode: agentMode(preferences, folders, readCompletionSession(call?.threadId).projectId) }
+      },
       isCurrent: call => {
         const turnId = readCompletionSession(call?.threadId).turnId
 

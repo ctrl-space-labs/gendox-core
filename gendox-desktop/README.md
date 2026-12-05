@@ -179,7 +179,10 @@ and its description. Decline returns `{ "declined": true }` to the agent.
 
 The app uses a login shell on macOS/Linux and PowerShell on Windows, in the user's
 `Gendox` folder by default. Profile → Desktop selects the working folder, additional writable folders
-and approval mode: Ask (default), Auto-approve inside permitted folders, or Plan (no local commands).
+and the default approval mode: Ask (default), Auto-approve inside permitted folders, Full access
+(Windows only: no asking, no write boundary) or Plan (no local commands). Each agent can override the
+mode, and its completion model, from the chat beside Send; both are saved per agent in this device's
+preferences (`agents`), and the model goes with each chat request as `completionModelName`.
 Commands run one at a time, with a
 10-minute timeout unless the call sets `timeout_seconds` (at most two hours). The chat shows the output as
 it arrives, the time it has run, and Stop. The result has `exit_code`, `stdout`, `stderr` and `duration_ms`;
@@ -198,8 +201,8 @@ macOS uses Seatbelt and Linux needs `/usr/bin/bwrap`.
 careless command cannot change files outside the allowed folders; a deliberately crafted one may still
 reach the rest of the system. Approving a command (or choosing Auto) is trusting it with everything
 your user account can read and reach.
-Without supported enforcement (including native Windows for now), local execution fails closed.
-Windows/Linux native verification remains deferred.
+Windows has no write boundary yet: Ask runs each approved command unrestricted, Full access runs
+them without asking (the native runner runs them without a boundary, as for Ask), and Auto is unavailable. Linux without `bwrap` fails closed. Windows/Linux native verification remains deferred.
 
 The main page uses the existing client-tool request/result protocol, including readiness,
 acknowledgment and duplicate handling. Bundled child frames and remote pages do not receive

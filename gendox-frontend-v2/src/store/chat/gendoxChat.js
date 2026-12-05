@@ -226,6 +226,10 @@ export const setMessageFeedback = createAsyncThunk(
   }
 )
 
+// the model chosen for the agent in the app's chat, in place of its own; a chat embedded in a website keeps the agent's
+const chosenModel = (state, projectId, iFrameMessageManager) =>
+  iFrameMessageManager?.isEmbedded && !isDesktopApp() ? undefined : state.clientDevice.preferences.agents?.[projectId]?.model
+
 export const sendMessage = createAsyncThunk(
   'gendoxChat/sendMessage',
   async (
@@ -266,7 +270,7 @@ export const sendMessage = createAsyncThunk(
       maxWaitTimeoutMs
     )
 
-    const desktopContext = desktopMessageContext(isDesktopApp(), getState().clientDevice)
+    const desktopContext = desktopMessageContext(isDesktopApp(), getState().clientDevice, projectId)
     if (desktopContext) chatLocalContextResponses = [...chatLocalContextResponses, desktopContext]
     // the website widget (an iframe on another site, not the in-app assistant) says so: the server leaves out
     // the tools it doesn't offer there (web search)
@@ -286,7 +290,8 @@ export const sendMessage = createAsyncThunk(
         : await _streamCompletion({ projectId, organizationId, token, dispatch, getState, chatKey, iFrameMessageManager,
             // Only an embedded chat has a host page to answer CLIENT tools; elsewhere they run as ACTION
             payload: { threadId, value: message, localContexts: chatLocalContextResponses, documentInstanceIds,
-              stream: true, clientToolResults: Boolean(iFrameMessageManager?.isEmbedded), approvals: true } })
+              stream: true, clientToolResults: Boolean(iFrameMessageManager?.isEmbedded), approvals: true,
+              completionModelName: chosenModel(getState(), projectId, iFrameMessageManager) } })
     } catch (error) {
       // the chat shows the failure under the question, with Try again
       return rejectWithValue({ errorCode: error.response?.data?.errorCode, errorMessage: getErrorMessage(error) })
@@ -1094,6 +1099,7 @@ async function _streamCompletion(context) {
           const previousSession = readCompletionSession(threadId)
           saveCompletionSession(threadId, {
             turnId,
+            projectId,
             ...(previousSession.turnId !== turnId ? { dispatchedCalls: [], approvalDecisions: {} } : {}),
             // an anonymous session gets its resume token as the turn starts, so a reload before it waits can answer
             ...(data.resumeToken ? { resumeToken: data.resumeToken } : {})
@@ -1185,7 +1191,8 @@ export const submitClientToolResult = createAsyncThunk(
             role: 'tool',
             toolCallId: result.toolCallId,
             value,
-            stream: true
+            stream: true,
+            completionModelName: chosenModel(getState(), projectId, iFrameMessageManager)
           }
         })
       })

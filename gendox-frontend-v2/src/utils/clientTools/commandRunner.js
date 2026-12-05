@@ -27,7 +27,7 @@ const isValidCall = args =>
 
 /**
  * @param native      the desktop operations: commandStatus, runCommand, chooseFolder, stop
- * @param preferences returns the current preferences ({ mode: 'ask' | 'auto' | 'plan' })
+ * @param preferences returns the preferences for a call's agent ({ mode: 'ask' | 'auto' | 'full' | 'plan' })
  * @param approve     asks the user; resolves to true or false
  * @param changed     told when a command starts or stops, or the allowed folders change
  */
@@ -62,7 +62,7 @@ export function createCommandRunner({ native, preferences, approve, changed, isC
     if (previous?.result) return previous.result
     if (previous?.closed) return APP_CLOSED
 
-    const decision = approvalDecision(preferences().mode)
+    const decision = approvalDecision(preferences(call).mode)
     if (decision === 'decline' || !isCurrent(call)) return { declined: true }
     if (!previous?.known && (decision === 'ask' || call?.requiresApproval)) {
       const allowed = await approve({ executionId, args, call })
@@ -70,14 +70,14 @@ export function createCommandRunner({ native, preferences, approve, changed, isC
     }
 
     // Plan may have been chosen while the user was deciding.
-    if (preferences().mode === 'plan' || !isCurrent(call)) return { declined: true }
+    if (preferences(call).mode === 'plan' || !isCurrent(call)) return { declined: true }
     const result = await runOnce(request, executionId, call)
     // Only the native preflight can identify a specific folder. Shell errors may be about reads or another path.
     if (!result?.permission_required || !result.directory || !isCurrent(call)) return result
 
     const folders = await native.chooseFolder(result.directory)
     changed({ folders })
-    if (!folders?.chosen || preferences().mode === 'plan' || !isCurrent(call)) return { declined: true }
+    if (!folders?.chosen || preferences(call).mode === 'plan' || !isCurrent(call)) return { declined: true }
 
     return runOnce(request, `${executionId}:retry:1`, call)
   }

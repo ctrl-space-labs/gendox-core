@@ -66,7 +66,7 @@ public class AutomationWorker {
             context.setAuthentication(auth);
             SecurityContextHolder.setContext(context);
 
-            subscriptions.validateChatMessage(project, auth, null);
+            subscriptions.validateChatMessage(project, project.getProjectAgent().getCompletionModel(), auth, null);
             Message prompt = new Message();
             prompt.setProjectId(a.getProjectId());
             prompt.setValue(a.getPrompt());
@@ -78,7 +78,7 @@ public class AutomationWorker {
             var saved = messages.createMessage(prompt);
             runs.started(work.runId(), saved.getThreadId(), saved.getId());
             var listener = CompletionListener.none().answeringApprovals(true);
-            completions.getCompletionSearch(saved, project, listener);
+            completions.getCompletionSearch(saved, project, null, listener);
             runs.finish(work.runId(), listener.getWaitingTurn() == null ? "COMPLETED" : "WAITING_FOR_TOOLS");
         } catch (Exception e) {
             log.warn("Automation run {} failed ({})", work.runId(), e.getClass().getSimpleName());

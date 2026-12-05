@@ -35,6 +35,7 @@ import Avatar from 'src/components/ui/Avatar'
 import Spinner from 'src/components/ui/Spinner'
 import ChatTurn from 'src/components/chat/ChatTurn'
 import ChatComposer from 'src/components/chat/ChatComposer'
+import AgentOptions from 'src/components/chat/AgentOptions'
 import ChatSources from 'src/components/chat/ChatSources'
 import ChatDeepThinking from 'src/components/chat/ChatDeepThinking'
 import ClientToolApprovals from 'src/components/client-tools/ClientToolApprovals'
@@ -108,6 +109,7 @@ const greetingTime = () => {
  * @param prefill - text put in the message box, e.g. "In “Returns policy”, "; set again to put it back
  * @param onNewThread, onOpenThread(thread), onClose - what the header buttons and the drawer do
  * @param chatKey - which chat in the store this one shows (several can be on screen at once); see useChatSession
+ * @param agentOptions - the agent's model and approval mode beside Send, chosen per agent on this device
  */
 const Chat = ({
   token,
@@ -129,6 +131,7 @@ const Chat = ({
   onOpenThread,
   onClose,
   mentions = false,
+  agentOptions = false,
   chatKey = MAIN_CHAT
 }) => {
   const dispatch = useDispatch()
@@ -660,6 +663,7 @@ const Chat = ({
           onRemoveAttachment={removeAttachment}
           replacesWaitingTurn={completionStatus === 'WAITING_FOR_TOOLS' && canSend}
           replacesRunningTurn={isBusy && completionStatus !== 'WAITING_FOR_TOOLS' && canSend}
+          options={agentOptions && agent && <AgentOptions agent={agent} organizationId={organizationId} />}
         />
         {note && <p className='gc-note'>{note}</p>}
         {powered && (

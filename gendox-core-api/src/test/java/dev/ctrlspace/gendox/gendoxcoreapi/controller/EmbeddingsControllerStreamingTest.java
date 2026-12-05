@@ -55,6 +55,8 @@ class EmbeddingsControllerStreamingTest {
     final CompletionTurnService turns = mock(CompletionTurnService.class);
     final ChatThreadNamingService naming = mock(ChatThreadNamingService.class);
     final DeepThinkingBatchService deep = mock(DeepThinkingBatchService.class);
+    final SecurityUtils security = mock(SecurityUtils.class);
+    final AiModelService models = mock(AiModelService.class);
     // Background work is collected and run by the test, after the response has started
     final List<Runnable> background = new ArrayList<>();
     final TaskExecutor executor = background::add;
@@ -75,12 +77,12 @@ class EmbeddingsControllerStreamingTest {
         when(contexts.buildContextsFromDocumentIds(any(), any(), anyString())).thenReturn(List.of());
         when(contexts.getImageContentPartsFromLocalContext(any())).thenReturn(List.of());
         when(messages.createMessage(any())).thenReturn(saved);
-        when(completions.getCompletionSearch(eq(saved), eq(project), any(CompletionListener.class)))
-                .thenAnswer(invocation -> answer(invocation.getArgument(2)));
+        when(completions.getCompletionSearch(eq(saved), eq(project), isNull(), any(CompletionListener.class)))
+                .thenAnswer(invocation -> answer(invocation.getArgument(3)));
 
         EmbeddingsController controller = new EmbeddingsController(mock(EmbeddingService.class), mock(TrainingService.class), completions,
                 messages, mock(OrganizationModelKeyService.class), subscriptions, projects, contextConverter, contexts, deep,
-                turns, naming, mock(DocumentSectionService.class), mock(SecurityUtils.class), executor);
+                turns, naming, mock(DocumentSectionService.class), security, executor, models);
         mvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
@@ -102,8 +104,8 @@ class EmbeddingsControllerStreamingTest {
                 .andExpect(jsonPath("$.status").doesNotExist())
                 .andExpect(jsonPath("$.resumeToken").doesNotExist());
 
-        verify(subscriptions).validateChatMessage(eq(project), any(), anyString());
-        verify(completions).getCompletionSearch(eq(saved), eq(project),
+        verify(subscriptions).validateChatMessage(eq(project), any(), any(), anyString());
+        verify(completions).getCompletionSearch(eq(saved), eq(project), isNull(),
                 argThat(listener -> !(listener instanceof SseCompletionListener) && !listener.waitsForClientTools()));
         // only the naming of the new thread runs in the background
         assertEquals(1, background.size());
@@ -170,8 +172,8 @@ class EmbeddingsControllerStreamingTest {
                 .andExpect(content().string(containsString("event:start")))
                 .andExpect(content().string(containsString("event:delta")))
                 .andExpect(content().string(containsString("event:done")));
-        verify(subscriptions).validateChatMessage(eq(project), any(), anyString());
-        verify(completions).getCompletionSearch(eq(saved), eq(project),
+        verify(subscriptions).validateChatMessage(eq(project), any(), any(), anyString());
+        verify(completions).getCompletionSearch(eq(saved), eq(project), isNull(),
                 argThat(listener -> listener instanceof SseCompletionListener && listener.waitsForClientTools()));
     }
 
@@ -186,8 +188,8 @@ class EmbeddingsControllerStreamingTest {
 
         mvc.perform(asyncDispatch(result))
                 .andExpect(content().string(containsString("\"resumeToken\":\"start-token\"")));
-        verify(subscriptions).validateChatMessage(eq(project), any(), anyString());
-        verify(completions).getCompletionSearch(eq(saved), eq(project),
+        verify(subscriptions).validateChatMessage(eq(project), any(), any(), anyString());
+        verify(completions).getCompletionSearch(eq(saved), eq(project), isNull(),
                 argThat(listener -> "start-token".equals(listener.getResumeToken())));
     }
 
@@ -212,8 +214,8 @@ class EmbeddingsControllerStreamingTest {
                 .andExpect(jsonPath("$.status").value("WAITING_FOR_TOOLS"));
 
         verify(messages, never()).createMessage(any());
-        verify(completions, never()).getCompletionSearch(any(), any(), any());
-        verify(completions, never()).resumeCompletionSearch(any(), any());
+        verify(completions, never()).getCompletionSearch(any(), any(), any(), any());
+        verify(completions, never()).resumeCompletionSearch(any(), any(), any());
     }
 
     @Test
@@ -222,7 +224,7 @@ class EmbeddingsControllerStreamingTest {
         turn.setUserMessageId(saved.getId());
         when(turns.saveResult(eq(threadId), eq("call"), eq("done"), eq(projectId), any())).thenReturn(Optional.of(turn));
         when(messages.getMessageById(saved.getId())).thenReturn(saved);
-        when(completions.resumeCompletionSearch(eq(turn), any())).thenReturn(CompletionMessageDTO.builder().threadId(threadId).build());
+        when(completions.resumeCompletionSearch(eq(turn), isNull(), any())).thenReturn(CompletionMessageDTO.builder().threadId(threadId).build());
 
         mvc.perform(post("/messages/completions").param("projectId", projectId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -230,13 +232,13 @@ class EmbeddingsControllerStreamingTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.threadId").value(threadId.toString()));
 
-        verify(completions).resumeCompletionSearch(eq(turn), argThat(CompletionListener::waitsForClientTools));
+        verify(completions).resumeCompletionSearch(eq(turn), isNull(), argThat(CompletionListener::waitsForClientTools));
         verify(messages, never()).createMessage(any());
     }
 
     @Test
     void aStreamedTurnThatFailsIsSavedAsFailed() throws Exception {
-        when(completions.getCompletionSearch(eq(saved), eq(project), any(CompletionListener.class)))
+        when(completions.getCompletionSearch(eq(saved), eq(project), isNull(), any(CompletionListener.class)))
                 .thenThrow(new RuntimeException("model unavailable"));
 
         MvcResult result = mvc.perform(post("/messages/completions").param("projectId", projectId.toString())
@@ -252,7 +254,7 @@ class EmbeddingsControllerStreamingTest {
 
     @Test
     void aTurnAnsweredAsJsonThatFailsIsSavedAsFailed() throws Exception {
-        when(completions.getCompletionSearch(eq(saved), eq(project), any(CompletionListener.class)))
+        when(completions.getCompletionSearch(eq(saved), eq(project), isNull(), any(CompletionListener.class)))
                 .thenThrow(new RuntimeException("model unavailable"));
 
         assertThrows(Exception.class, () -> mvc.perform(post("/messages/completions").param("projectId", projectId.toString())
@@ -270,7 +272,31 @@ class EmbeddingsControllerStreamingTest {
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.jobExecutionId").value(77));
 
-        verify(completions, never()).getCompletionSearch(any(), any(), any());
+        verify(completions, never()).getCompletionSearch(any(), any(), any(), any());
         assertEquals(1, background.size());
+    }
+
+    @Test
+    void aMemberChatsWithTheModelChosenInTheChat() throws Exception {
+        when(security.hasAuthority("OP_READ_DOCUMENT", "getRequestedProjectsFromRequestParams")).thenReturn(true);
+        AiModel chosen = new AiModel();
+        when(models.getByName("GPT-5-MINI", project.getOrganizationId())).thenReturn(chosen);
+
+        mvc.perform(post("/messages/completions").param("projectId", projectId.toString())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"value\":\"question\",\"completionModelName\":\"GPT-5-MINI\"}"));
+
+        verify(completions).getCompletionSearch(eq(saved), eq(project),
+                argThat(overrides -> "GPT-5-MINI".equals(overrides.getCompletionModelName())), any(CompletionListener.class));
+        // the message limit is the chosen model's: a model on Gendox's key gets a smaller share
+        verify(subscriptions).canSendMessage(project.getOrganizationId(), chosen);
+    }
+
+    @Test
+    void aVisitorOfAPublicAgentChatsWithTheAgentsModel() throws Exception {
+        mvc.perform(post("/messages/completions").param("projectId", projectId.toString())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"value\":\"question\",\"completionModelName\":\"GPT-5-MINI\"}"))
+                .andExpect(status().isOk());
+
+        verify(completions).getCompletionSearch(eq(saved), eq(project), isNull(), any(CompletionListener.class));
     }
 }

@@ -36,6 +36,8 @@ public class CompletionRequestDTO {
     @JsonSetter(nulls = Nulls.SKIP)
     private boolean approvals = false;
     private UUID threadId;
+    // A completion model the organization can use, in place of the agent's for this turn (the user's choice in the chat)
+    private String completionModelName;
 
     /** @deprecated Use the standard completion flow with stream=true. */
     @Deprecated

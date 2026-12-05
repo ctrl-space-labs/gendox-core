@@ -41,8 +41,10 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.MessageLocalContext;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Project;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionMessageDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionRequestDTO;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionRuntimeOverridesDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionStatusDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.CompletionTurn;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.AiModelService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.ChatThreadNamingService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.CompletionListener;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.CompletionTurnService;
@@ -83,6 +85,7 @@ public class EmbeddingsController {
     private DocumentSectionService documentSectionService;
     private SecurityUtils securityUtils;
     private TaskExecutor taskExecutor;
+    private AiModelService aiModelService;
 
     // Identifies an anonymous chat session when it answers or checks a waiting turn
     private static final String COMPLETION_TOKEN_HEADER = "X-Gendox-Completion-Token";
@@ -106,7 +109,8 @@ public class EmbeddingsController {
                                 ChatThreadNamingService chatThreadNamingService,
                                 DocumentSectionService documentSectionService,
                                 SecurityUtils securityUtils,
-                                @Qualifier("taskExecutor") TaskExecutor taskExecutor) {
+                                @Qualifier("taskExecutor") TaskExecutor taskExecutor,
+                                AiModelService aiModelService) {
         this.embeddingService = embeddingService;
         this.trainingService = trainingService;
         this.completionService = completionService;
@@ -122,6 +126,7 @@ public class EmbeddingsController {
         this.documentSectionService = documentSectionService;
         this.securityUtils = securityUtils;
         this.taskExecutor = taskExecutor;
+        this.aiModelService = aiModelService;
     }
 
 
@@ -220,7 +225,10 @@ public class EmbeddingsController {
         }
 
         Project project = projectService.getProjectById(UUID.fromString(projectId));
-        subscriptionValidationService.validateChatMessage(project, authentication, request.getRemoteAddr());
+        CompletionRuntimeOverridesDTO overrides = requestedOverrides(completionRequestDTO);
+        AiModel completionModel = overrides == null ? project.getProjectAgent().getCompletionModel()
+                : aiModelService.getByName(overrides.getCompletionModelName(), project.getOrganizationId());
+        subscriptionValidationService.validateChatMessage(project, completionModel, authentication, request.getRemoteAddr());
 
         Message message = new Message();
         message.setValue(completionRequestDTO.getValue());
@@ -270,8 +278,19 @@ public class EmbeddingsController {
 
         return respond(completionRequestDTO.isStream(), completionRequestDTO.isClientToolResults(), completionRequestDTO.isApprovals(), savedMessage, listener -> {
             cancelled.forEach(listener::onMessage);
-            return completionService.getCompletionSearch(savedMessage, project, listener);
+            return completionService.getCompletionSearch(savedMessage, project, overrides, listener);
         });
+    }
+
+    /**
+     * The model the user chose in the chat, in place of the agent's. A visitor of a public agent chats with the agent's own.
+     */
+    private CompletionRuntimeOverridesDTO requestedOverrides(CompletionRequestDTO request) throws IOException {
+        if (request.getCompletionModelName() == null
+                || !securityUtils.hasAuthority("OP_READ_DOCUMENT", "getRequestedProjectsFromRequestParams")) {
+            return null;
+        }
+        return CompletionRuntimeOverridesDTO.builder().completionModelName(request.getCompletionModelName()).build();
     }
 
     /**
@@ -288,7 +307,8 @@ public class EmbeddingsController {
 
         CompletionTurn turn = resumed.get();
         Message question = messageService.getMessageById(turn.getUserMessageId());
-        return respond(toolResult.isStream(), true, true, question, listener -> completionService.resumeCompletionSearch(turn, listener));
+        CompletionRuntimeOverridesDTO overrides = requestedOverrides(toolResult);
+        return respond(toolResult.isStream(), true, true, question, listener -> completionService.resumeCompletionSearch(turn, overrides, listener));
     }
 
     @PreAuthorize("(@securityUtils.hasAuthority('OP_READ_DOCUMENT', 'getRequestedThreadIdFromPathVariable') && @securityUtils.hasThreadMemberAccess(#threadId)) || @securityUtils.isPublicThread(#threadId)")

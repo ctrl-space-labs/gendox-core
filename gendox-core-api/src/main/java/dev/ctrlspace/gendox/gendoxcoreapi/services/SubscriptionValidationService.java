@@ -278,8 +278,8 @@ public class SubscriptionValidationService {
 
 
     /** Applies the same message and rate limits to interactive and scheduled chat. */
-    public void validateChatMessage(Project project, Authentication authentication, String requestIP) throws GendoxException {
-        if (!canSendMessage(project.getOrganizationId(), project.getProjectAgent().getCompletionModel())) {
+    public void validateChatMessage(Project project, AiModel completionModel, Authentication authentication, String requestIP) throws GendoxException {
+        if (!canSendMessage(project.getOrganizationId(), completionModel)) {
             throw new GendoxException("MAX_MESSAGES_EXCEED", "Maximum messages limit exceeded", HttpStatus.BAD_REQUEST);
         }
         validateRateLimits(authentication, requestIP, organizationPlanService.getActiveOrganizationPlan(project.getOrganizationId()));
