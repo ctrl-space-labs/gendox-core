@@ -50,6 +50,8 @@ Two files per topic, no more: **the original, which never changes, and the curre
 
 - [Gendox CLI and terminal chat — #606](.ai/gendox-cli-2026-12-04.md) — implemented on branch `codex/gendox-cli`: chat in the terminal's scrollback, `ask`, background jobs, device-code sign-in. Native platform verification and Windows local command support remain open. Self-contained: it replaces the [original 2026-11-26 plan](.ai/gendox-cli-2026-11-26.md), which is kept unchanged.
 
+- [Releases and distribution of the desktop app and CLI — #614](.ai/app-releases-2026-12-05.md) — planned, nothing implemented. One version for everything; signed in `desktop-build.yml` on a version tag with credentials only in GitHub secrets; GitHub Releases behind `dl.gendox.dev` redirects; stable, beta and alpha channels; install scripts, a Homebrew tap, winget and Scoop. The plan as first written.
+
 - [Gendox as an agentic platform — roadmap](.ai/agentic-platform-roadmap-2026-11-10.md) — the workstreams, their order and status; each task gets its own plan before code is written. Implemented plans are removed and what remains of them lives here, including the desktop and mobile apps (CLIENT-2, CLIENT-3) and secrets at rest (SEC-1).
 
 - [Web search tool for agents — #599](.ai/issue-599-web-search-2026-11-29.md) — implemented on branch `feature-599-web-search`, not committed. Perplexity and Brave behind one interface, a per-agent switch and provider (default on, Perplexity), offered per channel from one rule (widget off for now), keys like Firecrawl's connector, searches counted in the audit log.
