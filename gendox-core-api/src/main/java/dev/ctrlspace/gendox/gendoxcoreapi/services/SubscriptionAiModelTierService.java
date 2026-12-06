@@ -1,8 +1,10 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiModel;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.SubscriptionAiModelTierRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -33,9 +35,15 @@ public class SubscriptionAiModelTierService {
         return hasAccessToModelTier(subscriptionPlanId, model.getModelTierType().getId());
     }
 
-
-
-
-
-
+    public void validateCompletionModel(UUID organizationId, AiModel model) throws GendoxException {
+        if (!Boolean.TRUE.equals(model.getIsActive())) {
+            throw new GendoxException("INACTIVE_COMPLETION_MODEL", "The selected completion model is inactive", HttpStatus.FORBIDDEN);
+        }
+        if (model.getAiModelType() == null || !"COMPLETION_MODEL".equals(model.getAiModelType().getName())) {
+            throw new GendoxException("INVALID_COMPLETION_MODEL", "The selected model does not support completions", HttpStatus.BAD_REQUEST);
+        }
+        if (!hasAccessToModel(organizationId, model)) {
+            throw new GendoxException("NO_ACCESS_TO_COMPLETION_MODEL", "The subscription does not allow the selected completion model", HttpStatus.FORBIDDEN);
+        }
+    }
 }

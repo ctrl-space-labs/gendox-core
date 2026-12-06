@@ -57,6 +57,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.services.MessageLocalContextService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.MessageService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.OrganizationModelKeyService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.ProjectService;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.SubscriptionAiModelTierService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.SubscriptionValidationService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.TrainingService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
@@ -86,6 +87,7 @@ public class EmbeddingsController {
     private SecurityUtils securityUtils;
     private TaskExecutor taskExecutor;
     private AiModelService aiModelService;
+    private final SubscriptionAiModelTierService subscriptionAiModelTierService;
 
     // Identifies an anonymous chat session when it answers or checks a waiting turn
     private static final String COMPLETION_TOKEN_HEADER = "X-Gendox-Completion-Token";
@@ -110,7 +112,8 @@ public class EmbeddingsController {
                                 DocumentSectionService documentSectionService,
                                 SecurityUtils securityUtils,
                                 @Qualifier("taskExecutor") TaskExecutor taskExecutor,
-                                AiModelService aiModelService) {
+                                AiModelService aiModelService,
+                                SubscriptionAiModelTierService subscriptionAiModelTierService) {
         this.embeddingService = embeddingService;
         this.trainingService = trainingService;
         this.completionService = completionService;
@@ -127,6 +130,7 @@ public class EmbeddingsController {
         this.securityUtils = securityUtils;
         this.taskExecutor = taskExecutor;
         this.aiModelService = aiModelService;
+        this.subscriptionAiModelTierService = subscriptionAiModelTierService;
     }
 
 
@@ -218,22 +222,22 @@ public class EmbeddingsController {
                                                                     Authentication authentication,
                                                                     HttpServletRequest request) throws Exception {
 
-        securityUtils.requireThreadInProject(completionRequestDTO.getThreadId(), UUID.fromString(projectId));
-        securityUtils.requireDocumentsInProject(completionRequestDTO.getDocumentInstanceIds(), UUID.fromString(projectId), completionRequestDTO.getThreadId());
+        UUID requestedProjectId = UUID.fromString(projectId);
+        securityUtils.requireThreadInProject(completionRequestDTO.getThreadId(), requestedProjectId);
+        securityUtils.requireDocumentsInProject(completionRequestDTO.getDocumentInstanceIds(), requestedProjectId, completionRequestDTO.getThreadId());
         if (TOOL_ROLE.equals(completionRequestDTO.getRole())) {
-            return postToolResult(completionRequestDTO, UUID.fromString(projectId), request);
+            return postToolResult(completionRequestDTO, requestedProjectId, request);
         }
 
-        Project project = projectService.getProjectById(UUID.fromString(projectId));
-        CompletionRuntimeOverridesDTO overrides = requestedOverrides(completionRequestDTO);
-        AiModel completionModel = overrides == null ? project.getProjectAgent().getCompletionModel()
-                : aiModelService.getByName(overrides.getCompletionModelName(), project.getOrganizationId());
-        subscriptionValidationService.validateChatMessage(project, completionModel, authentication, request.getRemoteAddr());
+        Project project = projectService.getProjectById(requestedProjectId);
+        // The legacy batch job always uses the agent's model.
+        CompletionRuntimeOverridesDTO overrides = completionRequestDTO.isDeepThinking() ? null : requestedOverrides(completionRequestDTO);
+        validateCompletionRequest(project, overrides, authentication, request.getRemoteAddr());
 
         Message message = new Message();
         message.setValue(completionRequestDTO.getValue());
         message.setThreadId(completionRequestDTO.getThreadId());
-        message.setProjectId(UUID.fromString(projectId));
+        message.setProjectId(requestedProjectId);
         List<MessageLocalContext> contexts = new ArrayList<>();
         // 1) contexts from request body
         contexts.addAll(
@@ -286,11 +290,25 @@ public class EmbeddingsController {
      * The model the user chose in the chat, in place of the agent's. A visitor of a public agent chats with the agent's own.
      */
     private CompletionRuntimeOverridesDTO requestedOverrides(CompletionRequestDTO request) throws IOException {
-        if (request.getCompletionModelName() == null
+        if (request.getCompletionModelName() == null || request.getCompletionModelName().isBlank()
                 || !securityUtils.hasAuthority("OP_READ_DOCUMENT", "getRequestedProjectsFromRequestParams")) {
             return null;
         }
         return CompletionRuntimeOverridesDTO.builder().completionModelName(request.getCompletionModelName()).build();
+    }
+
+    private void validateCompletionRequest(Project project, CompletionRuntimeOverridesDTO overrides,
+                                           Authentication authentication, String requestIP) throws GendoxException {
+        UUID organizationId = project.getOrganizationId();
+        AiModel model = overrides == null ? project.getProjectAgent().getCompletionModel() : chosenModel(organizationId, overrides);
+        subscriptionValidationService.validateChatMessage(project, model, authentication, requestIP);
+    }
+
+    /** The model chosen in the chat: an active completion model the organization's plan allows. */
+    private AiModel chosenModel(UUID organizationId, CompletionRuntimeOverridesDTO overrides) throws GendoxException {
+        AiModel model = aiModelService.getByName(overrides.getCompletionModelName(), organizationId);
+        subscriptionAiModelTierService.validateCompletionModel(organizationId, model);
+        return model;
     }
 
     /**
@@ -299,6 +317,11 @@ public class EmbeddingsController {
      */
     private ResponseEntity<?> postToolResult(CompletionRequestDTO toolResult, UUID projectId, HttpServletRequest request) throws Exception {
         String resumeToken = request.getHeader(COMPLETION_TOKEN_HEADER);
+        // The turn already passed the message limits; only a model chosen now is checked, before the result is saved
+        CompletionRuntimeOverridesDTO overrides = requestedOverrides(toolResult);
+        if (overrides != null) {
+            chosenModel(projectService.getProjectById(projectId).getOrganizationId(), overrides);
+        }
         Optional<CompletionTurn> resumed = completionTurnService.saveResult(toolResult.getThreadId(), toolResult.getToolCallId(),
                 toolResult.getValue(), projectId, resumeToken);
         if (resumed.isEmpty()) {
@@ -307,7 +330,6 @@ public class EmbeddingsController {
 
         CompletionTurn turn = resumed.get();
         Message question = messageService.getMessageById(turn.getUserMessageId());
-        CompletionRuntimeOverridesDTO overrides = requestedOverrides(toolResult);
         return respond(toolResult.isStream(), true, true, question, listener -> completionService.resumeCompletionSearch(turn, overrides, listener));
     }
 

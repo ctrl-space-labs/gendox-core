@@ -374,8 +374,8 @@ public class SubscriptionValidationService {
     private ConsumptionProbe validateRateLimits(Authentication authentication, String requestIP, OrganizationPlan plan) throws GendoxException {
         String bucketKey = requestIP;
         int requests = plan.getApiRateLimit().getPublicCompletionsPerMinute();
-        if (authentication != null) {
-            bucketKey = ((UserProfile) authentication.getPrincipal()).getId();
+        if (authentication != null && authentication.getPrincipal() instanceof UserProfile userProfile) {
+            bucketKey = userProfile.getId();
             requests = plan.getApiRateLimit().getCompletionsPerMinute();
         }
 

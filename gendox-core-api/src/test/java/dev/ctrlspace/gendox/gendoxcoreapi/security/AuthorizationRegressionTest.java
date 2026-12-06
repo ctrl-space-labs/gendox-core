@@ -120,7 +120,8 @@ class AuthorizationRegressionTest {
         EmbeddingsController c = guarded(EmbeddingsController.class, new EmbeddingsController(
                 mock(EmbeddingService.class), mock(TrainingService.class), mock(CompletionService.class), messages,
                 mock(OrganizationModelKeyService.class), limits, projects, converter, local,
-                mock(DeepThinkingBatchService.class), turns, mock(ChatThreadNamingService.class), mock(DocumentSectionService.class), security, Runnable::run, mock(AiModelService.class)));
+                mock(DeepThinkingBatchService.class), turns, mock(ChatThreadNamingService.class), mock(DocumentSectionService.class),
+                security, Runnable::run, mock(AiModelService.class), mock(SubscriptionAiModelTierService.class)));
         UUID victimThread = UUID.randomUUID();
         CompletionRequestDTO dto = new CompletionRequestDTO();
         dto.setThreadId(victimThread);
@@ -139,7 +140,8 @@ class AuthorizationRegressionTest {
                 mock(EmbeddingService.class), mock(TrainingService.class), mock(CompletionService.class), messages,
                 mock(OrganizationModelKeyService.class), mock(SubscriptionValidationService.class), projects,
                 mock(MessageLocalContextConverter.class), local, mock(DeepThinkingBatchService.class), turns,
-                mock(ChatThreadNamingService.class), mock(DocumentSectionService.class), security, Runnable::run, mock(AiModelService.class)));
+                mock(ChatThreadNamingService.class), mock(DocumentSectionService.class), security, Runnable::run,
+                mock(AiModelService.class), mock(SubscriptionAiModelTierService.class)));
         CompletionRequestDTO dto = new CompletionRequestDTO();
         dto.setValue("read attachment");
         dto.setDocumentInstanceIds(List.of(UUID.randomUUID()));
@@ -538,7 +540,8 @@ class AuthorizationRegressionTest {
         return new EmbeddingsController(embeddings, mock(TrainingService.class), mock(CompletionService.class), messages,
                 mock(OrganizationModelKeyService.class), mock(SubscriptionValidationService.class), projects,
                 mock(MessageLocalContextConverter.class), mock(MessageLocalContextService.class), mock(DeepThinkingBatchService.class),
-                mock(CompletionTurnService.class), mock(ChatThreadNamingService.class), mock(DocumentSectionService.class), security, Runnable::run, mock(AiModelService.class));
+                mock(CompletionTurnService.class), mock(ChatThreadNamingService.class), mock(DocumentSectionService.class),
+                security, Runnable::run, mock(AiModelService.class), mock(SubscriptionAiModelTierService.class));
     }
 
     @Test

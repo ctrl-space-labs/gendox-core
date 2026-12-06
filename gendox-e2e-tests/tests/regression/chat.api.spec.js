@@ -26,6 +26,19 @@ test.describe('Chat persistence and retrieval', { tag: '@p1' }, () => {
         expect(stored.find(m => m.role === 'assistant').value).toContain('MOCK GEMINI RESPONSE');
     });
 
+    test('chat accepts a completion model override and rejects an embedding model', async ({ api, workspace: w }) => {
+        const { projectAgent } = await json(await call(api, w, 'get', projectPath(w)));
+        const answer = await complete(api, w, 'Say hello', { completionModelName: projectAgent.completionModel.name });
+        const stored = await messages(api, w, answer.threadId);
+        expect(stored.some(m => m.role === 'assistant' && m.value?.includes('MOCK GEMINI RESPONSE'))).toBe(true);
+
+        const denied = await call(api, w, 'post', `/messages/completions?projectId=${w.projectId}`, {
+            value: 'Say hello', completionModelName: projectAgent.semanticSearchModel.name,
+        });
+        expect(denied.status()).toBe(400);
+        expect((await denied.json()).errorCode).toBe('INVALID_COMPLETION_MODEL');
+    });
+
     test('rename and delete a persisted thread', async ({ api, workspace: w }) => {
         const answer = await complete(api, w, 'Thread to rename');
         const path = `/organizations/${w.organizationId}/threads/${answer.threadId}`;
