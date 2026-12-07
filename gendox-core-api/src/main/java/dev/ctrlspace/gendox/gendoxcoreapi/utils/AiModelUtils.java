@@ -74,15 +74,20 @@ public class AiModelUtils {
         CompletionResponse response = adapter.askCompletion(messages, agentRole, aiModel, params, apiKey, tools, toolChoice, responseJsonSchema, deltas);
 
         Usage usage = response == null ? null : response.getUsage();
+        // "length" means the answer was cut at the token limit
+        String finishReason = response == null || response.getChoices() == null || response.getChoices().isEmpty()
+                ? null : response.getChoices().getFirst().getFinishReason();
         if (usage == null) {
-            logger.info("Received completion response from {} in {} ms", aiModel.getModel(), System.currentTimeMillis() - start);
+            logger.info("Received completion response from {} in {} ms. Finish reason: {}", aiModel.getModel(),
+                    System.currentTimeMillis() - start, finishReason);
         } else {
-            logger.info("Received completion response from {} in {} ms. Input tokens: {} (cached {}), output tokens: {} (reasoning {})",
+            logger.info("Received completion response from {} in {} ms. Input tokens: {} (cached {}), output tokens: {} (reasoning {}), finish reason: {}",
                     aiModel.getModel(), System.currentTimeMillis() - start,
                     usage.getPromptTokens(),
                     Optional.ofNullable(usage.getPromptTokensDetail()).map(Usage.PromptTokensDetail::getCachedTokens).orElse(0),
                     usage.getCompletionTokens(),
-                    Optional.ofNullable(usage.getCompletionTokensDetail()).map(Usage.CompletionTokensDetails::getReasoningTokens).orElse(0));
+                    Optional.ofNullable(usage.getCompletionTokensDetail()).map(Usage.CompletionTokensDetails::getReasoningTokens).orElse(0),
+                    finishReason);
         }
         return response;
     }

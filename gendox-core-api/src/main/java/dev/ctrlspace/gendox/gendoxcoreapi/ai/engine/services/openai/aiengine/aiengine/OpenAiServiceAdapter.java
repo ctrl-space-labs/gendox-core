@@ -307,21 +307,24 @@ public class OpenAiServiceAdapter implements AiModelApiAdapterService {
         // for openai, completion tokens include the reasoning tokens
         normalizeVllmCacheHits(completionResponse.getUsage());
 
-        // for gemini, the reasoning tokens are total_tokens - prompt_tokens - completion_tokens
-        if (aiModel.getModel().contains("gemini")) {
-            completionResponse.getUsage().setCompletionTokensDetail(new Usage.CompletionTokensDetails());
-            completionResponse.getUsage().getCompletionTokensDetail().setReasoningTokens(
-                    completionResponse.getUsage().getTotalTokens()
-                            - completionResponse.getUsage().getPromptTokens()
-                            - completionResponse.getUsage().getCompletionTokens()
-            );
-            completionResponse.getUsage().setCompletionTokens(
-                    completionResponse.getUsage().getCompletionTokens()
-                    +completionResponse.getUsage().getCompletionTokensDetail().getReasoningTokens());
-
+        // By provider, not model name: a tuned Vertex endpoint's name need not say "gemini"
+        if (GOOGLE_PROVIDERS.contains(providerName)) {
+            addGoogleReasoningTokens(completionResponse.getUsage());
         }
 
         return completionResponse;
+    }
+
+    /** Google leaves thinking out of completion_tokens; it is total_tokens - prompt_tokens - completion_tokens. */
+    private static void addGoogleReasoningTokens(Usage usage) {
+        if (usage == null || usage.getTotalTokens() == null || usage.getPromptTokens() == null
+                || usage.getCompletionTokens() == null) {
+            return;
+        }
+        int reasoningTokens = Math.max(0, usage.getTotalTokens() - usage.getPromptTokens() - usage.getCompletionTokens());
+        usage.setCompletionTokensDetail(new Usage.CompletionTokensDetails());
+        usage.getCompletionTokensDetail().setReasoningTokens(reasoningTokens);
+        usage.setCompletionTokens(usage.getCompletionTokens() + reasoningTokens);
     }
 
     private static void upsertSystemPrompt(List<AiModelMessage> messages, String agentRole) {
