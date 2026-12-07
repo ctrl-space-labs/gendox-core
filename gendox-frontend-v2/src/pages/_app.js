@@ -32,6 +32,12 @@ const App = props => {
   // By default it is PKCE, for /embed pages it is IFrameAuthProvider
   const authProviderOption = pageConfig?.authProviderOption ?? 'PKCEAuthProvider'
 
+  // Not in embeds: the chat runs inside other websites, where Gendox's own tags don't belong,
+  // and the gtag linker would add `_gl` to every link a visitor clicks in an answer.
+  const showAnalytics =
+    authProviderOption !== 'IFrameAuthProvider' &&
+    Boolean(process.env.NEXT_PUBLIC_GTAG_ID || process.env.NEXT_PUBLIC_META_PIXEL_ID)
+
   return (
     <Provider store={store}>
       <Head>
@@ -43,9 +49,7 @@ const App = props => {
       <IFrameMessageManagerProvider>
         <AuthProvider option={authProviderOption}>
           <ClientToolsProvider>
-            {(process.env.NEXT_PUBLIC_GTAG_ID || process.env.NEXT_PUBLIC_META_PIXEL_ID) && (
-              <OptionalAnalyticsTracking />
-            )}
+            {showAnalytics && <OptionalAnalyticsTracking />}
             <OrganizationProjectGuard authProviderOption={authProviderOption} pageConfig={pageConfig}>
               <RouteHandler routeType={routeType}>{getLayout(<Component {...pageProps} />)}</RouteHandler>
             </OrganizationProjectGuard>
