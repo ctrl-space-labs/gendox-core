@@ -91,8 +91,8 @@ public class S3BucketIntegrationUpdateService implements IntegrationUpdateServic
         String bucketName = extractJsonValue(messageBody, S3BucketIntegrationConstants.OBJECT_ROOT_BUCKET_NAME);
         String objectKey = extractJsonValue(messageBody, S3BucketIntegrationConstants.OBJECT_ROOT_KEY);
 
-        if (S3BucketIntegrationConstants.EVENT_PUT_DOCUMENT.equals(event)) {
-            logger.info("Detected file upload event for objectKey: {}", objectKey);
+        if (event.startsWith(S3BucketIntegrationConstants.EVENT_OBJECT_CREATED_PREFIX)) {
+            logger.info("Detected file upload event {} for objectKey: {}", event, objectKey);
             fileList.add(convertToMultipartFile(bucketName, objectKey));
         } else if (S3BucketIntegrationConstants.EVENT_DELETE_DOCUMENT.equals(event)) {
             logger.info("Detected file deletion event for objectKey: {}", objectKey);

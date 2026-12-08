@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -90,9 +91,10 @@ public class DocumentUtils {
         createLocalFileDirectory(filePathPrefix);
 
         WritableResource writableResource = (WritableResource) resourceLoader.getResource(fullFilePath);
-        try (OutputStream outputStream = writableResource.getOutputStream()) {
-            byte[] bytes = file.getBytes();
-            outputStream.write(bytes);
+        // copy in small blocks: a book of hundreds of MB must not be held in memory at once
+        try (InputStream in = file.getInputStream();
+             OutputStream outputStream = writableResource.getOutputStream()) {
+            in.transferTo(outputStream);
         }
         return fullFilePath;
     }

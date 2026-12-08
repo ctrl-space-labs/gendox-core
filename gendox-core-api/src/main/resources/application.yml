@@ -227,6 +227,11 @@ gendox:
     max_completion_limit: 5
     # tool rounds a completion may take before it must answer (deep thinking: 20)
     max-tool-iterations: 12
+    # a completion the provider answers with 429 or 5xx is sent again, after 5 s and then 15 s;
+    # a streamed one is not, its tokens may already be on the screen
+    completion-retry:
+      attempts: 3
+      delay-ms: 5000
   artifacts:
     # characters one artifact version may hold
     max-content-length: 200000

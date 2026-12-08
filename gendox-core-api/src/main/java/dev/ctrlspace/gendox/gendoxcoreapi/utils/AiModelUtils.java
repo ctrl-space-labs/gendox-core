@@ -18,8 +18,11 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +39,14 @@ public class AiModelUtils {
 
     @Autowired
     private List<DecisionModelApiAdapter> decisionModelApiAdapters;
+
+    // calls in all, the first one included
+    @Value("${gendox.agents.completion-retry.attempts:3}")
+    private int completionRetryAttempts = 3;
+
+    // the wait before the second call, three times longer before each one after it
+    @Value("${gendox.agents.completion-retry.delay-ms:5000}")
+    private long completionRetryDelayMs = 5000;
 
     public AiModelApiAdapterService getAiModelApiAdapterImpl(String apiTypeName) throws GendoxException {
         for (AiModelApiAdapterService aiModelApiAdapterService : aiModelApiAdapterServices) {
@@ -71,7 +82,8 @@ public class AiModelUtils {
                 messages.size(), tools == null ? 0 : tools.size());
 
         long start = System.currentTimeMillis();
-        CompletionResponse response = adapter.askCompletion(messages, agentRole, aiModel, params, apiKey, tools, toolChoice, responseJsonSchema, deltas);
+        CompletionResponse response = askWithRetry(aiModel, deltas != null, completionRetryAttempts, completionRetryDelayMs,
+                () -> adapter.askCompletion(messages, agentRole, aiModel, params, apiKey, tools, toolChoice, responseJsonSchema, deltas));
 
         Usage usage = response == null ? null : response.getUsage();
         // "length" means the answer was cut at the token limit
@@ -90,6 +102,43 @@ public class AiModelUtils {
                     finishReason);
         }
         return response;
+    }
+
+    @FunctionalInterface
+    interface CompletionCall {
+        CompletionResponse ask() throws GendoxException;
+    }
+
+    /**
+     * A busy or failing provider (429, 5xx) often answers the same request a moment later. A streamed
+     * completion is not sent again: its first tokens may already be on the user's screen.
+     * Static, so a mocked AiModelUtils whose askCompletion calls the real method still sends the request.
+     */
+    static CompletionResponse askWithRetry(AiModel aiModel, boolean streamed, int attempts, long delayMs,
+                                           CompletionCall call) throws GendoxException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return call.ask();
+            } catch (RestClientResponseException e) {
+                if (streamed || attempt >= attempts || !isTransient(e.getStatusCode())) {
+                    throw e;
+                }
+                long waitMs = delayMs * (long) Math.pow(3, attempt - 1);
+                logger.warn("Completion from {} failed with {}; call {} of {} in {} ms",
+                        aiModel.getModel(), e.getStatusCode().value(), attempt + 1, attempts, waitMs);
+                try {
+                    Thread.sleep(waitMs);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private static boolean isTransient(HttpStatusCode status) {
+        int code = status.value();
+        return code == 429 || code == 500 || code == 502 || code == 503 || code == 504;
     }
 
     public EmbeddingResponse askEmbedding(EmbeddingMessage message, AiModel aiModel, String apiKey) throws GendoxException {
