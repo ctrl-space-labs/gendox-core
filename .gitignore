@@ -126,3 +126,8 @@ gendox-workspace/
 
 # Local Claude Code settings and worktrees
 .claude/
+
+# Local dev test findings
+.ai/dev-findings-list-*.md
+.ai/dev-test-findings-*.md
+.Rhistory

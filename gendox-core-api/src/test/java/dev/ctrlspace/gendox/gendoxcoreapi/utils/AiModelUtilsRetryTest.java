@@ -77,6 +77,18 @@ class AiModelUtilsRetryTest {
     }
 
     @Test
+    void zeroAttempts_stillMakesOneCall() {
+        AtomicInteger calls = new AtomicInteger();
+
+        assertThrows(HttpServerErrorException.class, () -> AiModelUtils.askWithRetry(model, false, 0, 0, () -> {
+            calls.incrementAndGet();
+            throw error(HttpStatus.SERVICE_UNAVAILABLE);
+        }));
+
+        assertEquals(1, calls.get());
+    }
+
+    @Test
     void badRequest_isNotSentAgain() {
         AtomicInteger calls = new AtomicInteger();
 
