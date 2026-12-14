@@ -6,6 +6,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.DocPageToImageOpt
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.PageText;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.ImageUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.ScannedPageImageFinder;
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.StrictPdfRenderer;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.WordToPdfConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.readers.DocFileReader;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.readers.DocxFileReader;
@@ -414,7 +415,7 @@ public class DownloadService {
 
             options = options.applyDefaults(doc.getNumberOfPages());
 
-            PDFRenderer renderer = new PDFRenderer(doc);
+            PDFRenderer renderer = new StrictPdfRenderer(doc);
 
             for (int i = options.getPageFrom(); i <= options.getPageTo() ; i++) {
 
