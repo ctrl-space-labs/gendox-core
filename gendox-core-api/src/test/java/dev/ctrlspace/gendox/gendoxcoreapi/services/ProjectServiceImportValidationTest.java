@@ -121,7 +121,7 @@ class ProjectServiceImportValidationTest {
     @Test
     void restrictedChatSettingsAreRejectedBeforeCreatingAnAccount() throws Exception {
         AgentDefinitionDTO definition = new AgentDefinitionConverter(JsonMapper.shared(), types)
-                .read("{\"chatSettings\":{\"branding\":\"NONE\"}}", "application/json");
+                .read("{\"name\":\"Imported agent\",\"chatSettings\":{\"branding\":\"NONE\"}}", "application/json");
 
         assertEquals("BRANDING_NOT_IN_PLAN", assertThrows(GendoxRuntimeException.class,
                 () -> importDefinition(definition)).getMessageCode());

@@ -122,6 +122,17 @@ public class AgentDefinitionConverter {
                 throw new GendoxException("AGENT_DEFINITION_VERSION", "This Gendox reads formatVersion "
                         + AgentDefinitionDTO.FORMAT_VERSION + ", not " + definition.getFormatVersion(), HttpStatus.BAD_REQUEST);
             }
+            if (definition.getName() == null || definition.getName().isBlank()) {
+                throw new GendoxException("AGENT_DEFINITION_NAME", "The agent needs a name", HttpStatus.BAD_REQUEST);
+            }
+            if (definition.getTools() != null && definition.getTools().stream()
+                    .anyMatch(tool -> tool == null || tool.getSchema() == null || !tool.getSchema().isObject())) {
+                throw new GendoxException("AGENT_DEFINITION_TOOL", "Each tool needs a schema object", HttpStatus.BAD_REQUEST);
+            }
+            if (definition.getSkills() != null && definition.getSkills().stream()
+                    .anyMatch(skill -> skill == null || skill.getContent() == null || skill.getContent().isBlank())) {
+                throw new GendoxException("AGENT_DEFINITION_SKILL", "Each skill needs content", HttpStatus.BAD_REQUEST);
+            }
             return definition;
         } catch (JacksonException e) {
             throw new GendoxException("AGENT_DEFINITION_UNREADABLE",

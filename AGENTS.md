@@ -28,6 +28,8 @@ Two files per topic, no more: **the original, which never changes, and the curre
 
 ### Pending plans
 
+- [Agent platform integration and next milestone](.ai/agent-platform-integration-2026-12-17.md) — proposed merge order, release checks and a first workflow to validate with the product owner.
+
 - [Artifacts and mini apps in the chat — #523](.ai/issue-523-artifacts-2026-11-25.md) — phase 1 implemented: backend (#568) and v2 frontend (#569), verified in Chrome, Firefox and Safari. Phase 2 (#570) implemented: shared artifacts with roles and Change it in a chat, sizes, Restore this version, the public page. Widgets, separate from artifacts, replace inline artifacts. Artifact data (#600) is built. The organization's setting for public links, the output floor and sharing outside the agent are left for later. Self-contained: it replaces the [original 2026-11-13 plan](.ai/issue-523-artifacts-2026-11-13.md), which is kept unchanged.
 
 - [Gendox CLI and terminal chat — #606](.ai/gendox-cli-2026-12-04.md) — implemented on branch `codex/gendox-cli`: chat in the terminal's scrollback, `ask`, background jobs, device-code sign-in. Native platform verification and Windows local command support remain open. Self-contained: it replaces the [original 2026-11-26 plan](.ai/gendox-cli-2026-11-26.md), which is kept unchanged.
