@@ -55,6 +55,7 @@ Pages use the exact names of buttons and fields in the app, in bold, and write n
 - [Plugin for WordPress](/website-widget/wordpress-plugin)
 - [Import data integrations](/integrations/integrations-types): Git and AWS S3
 - [Agent Skills for coding assistants](/skills/)
+- [Designing the widget integration](/skills/gendox-widget-integration/references/designing-the-integration.md): what belongs in instructions, skills, tools and local context; Sync or Async; testing
 
 ## Blog
 

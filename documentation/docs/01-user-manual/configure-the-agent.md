@@ -201,4 +201,5 @@ Lists who can use the agent and their **role in the organization**.
 - **Process new documents automatically**: documents are ready soon after you add them. Processing uses AI credits, so you may turn it off and run it yourself on large uploads.
 - **Process new and changed documents now** → **Process now**: reads the documents added or changed since the last run.
 - **Read scanned pages with AI**: each page is read by a vision model while processing. Slower and uses more tokens, but reads scans, tables and images.
+- **Export → Download settings**: downloads the agent's setup as **YAML** or **JSON**: instructions, models, settings, chat look, tools and skills. Documents, conversations and members are not included. Use it as a backup before you change the agent.
 - **Danger zone → Delete agent**: removes its knowledge, conversations and tasks; members lose access and the widget stops working. This can't be undone.

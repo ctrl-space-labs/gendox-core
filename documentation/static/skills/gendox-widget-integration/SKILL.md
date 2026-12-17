@@ -1,6 +1,6 @@
 ---
 name: gendox-widget-integration
-description: Integrate the Gendox AI chat widget into a website. Use when a developer asks to embed the Gendox widget, add a chat assistant to a webpage, wire up local page context, register browser-side tools (Sync or Async), write SKILL.md files that tell the agent how to use them, or handle widget lifecycle in any frontend framework.
+description: Integrate the Gendox AI chat widget into a website. Use when a developer asks to embed the Gendox widget, add a chat assistant to a webpage, wire up local page context, register browser-side tools (Sync or Async), write SKILL.md files that tell the agent how to use them, decide between tools, skills and context, export an agent, or handle widget lifecycle in any frontend framework.
 ---
 
 # Gendox Widget Integration
@@ -66,6 +66,8 @@ On load, the SDK registers two built-ins (both on by default; set the matching d
 | **`open_web_page`** | Tool (navigates the current tab to `args.url`) | `data-gendox-open-web-page-tool-enabled="false"` |
 
 ## Register local context
+
+Send only what the user sees now (page, active filters, open item). For lists and records, use a Sync tool instead: context is sent with every message.
 
 Provide extra page context to the agent when the user sends a message. Call after the script has loaded:
 
@@ -141,5 +143,6 @@ window.gendox.widget.updateConfig({  // runtime change, only once the chat has l
 
 ## Further reference
 
+- **Designing the integration**: [references/designing-the-integration.md](references/designing-the-integration.md). Read it before designing tools or context: what belongs in instructions, skills, tools and context, Sync or Async, export, testing.
 - **Local context and tools (detail)**: [references/tools-and-local-context.md](references/tools-and-local-context.md)
 - **Human docs**: [Website Widget docs](https://docs.gendox.dev/website-widget/website-widget-installation)

@@ -189,6 +189,7 @@ Field cheat-sheet:
 * **Security:** validate the arguments (`new URL(url)`, whitelists, etc.) before executing.
 * **Multiple calls:** the array may contain more than one tool invocation—loop through it.
 * **Versioning:** schema changes won’t break old widgets, but keep your handler switch-case up-to-date.
+* **Design:** for when to use Sync, Async, local context or a skill, and how to design good tools, see <a href="/skills/gendox-widget-integration/references/designing-the-integration.md" target="_self">Designing the integration</a>.
 
 ---
 
