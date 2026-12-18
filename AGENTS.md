@@ -36,9 +36,9 @@ Two files per topic, no more: **the original, which never changes, and the curre
 
 ### Pending plans
 
-- [Cross-device chat and execution](.ai/cross-device-execution-2026-12-18.md) — Shared turn submission, device presence, notifications, remote clients and cloud runners. Includes the current UTC scheduling decision.
+- [Cross-device chat and execution](.ai/agent-execution-2026-12-18.md) — Shared turn submission, device presence, notifications, remote clients and cloud runners. Includes the current UTC scheduling decision.
 
-- [Agent connections](.ai/agent-connections-2026-12-18.md) — Shared credentials, project overrides and live Gmail and Drive reads.
+- [Agent connections](.ai/connection-access-2026-12-18.md) — Explicit project access, shared connector management and live Gmail and Drive reads.
 
 - [MCP client](.ai/mcp-client-2026-12-18.md) — Server-side discovery and calls with explicit tool selection.
 
