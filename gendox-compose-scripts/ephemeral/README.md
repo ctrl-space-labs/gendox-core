@@ -61,6 +61,28 @@ Keycloak URLs is faster than rebuilding.
 - **Models:** point agents at `mock-gemini-2.0-flash` and `mock-gemini-embedding`: no key, no
   cost. For a real provider, fill in its key in `.env` and run `docker compose up -d --wait`.
 
+## Testing Gmail and Drive locally
+
+Use a dedicated Google test account and a private agent with only the intended readers.
+In [Google Workspace MCP setup](https://developers.google.com/workspace/guides/configure-mcp-servers),
+enable the Gmail and Drive APIs and MCP services. Configure a web OAuth client for
+`gmail.readonly` and `drive.readonly`, add your test user if needed, and register
+`http://localhost:31NN/google-callback/` using the actual `EPH_FRONTEND_PORT` including the trailing slash.
+The Earth Engine browser client ID can be reused if the Google project is configured for this
+callback and you have the matching OAuth web client secret.
+
+Set `GENDOX_GOOGLE_CLIENT_ID`, `GENDOX_GOOGLE_CLIENT_SECRET` and `GENDOX_SECRETS_KEYS`
+in the checkout's ignored `.env`. Encryption needs a stable key, for example the `env:` prefix
+followed by a base64-encoded random 32-byte key. Preserve existing keys across restarts.
+After a settings change run `docker compose up -d --wait --no-deps api` from this directory.
+Do not place a client secret or encryption key in the frontend.
+
+Open Agent → Tools → Connect account for each service, or use Organization → Connected services
+and grant access to specific agents. Add the morning-briefing skill and open Schedules to try it.
+The mock model checks scheduling and chat delivery. A live briefing also needs a tool-capable
+model authorized to process the test content. Disconnect locally after testing and revoke the
+Google grant to remove the app's access there.
+
 ## Data and branches
 
 A new environment starts from an empty Postgres. Flyway applies every migration, including

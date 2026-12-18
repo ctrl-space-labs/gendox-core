@@ -53,3 +53,45 @@ test('agent MCP connection selects tools and clears an old catalog when the endp
     await expect(dialog).toHaveCount(0);
     expect(saved).toMatchObject({ tools: ['lookup'], projectIds: [], endpoint: 'https://other.invalid/mcp' });
 });
+
+test('organization sharing changes only the grants and does not ask for credentials again', async ({ page, workspace: w }) => {
+    let access;
+    await page.route('**/connections', route => route.fulfill({ json: [{
+        name: 'files', provider: 'DRIVE', enabled: true, revision: 'original',
+        projectIds: access?.projectIds || [], tools: ['search_files']
+    }] }));
+    await page.route('**/connections/files/projects', route => {
+        access = route.request().postDataJSON();
+        return route.fulfill({ json: {} });
+    });
+    await page.goto(inProject(w, 'connectors'));
+    await page.getByRole('button', { name: 'Manage access' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('checkbox', { name: w.name + ' project' }).check();
+    await expect(dialog.getByText('Shared account access')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Save access' }).click();
+    await expect(page.getByText('1 agent', { exact: true })).toBeVisible();
+    expect(access).toEqual({ revision: 'original', projectIds: [w.projectId] });
+});
+
+test('a mismatched OAuth callback cannot complete a connection', async ({ page, workspace: w }) => {
+    let completed = false;
+    await page.goto(inProject(w, 'connectors'));
+    const callback = new URL('/google-callback/', page.url()).href;
+    const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ state: 'expected', redirect_uri: callback });
+    await page.route('**/connections/drive/authorize', route => route.fulfill({ json: { url } }));
+    await page.context().route('https://accounts.google.com/**', route => route.fulfill({
+        contentType: 'text/html',
+        body: `<script>location.replace("${callback}?code=example-code&state=wrong")</script>`
+    }));
+    await page.route('**/connections/drive/complete', route => {
+        completed = true;
+        return route.fulfill({ json: {} });
+    });
+    await page.getByRole('button', { name: 'Connect account' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('Google Drive', { exact: true }).click();
+    await dialog.getByRole('button', { name: 'Continue with Google' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('cancelled or expired');
+    expect(completed).toBe(false);
+});
