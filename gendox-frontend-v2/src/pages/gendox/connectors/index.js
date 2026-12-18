@@ -8,6 +8,7 @@ import useHasOrgRole from 'src/authentication/hooks/useHasOrgRole'
 import organizationConnectorService from 'src/gendox-sdk/organizationConnectorService'
 import { getErrorMessage } from 'src/utils/errorHandler'
 import { getToken } from 'src/components/agent/useAgent'
+import Connections from 'src/components/agent/Connections'
 import OrgScope from 'src/components/organization/OrgScope'
 import AppLayout from 'src/layouts/AppLayout'
 import ConfirmDialog from 'src/components/ui/ConfirmDialog'
@@ -163,7 +164,7 @@ const ConnectorDialog = ({ type, current, organizationName, onClose, onSave }) =
  * GET organizations/{o}/connectors, PUT …/connectors/{type} { connectorType, isActive, config }, DELETE …/connectors/{type}.
  */
 const ConnectorsPage = () => {
-  const { organization, organizationId, href } = useActiveScope()
+  const { organization, organizationId, projects, href } = useActiveScope()
   const canEdit = useHasOrgRole({ organizationId, roles: ['OP_UPDATE_ORGANIZATION'] })
   const [connectors, setConnectors] = useState(null) // null while loading
   const [editing, setEditing] = useState(null)
@@ -217,8 +218,11 @@ const ConnectorsPage = () => {
   return (
     <main className='content'>
       <OrgScope tab='connectors' />
+      {canEdit && organizationId && (
+        <Connections key={organizationId} organizationId={organizationId} projects={projects} />
+      )}
       <div>
-        <h2>Connected services</h2>
+        <h2>Organization services</h2>
         <p className='muted' style={{ marginTop: 4 }}>
           Outside services your agents and tasks can use. They apply to everyone in{' '}
           {organization?.name || 'the organization'}.

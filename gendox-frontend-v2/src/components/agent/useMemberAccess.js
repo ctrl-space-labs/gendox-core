@@ -22,7 +22,9 @@ export default function useMemberAccess(open, recipients, selectedProject) {
       () => current && setResult({ request, failed: true })
     )
 
-    return () => { current = false }
+    return () => {
+      current = false
+    }
   }, [open, request, retry, target])
 
   const access = open && result?.request === request ? result : null
@@ -30,9 +32,20 @@ export default function useMemberAccess(open, recipients, selectedProject) {
   const ready = Boolean(access?.services && (!access.services.length || checked))
   let notice = null
   if (access?.failed) {
-    notice = <p className='err' role='alert'>Couldn’t check connected services. <button className='link' onClick={() => setRetry(n => n + 1)}>Retry</button></p>
+    notice = (
+      <p className='err' role='alert'>
+        Couldn’t check connected services.{' '}
+        <button className='link' onClick={() => setRetry(n => n + 1)}>
+          Retry
+        </button>
+      </p>
+    )
   } else if (!access && target) {
-    notice = <p className='muted sm' role='status'>Checking connected services…</p>
+    notice = (
+      <p className='muted sm' role='status'>
+        Checking connected services…
+      </p>
+    )
   } else if (access?.services.length) {
     notice = (
       <div className='alert' style={{ '--c': 'var(--warn)' }}>

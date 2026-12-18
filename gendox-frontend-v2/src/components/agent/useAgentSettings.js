@@ -25,7 +25,9 @@ export function useSettingsList(request) {
       error => current && setResult({ request, error: getErrorMessage(error) })
     )
 
-    return () => { current = false }
+    return () => {
+      current = false
+    }
   }, [request, version])
 
   return { ...(result.request === request ? result : {}), reload }

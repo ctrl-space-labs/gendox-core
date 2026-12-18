@@ -158,6 +158,21 @@ class AgentConnectionServiceTest {
     }
 
     @Test
+    void sharingAndRevokingDoNotRequireCredentialsAgain() throws Exception {
+        when(client.discover(URI.create(ENDPOINT), "private-token")).thenReturn(List.of(tool("lookup")));
+        var original = service.put(target, new Setup(true, ENDPOINT, "private-token", Set.of("lookup"), null));
+        when(repository.findOne(namedConnection(null))).thenReturn(Optional.of(rows.getFirst()));
+        var access = new ProjectAccess(original.revision(), Set.of(projectId));
+        var shared = service.updateProjectAccess(target, access);
+        assertEquals(1, source.tools(project, prompt).size());
+        assertThrows(GendoxException.class, () -> service.updateProjectAccess(target, access));
+        service.updateProjectAccess(target, new ProjectAccess(shared.revision(), Set.of()));
+        assertTrue(source.tools(project, prompt).isEmpty());
+        assertTrue(rows.getFirst().getConfig().contains("private-token"));
+        verify(client, times(1)).discover(any(), any());
+    }
+
+    @Test
     void organizationCredentialsStartWithNoProjectAccess() throws Exception {
         when(client.discover(URI.create(ENDPOINT), null)).thenReturn(List.of(tool("lookup")));
         var connection = service.put(target, new Setup(true, ENDPOINT, null, Set.of("lookup"), null));

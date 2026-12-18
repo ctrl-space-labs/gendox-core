@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Return to Gendox</title>
+</head>
+<body>
+  <p>Return to Gendox to finish connecting your account. You can close this window.</p>
+  <script>
+    const params = new URLSearchParams(location.search)
+    history.replaceState(null, '', location.pathname)
+    if (window.opener && params.has('state')) {
+      window.opener.postMessage({
+        type: 'gendox.google.consent',
+        state: params.get('state'),
+        code: params.get('code')
+      }, location.origin)
+      window.close()
+    }
+  </script>
+</body>
+</html>

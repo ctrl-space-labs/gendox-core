@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import tools.jackson.databind.ObjectMapper;
 
@@ -27,8 +29,9 @@ public class AgentConnectionService {
     public record Target(UUID userId, UUID organizationId, UUID projectId, String name) {}
     public record Setup(Boolean enabled, String endpoint, String bearer, Set<String> tools, Set<UUID> projectIds) {}
     public record Consent(String state, String code, Set<UUID> projectIds) {}
+    public record ProjectAccess(UUID revision, Set<UUID> projectIds) {}
     public record MemberAccess(List<String> services, String revision) {}
-    public record View(String name, UUID projectId, boolean enabled, String provider, List<String> tools, Set<UUID> projectIds) {}
+    public record View(String name, UUID projectId, boolean enabled, String provider, List<String> tools, Set<UUID> projectIds, UUID revision) {}
     record Config(UUID revision, Provider google, String endpoint, String credential, List<Tool> tools, Set<UUID> projectIds) {
         Config {
             projectIds = projectIds == null ? Set.of() : Set.copyOf(projectIds);
@@ -44,7 +47,7 @@ public class AgentConnectionService {
 
         View view(boolean organization) {
             return new View(name, projectId, enabled, provider(),
-                    config.tools().stream().map(Tool::name).toList(), organization ? config.projectIds() : Set.of());
+                    config.tools().stream().map(Tool::name).toList(), organization ? config.projectIds() : Set.of(), organization ? config.revision() : null);
         }
     }
 
@@ -151,6 +154,22 @@ public class AgentConnectionService {
         var row = connectors.upsertConnection(target.organizationId(), target.projectId(), target.name(),
                 enabled, mapper.writeValueAsString(config));
         return read(row).view(target.projectId() == null);
+    }
+
+    // Changing project grants must not require the administrator to re-enter the account credentials.
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public View updateProjectAccess(Target target, ProjectAccess access) throws GendoxException {
+        if (target.projectId() != null || access.projectIds() == null) throw invalid("Select project access");
+        var row = connectors.findConnection(target.organizationId(), null, target.name())
+                .filter(OrganizationConnector::getActive).orElseThrow(() -> invalid("Connection unavailable"));
+        var config = read(row).config();
+        if (!config.revision().equals(access.revision())) {
+            throw new GendoxException("CONNECTION_CHANGED", "Connection changed. Reload and review access again.", HttpStatus.CONFLICT);
+        }
+        var updated = new Config(UUID.randomUUID(), config.google(), config.endpoint(), config.credential(),
+                config.tools(), grants(target, access.projectIds()));
+        row.setConfig(mapper.writeValueAsString(updated));
+        return read(row).view(true);
     }
 
     private View disable(Target target) throws GendoxException {

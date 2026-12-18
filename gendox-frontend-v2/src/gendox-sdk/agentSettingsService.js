@@ -2,7 +2,9 @@ import axios from 'axios'
 import apiRequests from 'src/configs/apiRequest'
 
 const request = (token, method, url, data, headers) =>
-  axios({ method, url, data, headers: { Authorization: `Bearer ${token}`, ...headers } }).then(response => response.data)
+  axios({ method, url, data, headers: { Authorization: `Bearer ${token}`, ...headers } }).then(
+    response => response.data
+  )
 
 export function connectionService(organizationId, projectId, token) {
   const base = apiRequests.agentConnections(organizationId, projectId)
@@ -14,6 +16,7 @@ export function connectionService(organizationId, projectId, token) {
     discover: setup => request(token, 'post', base + '/discover', setup),
     save: (name, setup) => request(token, 'put', path(name), setup),
     remove: name => request(token, 'delete', path(name)),
+    share: (name, access) => request(token, 'put', path(name) + '/projects', access),
     useOrganization: name => request(token, 'post', path(name) + '/use-organization'),
     authorize: (name, provider) => request(token, 'post', path(name) + '/authorize', { provider }),
     complete: (name, consent) => request(token, 'post', path(name) + '/complete', consent)

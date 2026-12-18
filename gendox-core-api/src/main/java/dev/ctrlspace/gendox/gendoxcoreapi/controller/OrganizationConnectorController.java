@@ -158,6 +158,13 @@ public class OrganizationConnectorController {
         return connections.complete(connections.target(organizationId, projectId, name), consent);
     }
 
+    @PreAuthorize("@securityUtils.isSignedInPerson() and @securityUtils.hasAuthority('OP_UPDATE_ORGANIZATION', 'getRequestedOrgIdFromPathVariable')")
+    @PutMapping(ORGANIZATION + "/{name}/projects")
+    public View updateConnectionProjects(@PathVariable UUID organizationId, @PathVariable String name,
+                                         @RequestBody ProjectAccess access) throws GendoxException {
+        return connections.updateProjectAccess(connections.target(organizationId, null, name), access);
+    }
+
     @PreAuthorize(MANAGE_CONNECTIONS)
     @PostMapping(PROJECT + "/{name}/use-organization")
     public View useOrganizationConnection(@PathVariable UUID organizationId, @PathVariable UUID projectId,

@@ -7,6 +7,7 @@ import useHasOrgRole from 'src/authentication/hooks/useHasOrgRole'
 import { fetchExampleTools } from 'src/store/activeProjectAgent/activeProjectAgent'
 import { getErrorMessage } from 'src/utils/errorHandler'
 import useAgent, { getToken } from 'src/components/agent/useAgent'
+import Connections from 'src/components/agent/Connections'
 import AgentScope from 'src/components/agent/AgentScope'
 import AgentPageSkeleton from 'src/components/agent/AgentPageSkeleton'
 import AppLayout from 'src/layouts/AppLayout'
@@ -476,6 +477,10 @@ const AgentToolsPage = () => {
   return (
     <main className='content'>
       <AgentScope project={project} tab='tools' />
+      {canEdit && (
+        <Connections key={project.id} organizationId={organizationId} projectId={project.id}
+          isPublic={!project.projectAgent?.privateAgent} />
+      )}
 
       <div className='list-h'>
         <div>

@@ -164,6 +164,10 @@ services:
       GENDOX_SECRETS_KEYS: ${GENDOX_SECRETS_KEYS:-}
       # true lets an organization's own model endpoints be on this machine (host.docker.internal), for tests
       GENDOX_CUSTOM_MODELS_ALLOW_PRIVATE_ENDPOINTS: ${GENDOX_CUSTOM_MODELS_ALLOW_PRIVATE_ENDPOINTS:-false}
+      GENDOX_GOOGLE_CLIENT_ID: ${GENDOX_GOOGLE_CLIENT_ID:-}
+      GENDOX_GOOGLE_CLIENT_SECRET: ${GENDOX_GOOGLE_CLIENT_SECRET:-}
+      GENDOX_GOOGLE_REDIRECT_URI: http://localhost:${EPH_FRONTEND_PORT:?}/google-callback/
+      GENDOX_MCP_ENDPOINTS: ${GENDOX_MCP_ENDPOINTS:-}
       GCLOUD_CLIENT_SECRET: ${GCLOUD_CLIENT_SECRET:-}
       DISCORD_TOKEN: ""
       AWS_ACCESS_KEY: ""
@@ -221,6 +225,13 @@ configs:
         # Redirects such as /login to /login/ must keep the published port, which
         # nginx does not know: it listens on 80 inside the container.
         absolute_redirect off;
+
+        # The OAuth callback query contains a single-use authorization code.
+        location ^~ /google-callback/ {
+          access_log off;
+          add_header Cache-Control "no-store";
+          add_header Referrer-Policy "no-referrer";
+        }
 
         # The build is the same for every environment: only this file differs.
         location = /env-config.js {
