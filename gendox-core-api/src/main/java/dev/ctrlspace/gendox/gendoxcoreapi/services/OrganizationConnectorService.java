@@ -5,6 +5,8 @@ import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.OrganizationConnector;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Type;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.OrganizationConnectorDTO;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.OrganizationConnectorCriteria;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.OrganizationConnectorPredicates;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.OrganizationConnectorRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.ConnectorTypesConstants;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.WebScrapeConstants;
@@ -34,12 +36,18 @@ public class OrganizationConnectorService {
     }
 
     public List<OrganizationConnector> getAllByOrganizationId(UUID organizationId) {
-        return organizationConnectorRepository.findAllByOrganizationId(organizationId);
+        var criteria = OrganizationConnectorCriteria.builder().organizationId(organizationId).build();
+        return organizationConnectorRepository.findAll(OrganizationConnectorPredicates.build(criteria));
+    }
+
+    private Optional<OrganizationConnector> findConnector(UUID organizationId, String connectorTypeName) {
+        var criteria = OrganizationConnectorCriteria.builder()
+                .organizationId(organizationId).connectorType(connectorTypeName).build();
+        return organizationConnectorRepository.findOne(OrganizationConnectorPredicates.build(criteria));
     }
 
     public OrganizationConnector getByOrganizationAndType(UUID organizationId, String connectorTypeName) throws GendoxException {
-        return organizationConnectorRepository
-                .findByOrganizationIdAndConnectorType_Name(organizationId, connectorTypeName)
+        return findConnector(organizationId, connectorTypeName)
                 .orElseThrow(() -> new GendoxException(
                         "ORGANIZATION_CONNECTOR_NOT_FOUND",
                         "Connector of type '" + connectorTypeName + "' not found for organization " + organizationId,
@@ -52,8 +60,7 @@ public class OrganizationConnectorService {
      */
     @Nullable
     public String getActiveApiKey(UUID organizationId, String connectorTypeName) throws GendoxException {
-        Optional<OrganizationConnector> connector = organizationConnectorRepository
-                .findByOrganizationIdAndConnectorType_Name(organizationId, connectorTypeName)
+        Optional<OrganizationConnector> connector = findConnector(organizationId, connectorTypeName)
                 .filter(found -> Boolean.TRUE.equals(found.getActive()));
         if (connector.isEmpty()) {
             return null;
@@ -71,8 +78,7 @@ public class OrganizationConnectorService {
     public OrganizationConnector upsert(UUID organizationId, String connectorTypeName, OrganizationConnectorDTO dto) throws GendoxException {
         Type type = typeService.getByCategoryAndName(ConnectorTypesConstants.CATEGORY, connectorTypeName);
 
-        Optional<OrganizationConnector> existingOpt = organizationConnectorRepository
-                .findByOrganizationIdAndConnectorType_Name(organizationId, connectorTypeName);
+        Optional<OrganizationConnector> existingOpt = findConnector(organizationId, connectorTypeName);
 
         OrganizationConnector incoming = organizationConnectorConverter.toEntity(dto);
 

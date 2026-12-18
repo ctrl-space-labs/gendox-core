@@ -285,9 +285,9 @@ class CompletionRuntimeContextResolverTest {
                 .thenReturn(Optional.of("{\"source\":\"gendox-widget\"}"));
 
         assertEquals(List.of("advanced_search", "web_search", "web_page_read"),
-                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, inApp, organizationId)));
+                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, resolver.channelOf(inApp), organizationId)));
         assertEquals(List.of("advanced_search"),
-                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, inWidget, organizationId)));
+                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, resolver.channelOf(inWidget), organizationId)));
     }
 
     @Test
@@ -311,11 +311,11 @@ class CompletionRuntimeContextResolverTest {
         assertEquals(CompletionRuntimeContextResolver.Channel.CLI, resolver.channelOf(inCli));
         assertEquals(List.of("run_command"), resolver.clientToolNames(inCli, null));
         assertEquals(List.of("advanced_search", "web_search", "web_page_read"),
-                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, inCli, organizationId)));
+                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, resolver.channelOf(inCli), organizationId)));
         List<AiTools> artifactTools = List.of(tool("create_artifact"), tool("show_widget"));
         // a terminal cannot show a widget; the artifact stays, and the CLI links it
-        assertEquals(List.of("create_artifact"), names(resolver.withoutWidgetsWhereNotShown(artifactTools, inCli)));
-        assertEquals(List.of("create_artifact", "show_widget"), names(resolver.withoutWidgetsWhereNotShown(artifactTools, inApp)));
+        assertEquals(List.of("create_artifact"), names(resolver.toolsForChannel(artifactTools, resolver.channelOf(inCli))));
+        assertEquals(List.of("create_artifact", "show_widget"), names(resolver.toolsForChannel(artifactTools, resolver.channelOf(inApp))));
     }
 
     @Test
@@ -335,16 +335,16 @@ class CompletionRuntimeContextResolverTest {
 
         agent.setWebSearchEnabled(false);
         assertEquals(List.of("advanced_search"),
-                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, prompt, organizationId)));
+                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, resolver.channelOf(prompt), organizationId)));
 
         agent.setWebSearchEnabled(true);
         when(webSearchService.isAvailable(organizationId, "BRAVE")).thenReturn(false);
         assertEquals(List.of("advanced_search"),
-                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, prompt, organizationId)));
+                names(resolver.withWebTools(List.of(tool("advanced_search")), agent, resolver.channelOf(prompt), organizationId)));
 
         // the agent's own web_search is never added twice, nor removed
         assertEquals(List.of("web_search"),
-                names(resolver.withWebTools(List.of(tool("web_search")), agent, prompt, organizationId)));
+                names(resolver.withWebTools(List.of(tool("web_search")), agent, resolver.channelOf(prompt), organizationId)));
     }
 
     @Test

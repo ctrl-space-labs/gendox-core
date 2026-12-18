@@ -1,5 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections;
 
+import com.querydsl.core.types.Predicate;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.AiToolRegistry;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.ToolExecutionContext;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
@@ -51,7 +52,7 @@ class AgentConnectionServiceTest {
         when(cipher.currentKeyId()).thenReturn("key");
         when(security.getUserId()).thenReturn(user);
         when(security.isSignedInPerson()).thenReturn(true);
-        when(repository.findConnections(org, projectId)).thenReturn(rows);
+        when(repository.findAll(any(Predicate.class))).thenReturn(rows);
         when(repository.save(any())).thenAnswer(inv -> {
             OrganizationConnector saved = inv.getArgument(0);
             rows.add(saved);

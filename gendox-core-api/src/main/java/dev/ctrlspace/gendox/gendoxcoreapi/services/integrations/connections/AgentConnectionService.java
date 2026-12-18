@@ -2,6 +2,8 @@ package dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections;
 
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.OrganizationConnector;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.OrganizationConnectorCriteria;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.OrganizationConnectorPredicates;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.OrganizationConnectorRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.ProjectService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.TypeService;
@@ -65,7 +67,9 @@ public class AgentConnectionService {
     // A project entry shadows the default in either query order, even when explicitly disabled.
     Map<String, Connection> effective(UUID org, UUID project) {
         Map<String, Connection> connections = new TreeMap<>();
-        for (var row : repository.findConnections(org, project)) {
+        var criteria = OrganizationConnectorCriteria.builder()
+                .organizationId(org).projectId(project).includeDefaults(true).build();
+        for (var row : repository.findAll(OrganizationConnectorPredicates.build(criteria))) {
             var connection = read(row);
             if (row.getProjectId() != null) {
                 connections.put(connection.name(), connection);
@@ -133,8 +137,9 @@ public class AgentConnectionService {
     }
 
     private Optional<OrganizationConnector> existing(Target target) {
-        return repository.findByOrganizationIdAndProjectIdAndConnectionName(
-                target.organizationId(), target.projectId(), target.name());
+        var criteria = OrganizationConnectorCriteria.builder().organizationId(target.organizationId())
+                .projectId(target.projectId()).connectionName(target.name()).build();
+        return repository.findOne(OrganizationConnectorPredicates.build(criteria));
     }
 
     public void delete(Target target) {

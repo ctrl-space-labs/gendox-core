@@ -197,6 +197,11 @@ public class SecurityUtils {
                 || !(authentication.getPrincipal() instanceof UserProfile userProfile)) {
             return false;
         }
+        return isPerson(userProfile);
+    }
+
+    /** The same profile rule applies to the owner of a background run without an HTTP request. */
+    public static boolean isPerson(UserProfile userProfile) {
         String userType = userProfile.getGlobalUserRoleType() == null ? null : userProfile.getGlobalUserRoleType().getName();
         return !UserNamesConstants.GENDOX_AGENT.equals(userType) && !UserNamesConstants.GENDOX_API_KEY.equals(userType);
     }

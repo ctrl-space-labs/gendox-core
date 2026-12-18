@@ -13,15 +13,14 @@ import static org.mockito.Mockito.when;
 
 class AutomationServiceTest extends CompletionServiceFixture {
     @Test
-    void zoneChangesAndMissedOccurrences() {
+    void cronAlwaysUsesUtcAcrossDaylightSavingTransitions() {
         var before = Instant.parse("2026-03-27T10:00:00Z");
-        assertEquals(Instant.parse("2026-03-30T06:00:00Z"),
-                AutomationService.next("0 0 9 * * MON-FRI", "Europe/Athens", before).toInstant());
-        assertEquals(Instant.parse("2026-10-26T07:00:00Z"),
-                AutomationService.next("0 0 9 * * MON-FRI", "Europe/Athens", Instant.parse("2026-10-23T09:00:00Z")).toInstant());
-        assertNull(AutomationService.next(null, "UTC", before));
-        assertThrows(GendoxRuntimeException.class, () -> AutomationService.next("* * * * * *", "UTC", before));
-        assertThrows(GendoxRuntimeException.class, () -> AutomationService.next(null, "Nowhere", before));
+        assertEquals(Instant.parse("2026-03-30T09:00:00Z"), AutomationService.next("0 0 9 * * MON-FRI", before));
+        assertEquals(Instant.parse("2026-10-26T09:00:00Z"),
+                AutomationService.next("0 0 9 * * MON-FRI", Instant.parse("2026-10-23T09:00:00Z")));
+        assertNull(AutomationService.next(null, before));
+        assertThrows(GendoxRuntimeException.class, () -> AutomationService.next("* * * * * *", before));
+        assertThrows(GendoxRuntimeException.class, () -> AutomationService.next("0 invalid", before));
     }
 
     @Test

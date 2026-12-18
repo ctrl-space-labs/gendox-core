@@ -1,5 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ChatThreadRepository;
 import tools.jackson.databind.json.JsonMapper;
 
 import tools.jackson.databind.ObjectMapper;
@@ -125,7 +126,7 @@ abstract class CompletionServiceFixture {
 
         CompletionRuntimeContextResolver contextResolver = new CompletionRuntimeContextResolver(templateRepository, typeService,
                 embeddingService, mock(DocumentUtils.class), mapper, aiModelService, aiToolRegistry, mock(SkillService.class),
-                mock(MessageLocalContextService.class), null, mock(ArtifactService.class), null, null, List.of());
+                mock(MessageLocalContextService.class), null, mock(ArtifactService.class), null, mock(ChatThreadRepository.class), List.of());
         service = new CompletionService(null, mock(ProjectService.class), new MessageAiMessageConverter(),
                 mock(ProjectAgentRepository.class), typeService, aiModelUtils, mock(ProjectAgentService.class),
                 trainingService, organizationModelKeyService, messageService, auditLogsService,

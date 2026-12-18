@@ -208,8 +208,6 @@ public class CompletionService {
 
         String mode = searchMode(project.getProjectAgent());
         CompletionRuntimeOverridesDTO.CompletionRuntimeOverridesDTOBuilder overrides = CompletionRuntimeOverridesDTO.builder()
-                .serverOnly(message.getLocalContexts().stream()
-                        .anyMatch(c -> AutomationWorker.CONTEXT.equals(c.getContextTypeName())))
                 .aiTools(chatTools(project, message, mode));
         switch (mode) {
             case "ALWAYS" -> overrides.instructions(ALWAYS_SEARCH_INSTRUCTIONS).firstToolChoice("required");

@@ -41,6 +41,7 @@ class CompletionTurnServiceTest {
     final ProjectService projectService = mock(ProjectService.class);
     final CompletionService completionService = mock(CompletionService.class);
     final SecurityUtils securityUtils = mock(SecurityUtils.class);
+    final AutomationAccessService automationAccess = mock(AutomationAccessService.class);
     // What the fake tables hold
     final Map<UUID, CompletionTurn> turns = new HashMap<>();
     final List<Message> savedMessages = new ArrayList<>();
@@ -73,7 +74,7 @@ class CompletionTurnServiceTest {
                         .findFirst());
 
         service = new CompletionTurnService(turnRepository, messageRepository, messageService, projectService,
-                completionService, securityUtils);
+                completionService, securityUtils, automationAccess);
 
         question = new Message();
         question.setId(UUID.randomUUID());
@@ -98,6 +99,20 @@ class CompletionTurnServiceTest {
 
     private Optional<CompletionTurn> answer(String callId, String value, String token) throws Exception {
         return service.saveResult(threadId, callId, value, projectId, token);
+    }
+
+    @Test
+    void revokedAccessDoesNotConsumeAnApprovalOrResumeTheTurn() throws Exception {
+        when(securityUtils.getUserId()).thenReturn(UUID.randomUUID());
+        var call = new PendingCall("a", assistant.getId(), "lookup", "{}", PendingCall.SERVER, true);
+        var turn = service.suspend(question, assistant, List.of(call), 1);
+        doThrow(new GendoxException("AUTOMATION_ACCESS_DENIED", "Denied", org.springframework.http.HttpStatus.FORBIDDEN))
+                .when(automationAccess).requireAccessToScheduledTurn(turn);
+        assertThrows(GendoxException.class, () -> answer("a", "{\"approved\":true}", null));
+        verify(automationAccess).requireAccessToScheduledTurn(turn);
+        assertEquals(CompletionTurn.WAITING_FOR_TOOLS, turn.getStatus());
+        assertFalse(turn.getPendingCalls().getFirst().isApproved());
+        assertTrue(savedMessages.isEmpty());
     }
 
     @Test

@@ -73,11 +73,13 @@ public class CompletionRuntimeContextResolver {
         /** the Gendox CLI in a terminal: no page to show a widget in */
         CLI,
         /** the REST API, with an API key */
-        API
+        API,
+        /** A turn without an attached client. Approval may still come from any signed-in device. */
+        UNATTENDED
     }
 
     /** The channels where an agent with web search on gets web_search and web_page_read. A channel is added or removed here. */
-    static final Set<Channel> WEB_SEARCH_CHANNELS = EnumSet.of(Channel.APP, Channel.DESKTOP, Channel.CLI, Channel.API);
+    static final Set<Channel> WEB_SEARCH_CHANNELS = EnumSet.of(Channel.APP, Channel.DESKTOP, Channel.CLI, Channel.API, Channel.UNATTENDED);
 
     /** The channels that can show a widget; elsewhere show_widget is not offered. A channel is added or removed here. */
     static final Set<Channel> WIDGET_CHANNELS = EnumSet.of(Channel.APP, Channel.WIDGET, Channel.DESKTOP, Channel.API);
@@ -160,18 +162,12 @@ public class CompletionRuntimeContextResolver {
         UUID projectId = resolveProjectId(project, overrides);
         UUID createdByAgentUserId = resolveCreatedByAgentUserId(agent, overrides);
         // the tools before the output limit: the floor depends on which tools remain
-        List<AiTools> availableTools = withoutWidgetsWhereNotShown(withoutArtifactToolsInPublicThreads(
-                withArtifactToolsIfPlanAllows(
-                        withWebTools(
-                                resolveAvailableTools(agent, overrides, agentSkills, clientToolNames(message, overrides)),
-                                agent, message, organizationId),
-                        organizationId),
-                message.getThreadId()), message);
-        // The persisted marker also applies when an owner resumes an approval from the app.
-        if (overrides != null && overrides.isServerOnly()) {
-            availableTools = availableTools.stream().filter(tool -> tool instanceof AiToolRegistry.BoundTool
-                    || (aiToolRegistry.supports(toolName(tool)) && !ShowWidgetTool.NAME.equals(toolName(tool)))).toList();
-        }
+        Channel channel = channelOf(message);
+        List<AiTools> availableTools = resolveAvailableTools(agent, overrides, agentSkills, clientToolNames(message, overrides));
+        availableTools = withWebTools(availableTools, agent, channel, organizationId);
+        availableTools = withArtifactToolsIfPlanAllows(availableTools, organizationId);
+        availableTools = withoutArtifactToolsInPublicThreads(availableTools, message.getThreadId());
+        availableTools = toolsForChannel(availableTools, channel);
         Long maxTokens = withArtifactOutputFloor(resolveMaxTokens(agent, overrides), availableTools);
 
         AiModelRequestParams aiModelRequestParams = AiModelRequestParams.builder()
@@ -485,9 +481,9 @@ public class CompletionRuntimeContextResolver {
      * each when there is a key for it. An agent that lists one of them among its own tools keeps it everywhere.
      */
     // package-private for tests
-    List<AiTools> withWebTools(List<AiTools> tools, @Nullable ProjectAgent agent, Message prompt,
+    List<AiTools> withWebTools(List<AiTools> tools, @Nullable ProjectAgent agent, Channel channel,
                                UUID organizationId) throws GendoxException {
-        if (agent == null || !Boolean.TRUE.equals(agent.getWebSearchEnabled()) || !WEB_SEARCH_CHANNELS.contains(channelOf(prompt))) {
+        if (agent == null || !Boolean.TRUE.equals(agent.getWebSearchEnabled()) || !WEB_SEARCH_CHANNELS.contains(channel)) {
             return tools;
         }
         List<AiTools> withWebTools = new ArrayList<>(tools);
@@ -520,19 +516,14 @@ public class CompletionRuntimeContextResolver {
                 .or(() -> messageLocalContextService.contextValue(prompt, SkillService.GENDOX_DESKTOP_CONTEXT));
     }
 
-    /**
-     * No show_widget where nothing can show it, such as a terminal: the agent would believe the user saw it.
-     * Artifacts stay; the CLI links them to the web app.
-     */
-    // package-private for tests
-    List<AiTools> withoutWidgetsWhereNotShown(List<AiTools> tools, Message prompt) {
-        if (tools.stream().map(this::toolName).noneMatch(ShowWidgetTool.NAME::equals)
-                || WIDGET_CHANNELS.contains(channelOf(prompt))) {
-            return tools;
-        }
-        return tools.stream()
-                .filter(tool -> !ShowWidgetTool.NAME.equals(toolName(tool)))
-                .collect(Collectors.toList());
+    // A client that approves a call does not automatically become the executor of the resumed turn.
+    List<AiTools> toolsForChannel(List<AiTools> tools, Channel channel) {
+        if (WIDGET_CHANNELS.contains(channel)) return tools;
+        return tools.stream().filter(tool -> {
+            String name = toolName(tool);
+            if (ShowWidgetTool.NAME.equals(name)) return false;
+            return channel != Channel.UNATTENDED || tool instanceof AiToolRegistry.BoundTool || aiToolRegistry.supports(name);
+        }).toList();
     }
 
     // package-private for tests
@@ -541,6 +532,10 @@ public class CompletionRuntimeContextResolver {
         if (messageLocalContextService.contextValue(prompt, GENDOX_WIDGET_CONTEXT).isPresent()
                 || (prompt.getThreadId() != null && chatThreadRepository.existsByIdAndPublicThreadIsTrue(prompt.getThreadId()))) {
             return Channel.WIDGET;
+        }
+        if (prompt.getLocalContexts() != null && prompt.getLocalContexts().stream()
+                .anyMatch(context -> AutomationWorker.CONTEXT.equals(context.getContextTypeName()))) {
+            return Channel.UNATTENDED;
         }
         // before the desktop: the CLI also sends the desktop's context, for servers that know only that one
         if (messageLocalContextService.contextValue(prompt, SkillService.GENDOX_CLI_CONTEXT).isPresent()) {

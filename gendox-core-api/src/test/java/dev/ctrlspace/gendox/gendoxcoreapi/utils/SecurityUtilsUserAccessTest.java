@@ -1,5 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.utils;
 
+import dev.ctrlspace.gendox.authentication.ApiKeyAuthenticationToken;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Type;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.authentication.OrganizationUserDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.authentication.ProjectOrganizationDTO;
@@ -33,6 +34,22 @@ public class SecurityUtilsUserAccessTest {
     @AfterEach
     void clearContext() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void signedInPeopleIncludeLegacyUsersButExcludeAgentsAndApiKeys() {
+        loginAs("ROLE_USER");
+        assertTrue(securityUtils.isSignedInPerson());
+        loginAs(UserNamesConstants.GENDOX_USER);
+        assertTrue(securityUtils.isSignedInPerson());
+        var context = SecurityContextHolder.getContext();
+        var profile = (UserProfile) context.getAuthentication().getPrincipal();
+        context.setAuthentication(new ApiKeyAuthenticationToken(profile, "test", List.of()));
+        assertFalse(securityUtils.isSignedInPerson());
+        loginAs(UserNamesConstants.GENDOX_AGENT);
+        assertFalse(securityUtils.isSignedInPerson());
+        loginAs(UserNamesConstants.GENDOX_API_KEY);
+        assertFalse(securityUtils.isSignedInPerson());
     }
 
     @Test

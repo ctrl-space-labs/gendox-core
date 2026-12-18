@@ -2,6 +2,14 @@
 
 Guidance for coding agents (Codex, Claude Code and others) working in this repository. `CLAUDE.md` only points here.
 
+## Feature design
+
+Start with the user's concrete workflow and ask which other workflows need the same behavior. Identify what they share, what varies and who owns each decision. For example, a scheduled prompt and a follow-up from a phone can both submit a turn to the same conversation on a chosen machine. Keep the source of the request, the place work runs and the clients watching it independent. Implement the smallest shared operation that solves today's case and check it against the next likely use cases. Leave speculative infrastructure until a real workflow needs it.
+
+## Coding style
+
+Follow the existing architecture and reuse its services, components and conventions. Get one complete path working with the smallest practical change, then refactor in small steps until the code reads in terms of the concepts a developer uses to explain the feature. When two features rely on the same behavior, tell the user what you intend to share, add any missing tests for both paths and run them before changing the implementation. Rerun those tests after each refactor. Stop when responsibilities are clear, the code is small and readable, and another abstraction would add more work than it saves.
+
 ## Issue Tracker Rules (MANDATORY)
 
 **NEVER create any ticket/issue (GitHub, or any other tracker) unless the user explicitly asks you to create it.**
@@ -27,6 +35,8 @@ Two files per topic, no more: **the original, which never changes, and the curre
 - Internal pricing or plan limits stay abstract (`Pro n`), not actual figures.
 
 ### Pending plans
+
+- [Cross-device chat and execution](.ai/cross-device-execution-2026-12-18.md) — Shared turn submission, device presence, notifications, remote clients and cloud runners. Includes the current UTC scheduling decision.
 
 - [Agent connections](.ai/agent-connections-2026-12-18.md) — Shared credentials, project overrides and live Gmail and Drive reads.
 

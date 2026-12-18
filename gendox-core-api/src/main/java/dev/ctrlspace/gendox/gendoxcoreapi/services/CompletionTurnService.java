@@ -49,13 +49,16 @@ public class CompletionTurnService {
     private final ProjectService projectService;
     private final CompletionService completionService;
     private final SecurityUtils securityUtils;
+    private final AutomationAccessService automationAccess;
 
     public CompletionTurnService(CompletionTurnRepository turnRepository,
                                  MessageRepository messageRepository,
                                  MessageService messageService,
                                  ProjectService projectService,
                                  @Lazy CompletionService completionService,
-                                 SecurityUtils securityUtils) {
+                                 SecurityUtils securityUtils,
+                                 AutomationAccessService automationAccess) {
+        this.automationAccess = automationAccess;
         this.turnRepository = turnRepository;
         this.messageRepository = messageRepository;
         this.messageService = messageService;
@@ -150,6 +153,7 @@ public class CompletionTurnService {
         if (!turn.getProjectId().equals(projectId) || !canAnswer(turn, resumeToken)) {
             throw forbidden();
         }
+        if (call.get().runsOnServer()) automationAccess.requireAccessToScheduledTurn(turn);
         List<PendingCall> calls = new ArrayList<>(turn.getPendingCalls());
         if (call.get().runsOnServer() && isApproval(value)) {
             // An allowed server call runs when the turn resumes

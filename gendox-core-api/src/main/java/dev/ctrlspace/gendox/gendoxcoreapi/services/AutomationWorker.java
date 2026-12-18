@@ -3,11 +3,8 @@ package dev.ctrlspace.gendox.gendoxcoreapi.services;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.MessageLocalContext;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.AccessCriteria;
-import dev.ctrlspace.gendox.gendoxcoreapi.repositories.AutomationRepository;
-import dev.ctrlspace.gendox.gendoxcoreapi.repositories.AutomationRepository.Work;
-import dev.ctrlspace.gendox.gendoxcoreapi.repositories.OrganizationRepository;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.AgentRunRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.AutomationService.Work;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.task.TaskExecutor;
@@ -16,10 +13,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
+import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.Semaphore;
 
 @Component
@@ -28,11 +23,8 @@ import java.util.concurrent.Semaphore;
 public class AutomationWorker {
     static final String CONTEXT = "GENDOX_AUTOMATION";
     private final AutomationService automations;
-    private final AutomationRepository runs;
-    private final OrganizationRepository organizations;
-    private final UserService users;
-    private final ProjectService projects;
-    private final SecurityUtils security;
+    private final AgentRunRepository runs;
+    private final AutomationAccessService access;
     private final SubscriptionValidationService subscriptions;
     private final MessageService messages;
     private final CompletionService completions;
@@ -44,7 +36,7 @@ public class AutomationWorker {
         automations.enqueueDue();
         while (slots.tryAcquire()) {
             try {
-                var job = runs.claim();
+                var job = automations.claim();
                 if (job.isEmpty()) {
                     slots.release();
                     return;
@@ -67,30 +59,21 @@ public class AutomationWorker {
         var a = work.automation();
         var previous = SecurityContextHolder.getContext();
         try {
-            var owner = users.getUserProfileByUserId(a.ownerId());
-            var scope = AccessCriteria.builder().projectIds(Set.of(a.projectId().toString())).build();
-            var project = projects.getProjectById(a.projectId());
-            if (!a.ownerId().toString().equals(owner.getId()) || !a.organizationId().equals(project.getOrganizationId())
-                    || !Boolean.TRUE.equals(project.getActive())
-                    || !organizations.findById(a.organizationId()).map(o -> !Boolean.FALSE.equals(o.getActive())).orElse(false)
-                    || !security.hasAuthority(owner, "OP_UPDATE_PROJECT", scope)
-                    || !security.hasAuthority(owner, "OP_READ_DOCUMENT", scope)) {
-                runs.finish(work.runId(), "ACCESS_DENIED");
-                return;
-            }
-            var auth = UsernamePasswordAuthenticationToken.authenticated(owner, null, List.of());
+            var authorized = access.requireAccess(a);
+            var project = authorized.project();
+            var auth = UsernamePasswordAuthenticationToken.authenticated(authorized.owner(), null, List.of());
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(auth);
             SecurityContextHolder.setContext(context);
 
             subscriptions.validateChatMessage(project, auth, null);
             Message prompt = new Message();
-            prompt.setProjectId(a.projectId());
-            prompt.setValue(a.prompt());
+            prompt.setProjectId(a.getProjectId());
+            prompt.setValue(a.getPrompt());
             var marker = new MessageLocalContext();
             marker.setMessage(prompt);
             marker.setContextTypeName(CONTEXT);
-            marker.setValue("Run time " + ZonedDateTime.now(ZoneId.of(a.zone())).withNano(0));
+            marker.setValue("Run time " + Instant.now());
             prompt.getLocalContexts().add(marker);
             var saved = messages.createMessage(prompt);
             runs.started(work.runId(), saved.getThreadId(), saved.getId());
@@ -99,9 +82,12 @@ public class AutomationWorker {
             runs.finish(work.runId(), listener.getWaitingTurn() == null ? "COMPLETED" : "WAITING_FOR_TOOLS");
         } catch (Exception e) {
             log.warn("Automation run {} failed ({})", work.runId(), e.getClass().getSimpleName());
-            boolean limited = e instanceof GendoxException error
-                    && Set.of("MAX_MESSAGES_EXCEED", "RATE_LIMIT_EXCEEDED").contains(error.getErrorCode());
-            runs.finish(work.runId(), limited ? "LIMIT_REACHED" : "FAILED");
+            String status = e instanceof GendoxException error ? switch (error.getErrorCode()) {
+                case "AUTOMATION_ACCESS_DENIED", "USER_NOT_FOUND", "PROJECT_NOT_FOUND" -> "ACCESS_DENIED";
+                case "MAX_MESSAGES_EXCEED", "RATE_LIMIT_EXCEEDED" -> "LIMIT_REACHED";
+                default -> "FAILED";
+            } : "FAILED";
+            runs.finish(work.runId(), status);
         } finally {
             SecurityContextHolder.setContext(previous);
         }

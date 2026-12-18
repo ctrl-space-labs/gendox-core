@@ -2,6 +2,7 @@ package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.ToolExecutionContext;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.ContentPart;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ChatThreadRepository;
 import tools.jackson.databind.json.JsonMapper;
 
 import tools.jackson.databind.ObjectMapper;
@@ -73,8 +74,8 @@ class CompletionServiceToolLimitTest {
     @BeforeEach
     void setUp() throws Exception {
         CompletionRuntimeContextResolver contextResolver = new CompletionRuntimeContextResolver(null, typeService, null, null,
-                objectMapper, aiModelService, aiToolRegistry, new SkillService(null, null, null, null, null, null), null, null,
-                mock(ArtifactService.class), null, null, List.of());
+                objectMapper, aiModelService, aiToolRegistry, new SkillService(null, null, null, null, null, null), mock(MessageLocalContextService.class), null,
+                mock(ArtifactService.class), null, mock(ChatThreadRepository.class), List.of());
         completionService = new CompletionService(null, null, messageAiMessageConverter, null, typeService,
                 aiModelUtils, null, null, null, messageService, auditLogsService, objectMapper,
                 aiToolRegistry, contextResolver, new ToolExecutionService(aiToolRegistry, objectMapper, new ToolsHandlerAdvice()));

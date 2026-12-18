@@ -13,6 +13,9 @@ test('named connections stay separate from legacy connectors and project changes
     const remove = path => call(api, w, 'delete', path + '/morning').then(ok);
     try {
         expect((await disable(org)).enabled).toBe(false);
+        await ok(await call(api, w, 'put', org + '/second', { enabled: false }));
+        expect((await list(org)).map(row => row.name).sort()).toEqual(['morning', 'second']);
+        await ok(await call(api, w, 'delete', org + '/second'));
         expect((await disable(project)).projectId).toBe(w.projectId);
         await disable(project);
         expect(await list(project)).toHaveLength(1);
