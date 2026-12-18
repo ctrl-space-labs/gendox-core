@@ -21,6 +21,10 @@ test('named connections stay separate from legacy connectors and project changes
         expect((await call(api, w, 'post', project + '/morning/use-organization')).status()).toBe(400);
         expect((await call(api, w, 'put', legacy + '/AGENT_CONNECTION', { config: {} })).status()).toBe(400);
         expect(await list(project)).toHaveLength(1);
+        const review = await list(project + '/member-access');
+        expect(review.services).toEqual([]);
+        expect((await call(api, w, 'get', project.replace(w.organizationId, '00000000-0000-0000-0000-000000000001') + '/member-access')).status()).toBe(403);
+        expect((await call(api, w, 'post', projectPath(w) + '/members?connectionReview=stale', [w.projectId])).status()).toBe(409);
         expect(await list(legacy)).toEqual(before);
         expect((await list(org))[0]).not.toHaveProperty('config');
         await remove(project);

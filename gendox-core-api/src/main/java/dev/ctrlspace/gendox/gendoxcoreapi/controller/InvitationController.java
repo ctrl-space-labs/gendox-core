@@ -1,5 +1,7 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.controller;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.AgentConnectionService;
+
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Invitation;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Organization;
@@ -8,7 +10,6 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.authentication.UserProfile;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.InvitationCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.SubscriptionValidationService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.UserInvitationService;
-import dev.ctrlspace.gendox.gendoxcoreapi.services.ProjectService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.UserOrganizationService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.OrganizationRoleUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
@@ -36,19 +37,18 @@ public class InvitationController {
 
     private UserInvitationService userInvitationService;
     private SubscriptionValidationService subscriptionValidationService;
-    private ProjectService projectService;
     private UserOrganizationService userOrganizationService;
     private SecurityUtils securityUtils;
+    private final AgentConnectionService connections;
 
     @Autowired
     public InvitationController(UserInvitationService userInvitationService,
                                 SubscriptionValidationService subscriptionValidationService,
-                                ProjectService projectService,
                                 UserOrganizationService userOrganizationService,
-                                SecurityUtils securityUtils) {
+                                SecurityUtils securityUtils, AgentConnectionService connections) {
+        this.connections = connections;
         this.userInvitationService = userInvitationService;
         this.subscriptionValidationService = subscriptionValidationService;
-        this.projectService = projectService;
         this.userOrganizationService = userOrganizationService;
         this.securityUtils = securityUtils;
     }
@@ -86,7 +86,8 @@ public class InvitationController {
 
     @PreAuthorize("@securityUtils.hasAuthority('OP_ADD_USERS', 'getRequestedOrgIdFromPathVariable')")
     @PostMapping("/organizations/{organizationId}/invitations")
-    public Invitation inviteUser(@PathVariable("organizationId") String organizationId, @RequestBody Invitation invitation, Authentication authentication) throws GendoxException, MessagingException {
+    public Invitation inviteUser(@PathVariable("organizationId") String organizationId, @RequestBody Invitation invitation,
+                                 Authentication authentication, @RequestParam(required = false) String connectionReview) throws GendoxException, MessagingException {
 
         if (invitation.getOrganizationId() == null) {
             invitation.setOrganizationId(UUID.fromString(organizationId));
@@ -98,12 +99,12 @@ public class InvitationController {
             throw new GendoxException("INVALID_INVITATION", "Project and role are required", HttpStatus.BAD_REQUEST);
         }
         // the project must be of this organization, and one the inviter can add members to
-        projectService.validateProjectsBelongToOrganization(List.of(invitation.getProjectId()), invitation.getOrganizationId());
         UserProfile inviter = (UserProfile) authentication.getPrincipal();
         if (!securityUtils.hasAuthority(inviter, "OP_ADD_PROJECT_MEMBERS",
                 AccessCriteria.builder().projectIds(Set.of(invitation.getProjectId().toString())).build())) {
             throw new GendoxException("FORBIDDEN_PROJECT", "You cannot invite members to this project", HttpStatus.FORBIDDEN);
         }
+        connections.requireMemberAccessReview(invitation.getOrganizationId(), invitation.getProjectId(), connectionReview);
         // users can give at most the role they have in the organization, as when changing roles
         if (!securityUtils.isSuperAdmin()) {
             String inviterRole = userOrganizationService.getUserOrganizationRoleType(UUID.fromString(inviter.getId()), invitation.getOrganizationId()).getName();

@@ -137,6 +137,27 @@ class AgentConnectionServiceTest {
     }
 
     @Test
+    void membershipReviewIsBoundToCurrentEffectiveGrants() throws Exception {
+        service.requireMemberAccessReview(org, projectId, null);
+        when(client.discover(URI.create(ENDPOINT), "private-token")).thenReturn(List.of(tool("lookup")));
+        var setup = new Setup(true, ENDPOINT, "private-token", Set.of("lookup"), Set.of(projectId));
+        service.put(target, setup);
+        var review = service.memberAccess(org, projectId);
+        assertEquals(List.of("work (MCP)"), review.services());
+        assertFalse(mapper.writeValueAsString(review).contains("private-token"));
+        assertThrows(GendoxException.class, () -> service.requireMemberAccessReview(org, projectId, null));
+        service.requireMemberAccessReview(org, projectId, review.revision());
+        service.requireMemberAccessReview(org, UUID.randomUUID(), null);
+
+        var local = new Target(user, org, projectId, "work");
+        service.put(local, setup);
+        assertThrows(GendoxException.class, () -> service.requireMemberAccessReview(org, projectId, review.revision()));
+        rows.removeLast();
+        service.put(local, new Setup(false, null, null, null, null));
+        service.requireMemberAccessReview(org, projectId, null);
+    }
+
+    @Test
     void organizationCredentialsStartWithNoProjectAccess() throws Exception {
         when(client.discover(URI.create(ENDPOINT), null)).thenReturn(List.of(tool("lookup")));
         var connection = service.put(target, new Setup(true, ENDPOINT, null, Set.of("lookup"), null));

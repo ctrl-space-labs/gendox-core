@@ -21,6 +21,7 @@ import { formatDate } from 'src/components/knowledge/documentUtils'
 import OrgScope from 'src/components/organization/OrgScope'
 import AppLayout from 'src/layouts/AppLayout'
 import Avatar from 'src/components/ui/Avatar'
+import useMemberAccess from 'src/components/agent/useMemberAccess'
 import ConfirmDialog from 'src/components/ui/ConfirmDialog'
 import Dialog from 'src/components/ui/Dialog'
 import Menu from 'src/components/ui/Menu'
@@ -37,6 +38,8 @@ const InviteDialog = ({ open, onClose, organizationName, projects, roles, canInv
   const [projectId, setProjectId] = useState('')
   const [error, setError] = useState('')
   const [isSending, setIsSending] = useState(false)
+  const access = useMemberAccess(open && canInvite, emails, projectId)
+  const canSend = canInvite && role && access.ready && !isSending && projectId
 
   useEffect(() => {
     if (!open) return
@@ -47,13 +50,14 @@ const InviteDialog = ({ open, onClose, organizationName, projects, roles, canInv
   }, [open])
 
   const send = async () => {
+    if (!canSend) return
     const list = emails
       .split(',')
       .map(e => e.trim())
       .filter(Boolean)
     if (list.length === 0 || !list.every(e => EMAIL.test(e))) return setError('Check the email addresses.')
     setIsSending(true)
-    const sent = await onInvite(list, role, projectId)
+    const sent = await onInvite(list, role, projectId, access.review)
     setIsSending(false)
     if (sent) onClose()
   }
@@ -73,7 +77,7 @@ const InviteDialog = ({ open, onClose, organizationName, projects, roles, canInv
             aria-busy={isSending}
             className='btn primary'
             onClick={send}
-            disabled={!canInvite || !role || !projectId || isSending}
+            disabled={!canSend}
           >
             {isSending ? 'Sending…' : 'Send invitations'}
           </button>
@@ -122,6 +126,7 @@ const InviteDialog = ({ open, onClose, organizationName, projects, roles, canInv
           They get an email with a link to join.
           {seatsLeft != null && ` ${seatsLeft === 1 ? '1 seat' : `${Math.max(0, seatsLeft)} seats`} left on your plan.`}
         </p>
+        {access.notice}
         {!canInvite && (
           <div className='alert' style={{ '--c': 'var(--warn)' }}>
             <b>Upgrade to invite people</b>
@@ -238,7 +243,7 @@ const OrganizationMembersPage = () => {
       .then(() => toast.success(`${member.user.name || member.user.email} removed`))
       .catch(() => {})
 
-  const invite = async (emails, role, projectId) => {
+  const invite = async (emails, role, projectId, review) => {
     try {
       for (const email of emails) {
         await invitationService.inviteProjectMember(organizationId, getToken(), {
@@ -247,7 +252,7 @@ const OrganizationMembersPage = () => {
           organizationId,
           userRoleType: { name: role },
           inviterUserId: user.id
-        })
+        }, review)
       }
       toast.success(emails.length === 1 ? 'Invitation sent' : `${emails.length} invitations sent`)
       loadInvitations()

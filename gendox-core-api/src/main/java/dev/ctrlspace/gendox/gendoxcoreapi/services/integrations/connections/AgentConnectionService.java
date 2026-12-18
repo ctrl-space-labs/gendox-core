@@ -19,12 +19,15 @@ import tools.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.util.*;
 
+import static org.apache.commons.codec.digest.DigestUtils.sha256Hex;
+
 @Service
 @RequiredArgsConstructor
 public class AgentConnectionService {
     public record Target(UUID userId, UUID organizationId, UUID projectId, String name) {}
     public record Setup(Boolean enabled, String endpoint, String bearer, Set<String> tools, Set<UUID> projectIds) {}
     public record Consent(String state, String code, Set<UUID> projectIds) {}
+    public record MemberAccess(List<String> services, String revision) {}
     public record View(String name, UUID projectId, boolean enabled, String provider, List<String> tools, Set<UUID> projectIds) {}
     record Config(UUID revision, Provider google, String endpoint, String credential, List<Tool> tools, Set<UUID> projectIds) {
         Config {
@@ -35,8 +38,12 @@ public class AgentConnectionService {
         boolean requiresApproval() { return google == null; }
     }
     record Connection(String name, UUID projectId, boolean enabled, Config config) {
+        String provider() {
+            return config.google() == null ? "MCP" : config.google().name();
+        }
+
         View view(boolean organization) {
-            return new View(name, projectId, enabled, config.google() == null ? "MCP" : config.google().name(),
+            return new View(name, projectId, enabled, provider(),
                     config.tools().stream().map(Tool::name).toList(), organization ? config.projectIds() : Set.of());
         }
     }
@@ -61,6 +68,25 @@ public class AgentConnectionService {
     public List<View> list(Target target) {
         return effective(target.organizationId(), target.projectId()).values().stream()
                 .map(c -> c.view(target.projectId() == null)).toList();
+    }
+
+    // Only the account labels and a fingerprint of the active grants are needed by an inviter.
+    public MemberAccess memberAccess(UUID organizationId, UUID projectId) throws GendoxException {
+        projects.validateProjectsBelongToOrganization(List.of(projectId), organizationId);
+        var active = effective(organizationId, projectId).values().stream().filter(Connection::enabled).toList();
+        if (active.isEmpty()) return new MemberAccess(List.of(), null);
+        var labels = active.stream().map(c -> c.name() + " (" + c.provider() + ")").toList();
+        var revisions = active.stream().map(c -> c.config().revision()).toList();
+        return new MemberAccess(labels, sha256Hex(organizationId + ":" + projectId + ":" + revisions));
+    }
+
+    public void requireMemberAccessReview(UUID organizationId, UUID projectId, String review) throws GendoxException {
+        var current = memberAccess(organizationId, projectId);
+        if (!Objects.equals(current.revision(), review)) {
+            throw new GendoxException("CONNECTION_REVIEW_REQUIRED",
+                    "Review the connected services before adding people. Reopen the dialog to refresh the list.",
+                    HttpStatus.CONFLICT);
+        }
     }
 
     // A project entry shadows the default in either query order, even when explicitly disabled.

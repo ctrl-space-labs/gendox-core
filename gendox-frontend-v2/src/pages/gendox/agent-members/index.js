@@ -17,6 +17,7 @@ import { ROLES, ROLE_ICONS, Role, grantableRoles, roleInOrganization, roleTitle 
 import { formatDate } from 'src/components/knowledge/documentUtils'
 import AppLayout from 'src/layouts/AppLayout'
 import Avatar from 'src/components/ui/Avatar'
+import useMemberAccess from 'src/components/agent/useMemberAccess'
 import ConfirmDialog from 'src/components/ui/ConfirmDialog'
 import { SkeletonList, SkeletonRows } from 'src/components/ui/Skeleton'
 import Dialog from 'src/components/ui/Dialog'
@@ -29,6 +30,8 @@ const InviteDialog = ({ open, onClose, agentName, organizationName, roles, canIn
   const [role, setRole] = useState('')
   const [error, setError] = useState('')
   const [isSending, setIsSending] = useState(false)
+  const access = useMemberAccess(open && canInvite, email)
+  const canSend = canInvite && role && access.ready && !isSending
 
   useEffect(() => {
     if (!open) return
@@ -38,9 +41,10 @@ const InviteDialog = ({ open, onClose, agentName, organizationName, roles, canIn
   }, [open])
 
   const send = async () => {
+    if (!canSend) return
     if (!EMAIL.test(email.trim())) return setError('Enter a valid email address.')
     setIsSending(true)
-    const sent = await onInvite(email.trim(), role)
+    const sent = await onInvite(email.trim(), role, access.review)
     setIsSending(false)
     if (sent) onClose()
   }
@@ -56,7 +60,7 @@ const InviteDialog = ({ open, onClose, agentName, organizationName, roles, canIn
           <button className='btn' onClick={onClose}>
             Cancel
           </button>
-          <button aria-busy={isSending} className='btn primary' onClick={send} disabled={!canInvite || !role || isSending}>
+          <button aria-busy={isSending} className='btn primary' onClick={send} disabled={!canSend}>
             {isSending ? 'Sending…' : 'Send invitation'}
           </button>
         </>
@@ -97,6 +101,7 @@ const InviteDialog = ({ open, onClose, agentName, organizationName, roles, canIn
           <span className='help'>Someone already in {organizationName} keeps the role they have.</span>
         </div>
         <p className='faint sm'>They get an email with a link that works for 30 days.</p>
+        {access.notice}
         {!canInvite && (
           <div className='alert' style={{ '--c': 'var(--warn)' }}>
             <b>Upgrade to invite people</b>
@@ -111,6 +116,7 @@ const InviteDialog = ({ open, onClose, agentName, organizationName, roles, canIn
 const AddMembersDialog = ({ open, onClose, people, organizationName, onAdd }) => {
   const [chosen, setChosen] = useState(() => new Set())
   const [isAdding, setIsAdding] = useState(false)
+  const access = useMemberAccess(open, chosen)
 
   useEffect(() => {
     if (open) setChosen(new Set())
@@ -138,10 +144,10 @@ const AddMembersDialog = ({ open, onClose, people, organizationName, onAdd }) =>
           </button>
           <button aria-busy={isAdding}
             className='btn primary'
-            disabled={chosen.size === 0 || isAdding}
+            disabled={chosen.size === 0 || isAdding || !access.ready}
             onClick={async () => {
               setIsAdding(true)
-              await onAdd([...chosen])
+              await onAdd([...chosen], access.review)
               setIsAdding(false)
               onClose()
             }}
@@ -151,6 +157,7 @@ const AddMembersDialog = ({ open, onClose, people, organizationName, onAdd }) =>
         </>
       }
     >
+      {access.notice}
       {people.length > 0 ? (
         people.map(member => (
           <label className='check' key={member.user.id} style={{ padding: '8px 0' }}>
@@ -262,7 +269,7 @@ const AgentMembersPage = () => {
   const invitations = (projectInvitations?.content || []).filter(i => i.statusType?.name === 'PENDING')
   const myRole = roleInOrganization(organization)
 
-  const invite = async (email, role) => {
+  const invite = async (email, role, review) => {
     const existing = (organizationMembers || []).find(m => m.user?.email === email)
     try {
       await invitationService.inviteProjectMember(organizationId, getToken(), {
@@ -271,7 +278,7 @@ const AgentMembersPage = () => {
         organizationId,
         userRoleType: { name: existing ? existing.role.name : role },
         inviterUserId: user.id
-      })
+      }, review)
       toast.success('Invitation sent')
       loadInvitations()
 
@@ -283,9 +290,9 @@ const AgentMembersPage = () => {
     }
   }
 
-  const addMembers = async userIds => {
+  const addMembers = async (userIds, review) => {
     try {
-      await projectService.addProjectMember(organizationId, projectId, userIds, getToken())
+      await projectService.addProjectMember(organizationId, projectId, userIds, getToken(), review)
       toast.success(userIds.length === 1 ? 'Added to this agent' : `${userIds.length} people added`)
       loadMembers()
     } catch (error) {

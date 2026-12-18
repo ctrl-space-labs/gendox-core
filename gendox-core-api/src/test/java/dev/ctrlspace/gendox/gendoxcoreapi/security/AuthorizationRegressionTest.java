@@ -173,7 +173,7 @@ class AuthorizationRegressionTest {
         ProjectService projects = mock(ProjectService.class);
         ProjectController c = new ProjectController(projects, mock(ProjectConverter.class), mock(ProjectMemberService.class),
                 mock(ProjectMemberConverter.class), mock(ProjectAgentService.class), security, mock(UserService.class),
-                mock(AgentDefinitionConverter.class));
+                mock(AgentDefinitionConverter.class), mock(AgentConnectionService.class));
         UUID foreignProject = UUID.randomUUID();
         ProjectCriteria criteria = new ProjectCriteria();
         criteria.getProjectIdIn().add(foreignProject.toString());
@@ -359,13 +359,13 @@ class AuthorizationRegressionTest {
                 users, mock(ProjectMemberService.class), mock(EmailService.class), mock(org.thymeleaf.TemplateEngine.class), limits,
                 mock(ProjectRepository.class));
         ReflectionTestUtils.setField(service, "acceptUrlTemplate", "/accept?email=%s&token=%s");
-        InvitationController c = guarded(InvitationController.class, new InvitationController(service, limits, mock(ProjectService.class), memberships, security));
+        InvitationController c = guarded(InvitationController.class, new InvitationController(service, limits, memberships, security, mock(AgentConnectionService.class)));
         Invitation input = new Invitation();
         input.setOrganizationId(org);
         input.setProjectId(project);
         input.setInviteeEmail("review@example.invalid");
         input.setUserRoleType(owner);
-        assertThrows(GendoxException.class, () -> c.inviteUser(org.toString(), input, SecurityContextHolder.getContext().getAuthentication()));
+        assertThrows(GendoxException.class, () -> c.inviteUser(org.toString(), input, SecurityContextHolder.getContext().getAuthentication(), null));
         verify(repository, never()).save(any());
     }
 
@@ -666,7 +666,7 @@ class AuthorizationRegressionTest {
         profile.getOrganizations().getFirst().setAuthorities(Set.of("OP_ADD_USERS", "OP_ADD_PROJECT_MEMBERS"));
         UserInvitationService invitations = mock(UserInvitationService.class);
         InvitationController controller = guarded(InvitationController.class, new InvitationController(invitations,
-                mock(SubscriptionValidationService.class), mock(ProjectService.class), mock(UserOrganizationService.class), security));
+                mock(SubscriptionValidationService.class), mock(UserOrganizationService.class), security, mock(AgentConnectionService.class)));
         Invitation input = new Invitation();
         input.setOrganizationId(org);
         input.setProjectId(UUID.randomUUID());
@@ -674,7 +674,7 @@ class AuthorizationRegressionTest {
         role.setName("ROLE_READER");
         input.setUserRoleType(role);
         assertThrows(GendoxException.class, () -> controller.inviteUser(org.toString(), input,
-                SecurityContextHolder.getContext().getAuthentication()));
+                SecurityContextHolder.getContext().getAuthentication(), null));
         verifyNoInteractions(invitations);
     }
 

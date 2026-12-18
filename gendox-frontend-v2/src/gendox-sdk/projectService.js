@@ -142,8 +142,9 @@ const createProject = async (organizationId, newProjectPayload, token) => {
  * @param token
  * @returns {Promise<axios.AxiosResponse<List<ProjectMembers>>}
  */
-const addProjectMember = async (organizationId, projectId, userIds, token) => {
+const addProjectMember = async (organizationId, projectId, userIds, token, connectionReview) => {
   return axios.post(apiRequests.addProjectMember(organizationId, projectId), userIds, {
+    params: { connectionReview },
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`

@@ -1,5 +1,7 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.controller;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.AgentConnectionService;
+
 import org.springframework.http.HttpHeaders;
 import tools.jackson.core.JacksonException;
 import dev.ctrlspace.gendox.authentication.GendoxAuthenticationToken;
@@ -56,6 +58,7 @@ public class ProjectController {
 
     private UserService userService;
     private final AgentDefinitionConverter agentDefinitionConverter;
+    private final AgentConnectionService connections;
 
 
     @Autowired
@@ -66,7 +69,8 @@ public class ProjectController {
                              ProjectAgentService projectAgentService,
                              SecurityUtils securityUtils,
                              UserService userService,
-                             AgentDefinitionConverter agentDefinitionConverter) {
+                             AgentDefinitionConverter agentDefinitionConverter, AgentConnectionService connections) {
+        this.connections = connections;
         this.projectService = projectService;
         this.projectConverter = projectConverter;
         this.projectMemberService = projectMemberService;
@@ -300,7 +304,9 @@ public class ProjectController {
     @ResponseStatus(value = HttpStatus.CREATED)
     @Operation(summary = "Add a member to a project",
             description = "Add a new member to a project by specifying the project ID. The user must have the necessary permissions to add members to this project.")
-    public ProjectMember addMemberToProject(@PathVariable UUID projectId, @RequestBody ProjectMemberDTO projectMemberDTO) throws Exception {
+    public ProjectMember addMemberToProject(@PathVariable UUID organizationId, @PathVariable UUID projectId,
+            @RequestBody ProjectMemberDTO projectMemberDTO, @RequestParam(required = false) String connectionReview) throws Exception {
+        connections.requireMemberAccessReview(organizationId, projectId, connectionReview);
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
@@ -320,7 +326,9 @@ public class ProjectController {
             description = "Add a new member to a project by specifying both the project ID and the user ID. " +
                     "The user must have the necessary permissions to add members to this project. " +
                     "This method handles the addition of a user as a member to a project and returns the created ProjectMember entity.")
-    public ProjectMember addMemberToProject(@PathVariable UUID projectId, @PathVariable UUID userId) throws Exception {
+    public ProjectMember addMemberToProject(@PathVariable UUID organizationId, @PathVariable UUID projectId,
+            @PathVariable UUID userId, @RequestParam(required = false) String connectionReview) throws Exception {
+        connections.requireMemberAccessReview(organizationId, projectId, connectionReview);
 
         GendoxAuthenticationToken authentication = (GendoxAuthenticationToken) SecurityContextHolder.getContext().getAuthentication();
 
@@ -340,7 +348,9 @@ public class ProjectController {
             description = "Add new members to a project by specifying both the project ID and users ID. " +
                     "The user must have the necessary permissions to add members to this project. " +
                     "This method handles the addition of a user as a member to a project and returns the created ProjectMember entity.")
-    public List<ProjectMember> addMembersToProject(@PathVariable UUID projectId, @RequestBody List<UUID> userIds) throws Exception {
+    public List<ProjectMember> addMembersToProject(@PathVariable UUID organizationId, @PathVariable UUID projectId,
+            @RequestBody List<UUID> userIds, @RequestParam(required = false) String connectionReview) throws Exception {
+        connections.requireMemberAccessReview(organizationId, projectId, connectionReview);
 
         if (userIds.size() > 1000) {
             throw new GendoxException("MAX_USERS_EXCEED", "Number of users can't be more than 1000", HttpStatus.BAD_REQUEST);

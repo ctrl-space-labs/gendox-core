@@ -1,5 +1,7 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.security;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.AgentConnectionService;
+
 import dev.ctrlspace.gendox.authentication.JwtUserRegistrationFilter;
 import dev.ctrlspace.gendox.gendoxcoreapi.controller.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.converters.*;
@@ -73,11 +75,11 @@ class InvitationAndCreationSecurityTest {
         return user;
     }
 
-    final ProjectService projectService = mock(ProjectService.class);
+    final AgentConnectionService connections = mock(AgentConnectionService.class);
     final SecurityUtils securityUtils = mock(SecurityUtils.class);
 
     InvitationController controller() {
-        return new InvitationController(invitations, limits, projectService, memberships, securityUtils);
+        return new InvitationController(invitations, limits, memberships, securityUtils, connections);
     }
 
     void prepareAcceptance(Invitation invitation) throws Exception {
@@ -189,8 +191,9 @@ class InvitationAndCreationSecurityTest {
         UUID org = UUID.randomUUID();
         Invitation invitation = newInvitation(org, "ROLE_READER");
         doThrow(new GendoxException("PROJECT_NOT_IN_ORGANIZATION", "x", HttpStatus.BAD_REQUEST))
-                .when(projectService).validateProjectsBelongToOrganization(List.of(invitation.getProjectId()), org);
-        assertThrows(GendoxException.class, () -> controller().inviteUser(org.toString(), invitation, inviterAuthentication(UUID.randomUUID())));
+                .when(connections).requireMemberAccessReview(org, invitation.getProjectId(), null);
+        when(securityUtils.hasAuthority(any(UserProfile.class), eq("OP_ADD_PROJECT_MEMBERS"), any())).thenReturn(true);
+        assertThrows(GendoxException.class, () -> controller().inviteUser(org.toString(), invitation, inviterAuthentication(UUID.randomUUID()), null));
         verify(repository, never()).save(any());
     }
 
@@ -201,7 +204,7 @@ class InvitationAndCreationSecurityTest {
         when(securityUtils.hasAuthority(any(UserProfile.class), eq("OP_ADD_PROJECT_MEMBERS"), any())).thenReturn(true);
         when(memberships.getUserOrganizationRoleType(inviterId, org)).thenReturn(type("ROLE_ADMIN"));
         GendoxException error = assertThrows(GendoxException.class,
-                () -> controller().inviteUser(org.toString(), invitation, inviterAuthentication(inviterId)));
+                () -> controller().inviteUser(org.toString(), invitation, inviterAuthentication(inviterId), null));
         assertEquals("USER_ROLE_CHANGE_NOT_ALLOWED", error.getErrorCode());
         verify(repository, never()).save(any());
     }
@@ -211,7 +214,7 @@ class InvitationAndCreationSecurityTest {
         UUID org = UUID.randomUUID();
         Invitation invitation = newInvitation(org, "ROLE_READER");
         when(securityUtils.hasAuthority(any(UserProfile.class), eq("OP_ADD_PROJECT_MEMBERS"), any())).thenReturn(false);
-        assertThrows(GendoxException.class, () -> controller().inviteUser(org.toString(), invitation, inviterAuthentication(UUID.randomUUID())));
+        assertThrows(GendoxException.class, () -> controller().inviteUser(org.toString(), invitation, inviterAuthentication(UUID.randomUUID()), null));
         verify(repository, never()).save(any());
     }
 

@@ -31,6 +31,10 @@ export default {
 
   updateOrganization: organizationId => `${url}organizations/${organizationId}`,
 
+  agentConnections: (organizationId, projectId) =>
+    `${url}organizations/${organizationId}${projectId ? '/projects/' + projectId : ''}/connections`,
+  agentAutomations: (organizationId, projectId) => `${url}organizations/${organizationId}/projects/${projectId}/automations`,
+
   getOrganizationConnectors: organizationId => `${url}organizations/${organizationId}/connectors`,
 
   getOrganizationConnector: (organizationId, connectorType) =>

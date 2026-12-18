@@ -110,6 +110,13 @@ public class OrganizationConnectorController {
 
     public record Authorization(GoogleConnectionService.Provider provider) {}
 
+    @PreAuthorize("@securityUtils.hasAuthority('OP_ADD_PROJECT_MEMBERS', 'getRequestedProjectIdFromPathVariable')")
+    @GetMapping(PROJECT + "/member-access")
+    public MemberAccess getMemberAccess(@PathVariable UUID organizationId, @PathVariable UUID projectId)
+            throws GendoxException {
+        return connections.memberAccess(organizationId, projectId);
+    }
+
     @PreAuthorize(MANAGE_CONNECTIONS)
     @GetMapping({ORGANIZATION, PROJECT})
     public List<View> getConnections(

@@ -22,8 +22,9 @@ const acceptInvitation = async (email, invitationToken) => {
  * @param token
  * @returns {Promise<axios.AxiosResponse<any>>}
  */
-const inviteProjectMember = async (organizationId, token, invitationBody) => {
+const inviteProjectMember = async (organizationId, token, invitationBody, connectionReview) => {
   return axios.post(apiRequests.inviteProjectMember(organizationId), invitationBody, {
+    params: { connectionReview },
     headers: {
       'Content-Type': 'application/json',
       Authorization: 'Bearer ' + token

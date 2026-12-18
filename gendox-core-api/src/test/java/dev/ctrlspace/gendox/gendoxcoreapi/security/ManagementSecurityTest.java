@@ -1,5 +1,7 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.security;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.AgentConnectionService;
+
 import dev.ctrlspace.gendox.authentication.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.configuration.SecurityConfiguration;
 import dev.ctrlspace.gendox.gendoxcoreapi.controller.ClientConfigController;
@@ -70,7 +72,7 @@ class ManagementSecurityTest {
             UserInvitationService invitations = mock(UserInvitationService.class);
             org.mockito.Mockito.when(invitations.getByInviteeEmailAndToken("invitee@example.invalid", "invitation-token")).thenReturn(invitation);
             return new InvitationController(invitations, mock(SubscriptionValidationService.class),
-                    mock(ProjectService.class), mock(UserOrganizationService.class), mock(SecurityUtils.class));
+                    mock(UserOrganizationService.class), mock(SecurityUtils.class), mock(AgentConnectionService.class));
         }
         @Bean ManagementProbe probe() { return new ManagementProbe(); }
         @Bean ClientConfigController clientConfigController() {
