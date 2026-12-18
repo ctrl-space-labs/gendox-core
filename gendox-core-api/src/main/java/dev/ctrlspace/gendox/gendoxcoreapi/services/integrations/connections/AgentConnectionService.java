@@ -2,17 +2,13 @@ package dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections;
 
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.OrganizationConnector;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.OrganizationConnectorCriteria;
-import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.OrganizationConnectorPredicates;
-import dev.ctrlspace.gendox.gendoxcoreapi.repositories.OrganizationConnectorRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.ProjectService;
-import dev.ctrlspace.gendox.gendoxcoreapi.services.TypeService;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.OrganizationConnectorService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.McpClientService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.McpClientService.Tool;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.GoogleConnectionService.Provider;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecretCipher;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.ConnectorTypesConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -41,9 +37,8 @@ public class AgentConnectionService {
         }
     }
 
-    private final OrganizationConnectorRepository repository;
+    private final OrganizationConnectorService connectors;
     private final ProjectService projects;
-    private final TypeService types;
     private final SecurityUtils security;
     private final SecretCipher cipher;
     private final ObjectMapper mapper;
@@ -67,9 +62,7 @@ public class AgentConnectionService {
     // A project entry shadows the default in either query order, even when explicitly disabled.
     Map<String, Connection> effective(UUID org, UUID project) {
         Map<String, Connection> connections = new TreeMap<>();
-        var criteria = OrganizationConnectorCriteria.builder()
-                .organizationId(org).projectId(project).includeDefaults(true).build();
-        for (var row : repository.findAll(OrganizationConnectorPredicates.build(criteria))) {
+        for (var row : connectors.getConnections(org, project)) {
             var connection = read(row);
             if (row.getProjectId() != null) {
                 connections.put(connection.name(), connection);
@@ -126,24 +119,13 @@ public class AgentConnectionService {
     }
 
     private View save(Target target, boolean enabled, Config config) throws GendoxException {
-        var row = existing(target).orElseGet(OrganizationConnector::new);
-        row.setOrganizationId(target.organizationId());
-        row.setProjectId(target.projectId());
-        row.setConnectionName(target.name());
-        row.setConnectorType(types.getByCategoryAndName(ConnectorTypesConstants.CATEGORY, "AGENT_CONNECTION"));
-        row.setActive(enabled);
-        row.setConfig(mapper.writeValueAsString(config));
-        return read(repository.save(row)).view(target.projectId() == null);
-    }
-
-    private Optional<OrganizationConnector> existing(Target target) {
-        var criteria = OrganizationConnectorCriteria.builder().organizationId(target.organizationId())
-                .projectId(target.projectId()).connectionName(target.name()).build();
-        return repository.findOne(OrganizationConnectorPredicates.build(criteria));
+        var row = connectors.upsertConnection(target.organizationId(), target.projectId(), target.name(),
+                enabled, mapper.writeValueAsString(config));
+        return read(row).view(target.projectId() == null);
     }
 
     public void delete(Target target) {
-        existing(target).ifPresent(repository::delete);
+        connectors.deleteConnection(target.organizationId(), target.projectId(), target.name());
     }
 
     McpClientService.Result call(UUID org, UUID project, String name, UUID revision, String tool,

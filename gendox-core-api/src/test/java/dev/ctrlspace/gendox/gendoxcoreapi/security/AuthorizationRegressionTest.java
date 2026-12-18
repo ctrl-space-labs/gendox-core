@@ -18,6 +18,8 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.ProjectAgentPredicates;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.AgentConnectionService;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.GoogleConnectionService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.*;
 import dev.ctrlspace.gendox.spring.batch.services.DeepThinkingBatchService;
 import dev.ctrlspace.gendox.spring.batch.utils.JobUtils;
@@ -368,6 +370,28 @@ class AuthorizationRegressionTest {
     }
 
 
+    private OrganizationConnectorController connectorController(OrganizationConnectorService service,
+                                                                AgentConnectionService connections) {
+        return new OrganizationConnectorController(service, new OrganizationConnectorConverter(JsonMapper.shared()),
+                security, connections, mock(GoogleConnectionService.class));
+    }
+
+    @Test
+    void projectEditorsManageOnlyTheirProjectConnectionsAndOnlyAsPeople() throws Exception {
+        AgentConnectionService connections = mock(AgentConnectionService.class);
+        var controller = guarded(OrganizationConnectorController.class,
+                connectorController(mock(OrganizationConnectorService.class), connections));
+
+        controller.getConnections(org, project);
+        verify(connections).target(org, project, null);
+        assertThrows(AuthorizationDeniedException.class, () -> controller.getConnections(org, null));
+
+        SecurityContextHolder.getContext().setAuthentication(new ApiKeyAuthenticationToken(profile, "key", List.of()));
+        assertThrows(AuthorizationDeniedException.class, () -> controller.getConnections(org, project));
+        assertThrows(AuthorizationDeniedException.class, () -> controller.deleteConnection(org, project, "work"));
+        verify(connections, never()).delete(any());
+    }
+
     @Test
     void readOnlyMemberReceivesNoConnectorSecret() throws Exception {
         profile.getOrganizations().getFirst().setAuthorities(Set.of("OP_READ_DOCUMENT"));
@@ -377,7 +401,7 @@ class AuthorizationRegressionTest {
         OrganizationConnectorService service = mock(OrganizationConnectorService.class);
         when(service.getAllByOrganizationId(org)).thenReturn(List.of(connector));
         OrganizationConnectorController c = guarded(OrganizationConnectorController.class,
-                new OrganizationConnectorController(service, new OrganizationConnectorConverter(JsonMapper.shared()), security));
+                connectorController(service, mock(AgentConnectionService.class)));
         assertNull(c.getConnectors(org, SecurityContextHolder.getContext().getAuthentication()).getFirst().getConfig().get("apiKey"));
     }
 
@@ -603,7 +627,7 @@ class AuthorizationRegressionTest {
         when(service.getAllByOrganizationId(org)).thenReturn(List.of(connector));
         when(service.getByOrganizationAndType(org, "WEB_SCRAPE_FIRECRAWL")).thenReturn(connector);
         OrganizationConnectorController controller = guarded(OrganizationConnectorController.class,
-                new OrganizationConnectorController(service, new OrganizationConnectorConverter(JsonMapper.shared()), security));
+                connectorController(service, mock(AgentConnectionService.class)));
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         List<OrganizationConnectorDTO> responses = List.of(controller.getConnectors(org, authentication).getFirst(),
                 controller.getConnector(org, "WEB_SCRAPE_FIRECRAWL", authentication));
@@ -627,7 +651,7 @@ class AuthorizationRegressionTest {
         when(service.getByOrganizationAndType(org, "WEB_SCRAPE_FIRECRAWL")).thenReturn(connector);
         when(service.upsert(eq(org), eq("WEB_SCRAPE_FIRECRAWL"), any())).thenReturn(connector);
         OrganizationConnectorController controller = guarded(OrganizationConnectorController.class,
-                new OrganizationConnectorController(service, new OrganizationConnectorConverter(JsonMapper.shared()), security));
+                connectorController(service, mock(AgentConnectionService.class)));
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         for (OrganizationConnectorDTO dto : List.of(controller.getConnectors(org, authentication).getFirst(),
                 controller.getConnector(org, "WEB_SCRAPE_FIRECRAWL", authentication),

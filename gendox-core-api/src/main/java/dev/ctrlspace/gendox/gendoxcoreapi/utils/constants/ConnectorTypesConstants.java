@@ -8,6 +8,8 @@ public final class ConnectorTypesConstants {
     /** type_category value in gendox_core.types for organization-level external service connectors. */
     public static final String CATEGORY = "CONNECTOR_TYPE";
 
+    public static final String AGENT_CONNECTION = "AGENT_CONNECTION";
+
     public static final String GOOGLE_EARTH_ENGINE = "GOOGLE_EARTH_ENGINE";
 
     public static final String WEB_SCRAPE_FIRECRAWL = "WEB_SCRAPE_FIRECRAWL";

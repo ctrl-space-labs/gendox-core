@@ -3,7 +3,6 @@ package dev.ctrlspace.gendox.gendoxcoreapi.services;
 import dev.ctrlspace.gendox.gendoxcoreapi.converters.OrganizationConnectorConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.OrganizationConnector;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.Type;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.OrganizationConnectorDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.OrganizationConnectorCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.OrganizationConnectorPredicates;
@@ -69,35 +68,47 @@ public class OrganizationConnectorService {
         return apiKey == null || apiKey.toString().isBlank() ? null : apiKey.toString();
     }
 
-    /**
-     * Upserts a connector for the given organization and type. If a row already exists
-     * for the (organizationId, connectorType) pair, its config and is_active are updated;
-     * otherwise a new row is inserted. The connector_type name is resolved against
-     * gendox_core.types under the CONNECTOR_TYPE category.
-     */
     public OrganizationConnector upsert(UUID organizationId, String connectorTypeName, OrganizationConnectorDTO dto) throws GendoxException {
-        Type type = typeService.getByCategoryAndName(ConnectorTypesConstants.CATEGORY, connectorTypeName);
-
-        Optional<OrganizationConnector> existingOpt = findConnector(organizationId, connectorTypeName);
-
-        OrganizationConnector incoming = organizationConnectorConverter.toEntity(dto);
-
-        OrganizationConnector toSave;
-        if (existingOpt.isPresent()) {
-            toSave = existingOpt.get();
-            toSave.setConfig(incoming.getConfig());
-            toSave.setActive(incoming.getActive() == null ? Boolean.TRUE : incoming.getActive());
-        } else {
-            toSave = incoming;
-            toSave.setId(null);
-            toSave.setOrganizationId(organizationId);
-            toSave.setConnectorType(type);
-            if (toSave.getActive() == null) {
-                toSave.setActive(Boolean.TRUE);
-            }
+        if (ConnectorTypesConstants.AGENT_CONNECTION.equals(connectorTypeName)) {
+            throw new GendoxException("INVALID_CONNECTOR_TYPE", "Use a named connection", HttpStatus.BAD_REQUEST);
         }
+        var incoming = organizationConnectorConverter.toEntity(dto);
+        var connector = findConnector(organizationId, connectorTypeName).orElseGet(OrganizationConnector::new);
+        connector.setOrganizationId(organizationId);
+        return save(connector, connectorTypeName, incoming.getActive(), incoming.getConfig());
+    }
 
-        return organizationConnectorRepository.save(toSave);
+    public List<OrganizationConnector> getConnections(UUID organizationId, UUID projectId) {
+        var criteria = OrganizationConnectorCriteria.builder()
+                .organizationId(organizationId).projectId(projectId).includeDefaults(true).build();
+        return organizationConnectorRepository.findAll(OrganizationConnectorPredicates.build(criteria));
+    }
+
+    public Optional<OrganizationConnector> findConnection(UUID organizationId, UUID projectId, String name) {
+        var criteria = OrganizationConnectorCriteria.builder()
+                .organizationId(organizationId).projectId(projectId).connectionName(name).build();
+        return organizationConnectorRepository.findOne(OrganizationConnectorPredicates.build(criteria));
+    }
+
+    public OrganizationConnector upsertConnection(UUID organizationId, UUID projectId, String name,
+                                                   boolean active, String config) throws GendoxException {
+        var connector = findConnection(organizationId, projectId, name).orElseGet(OrganizationConnector::new);
+        connector.setOrganizationId(organizationId);
+        connector.setProjectId(projectId);
+        connector.setConnectionName(name);
+        return save(connector, ConnectorTypesConstants.AGENT_CONNECTION, active, config);
+    }
+
+    private OrganizationConnector save(OrganizationConnector connector, String type, boolean active,
+                                       String config) throws GendoxException {
+        connector.setConnectorType(typeService.getByCategoryAndName(ConnectorTypesConstants.CATEGORY, type));
+        connector.setActive(active);
+        connector.setConfig(config);
+        return organizationConnectorRepository.save(connector);
+    }
+
+    public void deleteConnection(UUID organizationId, UUID projectId, String name) {
+        findConnection(organizationId, projectId, name).ifPresent(organizationConnectorRepository::delete);
     }
 
     public void delete(UUID organizationId, String connectorTypeName) throws GendoxException {

@@ -7,6 +7,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.ToolsHandlerAdvice;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.OrganizationConnectorRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.OrganizationConnectorService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.ProjectService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.TypeService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.McpClientService;
@@ -36,8 +37,9 @@ class AgentConnectionServiceTest {
     private final McpClientService client = mock(McpClientService.class);
     private final SecurityUtils security = mock(SecurityUtils.class);
     private final SecretCipher cipher = mock(SecretCipher.class);
-    private final AgentConnectionService service = new AgentConnectionService(repository, mock(ProjectService.class),
-            mock(TypeService.class), security, cipher, mapper, client, google);
+    private final AgentConnectionService service = new AgentConnectionService(
+            new OrganizationConnectorService(repository, null, mock(TypeService.class)),
+            mock(ProjectService.class), security, cipher, mapper, client, google);
     private final AiToolRegistry registry = new AiToolRegistry(List.of(), mapper, new ToolsHandlerAdvice());
     private final McpToolSource source = new McpToolSource(service, registry, security, mapper);
     private final UUID org = UUID.randomUUID(), projectId = UUID.randomUUID(), user = UUID.randomUUID();
