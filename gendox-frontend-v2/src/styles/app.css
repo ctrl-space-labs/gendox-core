@@ -11,8 +11,19 @@
 .typing { display: inline-flex; gap: 3px; margin-left: 4px; }
 .typing i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: pulse 1s infinite; }
 .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
-.gc-md pre { margin: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font-size: 12.5px; line-height: 1.65; overflow-x: auto; }
+.gc-md pre { margin: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font-size: 12.5px; line-height: 1.65; overflow-x: auto; overflow-y: hidden; }
+.gc-md pre::-webkit-scrollbar { height: 6px; }
+.gc-md pre::-webkit-scrollbar-track { background: transparent; }
+.gc-md pre::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 3px; }
+@supports not selector(::-webkit-scrollbar) { .gc-md pre { scrollbar-width: thin; } }
 .gc-md pre code { padding: 0; border: 0; background: none; font-size: inherit; }
+.gc-md li > * + * { margin-top: .5em; }
+.gc-code { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); max-width: 100%; }
+.gc-md li .gc-code { margin: .6em 0; }
+.gc-code pre { padding-right: 44px; }
+.gc-code-copy { position: absolute; top: 10px; right: 10px; color: var(--text-3); background: var(--bg); }
+.gc-code-copy .lucide { width: 14px; height: 14px; }
+.gc-code-copy.copied { color: var(--ok); }
 .gc-md a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
 .gc-md h1 { font-size: 20px; } .gc-md h2 { font-size: 17px; }
 /* A table keeps readable columns and scrolls sideways inside its own box when it is wider than the chat.

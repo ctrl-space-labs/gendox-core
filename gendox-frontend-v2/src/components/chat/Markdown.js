@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+import { Check, Copy } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -6,6 +8,7 @@ import rehypeSanitize from 'rehype-sanitize'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
+import { copyToClipboard } from 'src/utils/copyToClipboard'
 
 /**
  * remark-math only recognises $...$ and $$...$$, but LLMs emit LaTeX delimiters
@@ -29,12 +32,50 @@ const normalizeMathDelimiters = text => {
     .join('')
 }
 
+const CodeBlock = ({ node, children, ...props }) => {
+  const preRef = useRef(null)
+  const timerRef = useRef(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => () => clearTimeout(timerRef.current), [])
+
+  const handleCopy = async () => {
+    const codeEl = preRef.current?.querySelector('code')
+    const raw = (codeEl ?? preRef.current)?.textContent ?? ''
+    const text = raw.replace(/\n$/, '')
+    if (!text) return
+    const ok = await copyToClipboard(text)
+    if (!ok) return
+    setCopied(true)
+    clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(() => setCopied(false), 2000)
+  }
+
+  return (
+    <div className='gc-code'>
+      <pre ref={preRef} {...props}>
+        {children}
+      </pre>
+      <button
+        type='button'
+        className={`btn ghost s icon gc-code-copy${copied ? ' copied' : ''}`}
+        title={copied ? 'Copied' : 'Copy'}
+        aria-label={copied ? 'Copied' : 'Copy code'}
+        onClick={handleCopy}
+      >
+        {copied ? <Check className='lucide' /> : <Copy className='lucide' />}
+      </button>
+    </div>
+  )
+}
+
 const components = {
   a: ({ node, children, ...props }) => (
     <a {...props} target='_blank' rel='noopener'>
       {children}
     </a>
   ),
+  pre: CodeBlock,
   // wide tables scroll inside their own box, not the whole chat
   table: ({ node, ...props }) => (
     <div className='gc-table' tabIndex={0}>
