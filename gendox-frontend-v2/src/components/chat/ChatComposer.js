@@ -4,6 +4,40 @@ import { displayFileName, formatBytes } from 'src/components/chat/chatUtils'
 import FileTile from 'src/components/ui/FileTile'
 import { useMentions } from 'src/components/chat/mentions'
 
+const CONTEXT_LIMIT = 1_000_000
+
+const ContextMeter = ({ lastReply, onCompact }) => {
+  // The summarization call measured the old context. Wait for the next turn to measure the new one.
+  const compacted = lastReply.toolName === 'context_summary'
+  const tokens = compacted ? null : lastReply.inputTokens
+  const percent = tokens > 0 ? (tokens / CONTEXT_LIMIT) * 100 : 0
+  const usage = percent < 1 ? '<1%' : Math.round(percent) + '%'
+  const label = tokens > 0 ? usage + ' used' : compacted ? 'Compacted' : 'Unavailable'
+  const detail = tokens > 0 ? tokens.toLocaleString() + ' / 1M input tokens' : 'Updates after the next reply'
+
+  return (
+    <button
+      type='button'
+      className='btn ghost s icon gc-meter'
+      aria-label={`Context usage · ${label} · ${detail}${onCompact ? ' · Insert /compact' : ''}`}
+      aria-disabled={!onCompact}
+      onClick={onCompact}
+    >
+      <svg width='18' height='18' viewBox='0 0 20 20' fill='none' strokeWidth='3' aria-hidden='true'>
+        <circle cx='10' cy='10' r='8' stroke='var(--border-2)' />
+        {percent > 0 && (
+          <circle cx='10' cy='10' r='8' stroke='var(--accent)' strokeLinecap='round' pathLength='100'
+            strokeDasharray={`${Math.min(percent, 100)} 100`} transform='rotate(-90 10 10)' />
+        )}
+      </svg>
+      <span role='tooltip'>
+        <strong>Context · {label}</strong>
+        <span className='muted'>{detail}</span>
+      </span>
+    </button>
+  )
+}
+
 const AttachmentTile = ({ attachment, onRemove }) => {
   const busy = ['queued', 'uploading', 'deleting'].includes(attachment.status)
   const name = displayFileName(attachment.uploadedDoc?.title || attachment.file?.name || 'attachment')
@@ -55,6 +89,8 @@ const ChatComposer = ({
   replacesRunningTurn,
   inputRef,
   mentions = false,
+  lastReply,
+  canCompact,
   options = null
 }) => {
   const fileInputRef = useRef(null)
@@ -139,6 +175,15 @@ const ChatComposer = ({
         {replacesWaitingTurn && <span className='faint sm'>Sending starts a new turn and cancels pending tool calls.</span>}
         {replacesRunningTurn && <span className='faint sm'>Sending stops this answer and starts a new one.</span>}
         {options}
+        {lastReply && (
+          <ContextMeter
+            lastReply={lastReply}
+            onCompact={canCompact && !value ? () => {
+              onChange('/compact')
+              inputRef.current?.focus()
+            } : undefined}
+          />
+        )}
         <button className='btn primary s icon gc-send' aria-label='Send' disabled={disabled}>
           <ArrowUp className='lucide' />
         </button>

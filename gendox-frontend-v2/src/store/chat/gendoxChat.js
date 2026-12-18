@@ -799,6 +799,11 @@ async function _fetchExistingThreadWithMessages(threadId, projectId, organizatio
   // sort messages by time ascending
   chatMessages.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
 
+  // Only restore the count for the exact reply this browser received.
+  const { lastInput } = readCompletionSession(threadId)
+  const lastReply = chatMessages.findLast(m => m.role === 'assistant')
+  if (lastInput && lastReply?.messageId === lastInput.messageId) lastReply.inputTokens = lastInput.tokens
+
   const messageIds = chatMessages.map(m => m.messageId).filter(Boolean)
   let attachmentsByMessageId = {}
   if (messageIds.length > 0) {
@@ -1108,7 +1113,13 @@ async function _streamCompletion(context) {
         if (event === 'waiting_for_tools' && data.resumeToken) {
           saveCompletionSession(threadId, { resumeToken: data.resumeToken })
         }
-        if (event === 'message') data = { ...data, turnId, threadId }
+        if (event === 'message') {
+          data = { ...data, turnId, threadId }
+          const { id, role, inputTokens } = data.message
+          if (role === 'assistant' && id && inputTokens > 0) {
+            saveCompletionSession(threadId, { lastInput: { messageId: id, tokens: inputTokens } })
+          }
+        }
         data = { ...data, requestId }
         completionEvent(dispatch, chatKey, projectId, event, data)
         if (event === 'tool_calls' || event === 'waiting_for_tools') dispatchHostCalls(data, context)

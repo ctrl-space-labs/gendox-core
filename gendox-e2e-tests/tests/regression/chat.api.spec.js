@@ -5,6 +5,37 @@ const config = require('../../tests.config');
 const fs = require('fs');
 
 test.describe('Chat persistence and retrieval', { tag: '@p1' }, () => {
+    test('only the latest summary and all subsequent messages reach the model', async ({ api, workspace: w }) => {
+        const { threadId } = await complete(api, w, 'First topic');
+        const ask = value => complete(api, w, value, { threadId }).then(turn => turn.messages.at(-1));
+        const first = await ask('/compact');
+        await ask('Second topic');
+        const latest = await ask('/compact');
+        expect(latest.name).toBe('context_summary');
+        expect(latest.id).not.toBe(first.id);
+
+        // Mock Gemini counts ten tokens per message. Each ordinary turn includes a search call and result.
+        expect(latest.inputTokens).toBe(10 * (1 + 4 + 1));
+        expect((await ask('After the summary')).inputTokens).toBe(10 * (1 + 3));
+        expect((await ask('Follow up')).inputTokens).toBe(10 * (1 + 4 + 3));
+        const transcript = await messages(api, w, threadId);
+        expect(transcript.filter(m => m.name === 'context_summary').map(m => m.id)).toEqual([first.id, latest.id]);
+    });
+
+    test('history keeps more than twenty turns before and after compaction', async ({ api, workspace: w }) => {
+        const project = await json(await call(api, w, 'get', projectPath(w)));
+        project.projectAgent.advancedSearchMode = 'OFF';
+        await ok(await call(api, w, 'put', projectPath(w), project));
+        const { threadId } = await complete(api, w, 'Start');
+        for (const summaries of [0, 1]) {
+            if (summaries) await complete(api, w, '/compact', { threadId });
+            for (let i = summaries ? 0 : 1; i < 21; i++) {
+                const turn = await complete(api, w, 'Turn ' + i, { threadId });
+                expect(turn.messages.at(-1).inputTokens).toBe(10 * (summaries + 2 * i + 1));
+            }
+        }
+    });
+
     test('follow-up stays in the same thread and both turns survive reload through the API', async ({ api, workspace: w }) => {
         await upload(api, w);
         const first = await complete(api, w, 'What is least squares?');

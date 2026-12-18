@@ -54,6 +54,9 @@ public class CompletionRuntimeOverridesDTO {
     // The tool_choice of a turn's first model call (e.g. "required"); later calls use "auto"
     private String firstToolChoice;
 
+    @JsonIgnore
+    private boolean contextSummary;
+
     /**
      * Tool names that should be removed from the available tools list before sending the request to the LLM.
      * Use this to prevent a sub-agent from calling tools it should not have access to

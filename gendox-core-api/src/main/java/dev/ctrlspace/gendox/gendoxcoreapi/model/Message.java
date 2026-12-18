@@ -1,6 +1,7 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.model;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -12,6 +13,7 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.springframework.data.annotation.CreatedDate;
@@ -89,6 +91,13 @@ public class Message {
     @Basic
     @Column(name = "ai_model_id")
     private UUID aiModelId;
+
+    // Returned with the live assistant message. Usage is persisted only in the audit log.
+    @Transient
+    @Setter
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer inputTokens;
 
     // 1 (👍) or -1 (👎) on an answer, with an optional comment
     @Basic

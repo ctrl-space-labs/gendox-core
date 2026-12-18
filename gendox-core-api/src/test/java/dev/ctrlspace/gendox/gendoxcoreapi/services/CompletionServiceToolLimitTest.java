@@ -89,7 +89,7 @@ class CompletionServiceToolLimitTest {
         when(aiModelUtils.askCompletion(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenCallRealMethod();
         when(auditLogsService.createDefaultAuditLogs(any())).thenAnswer(inv -> new AuditLogs());
         when(messageService.createMessage(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(messageService.getPreviousMessages(any(), anyInt())).thenAnswer(inv -> new ArrayList<>());
+        when(messageService.getPreviousMessages(any())).thenAnswer(inv -> new ArrayList<>());
         when(aiToolRegistry.execute(any(), any(), any())).thenReturn(objectMapper.createObjectNode().put("ok", true));
         when(messageAiMessageConverter.toEntity(any(AiModelMessage.class))).thenAnswer(inv -> {
             AiModelMessage source = inv.getArgument(0);

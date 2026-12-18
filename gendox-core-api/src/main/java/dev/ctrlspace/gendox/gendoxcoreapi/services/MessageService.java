@@ -2,7 +2,6 @@ package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -228,25 +227,9 @@ public class MessageService {
     }
 
 
-    /**
-     * The earlier turns of the message's thread, oldest first. A turn is a user message with everything
-     * after it: tool calls, tool results and the answer. Whole turns only, so the history starts at a
-     * question however many tool calls a turn made.
-     *
-     * The latest turns come in chunks of #windowTurns:
-     * e.g. chunks of 10 turns -> |.....10......|......10......|.....3.....|
-     * brings the latest 13 turns (10 + 3); the start moves a whole chunk at a time, which is useful for
-     * the LLM API caching.
-     *
-     * @param message     the question; only turns before it are returned
-     * @param windowTurns the size of a chunk, in turns
-     */
-    public List<AiModelMessage> getPreviousMessages(Message message, int windowTurns) {
-        List<AiModelMessage> previousMessages = new ArrayList<>(
-                messageRepository.findPreviousMessages(message.getThreadId(), message.getCreatedAt(), windowTurns));
-        // the query returns the newest first
-        Collections.reverse(previousMessages);
-        return previousMessages;
+    /** The latest summary and everything since it, or the whole thread before the first compaction. */
+    public List<AiModelMessage> getPreviousMessages(Message message) {
+        return new ArrayList<>(messageRepository.findPreviousMessages(message.getThreadId(), message.getCreatedAt()));
     }
 
     @Transactional

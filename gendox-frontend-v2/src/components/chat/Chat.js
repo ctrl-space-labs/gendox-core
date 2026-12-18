@@ -173,6 +173,7 @@ const Chat = ({
   const agent = currentThread?.agent
   const agentName = agent?.fullName || ''
   const messages = currentThread?.messages
+  const lastReply = messages?.findLast(m => m.role === 'assistant' && !m.isStreaming)
   const threadId = currentThread?.threadId
   useVisibleThread(threadId, visibilityRef)
 
@@ -193,8 +194,10 @@ const Chat = ({
   const isBusy = (isSendingMessage && !followsTurnByPolling) || isDeepThinking
   const isChatting = turns.length > 0 || isBusy
   // Sending while the agent works stops its turn and starts a new one
+  const canCompact = Boolean(lastReply) && !isBusy && !followsTurnByPolling && !attachments.length
   const canSend =
-    Boolean(agent) && !isDeepThinking && !isUploading && !isDeleting && (message.trim() !== '' || uploadedDocs.length > 0)
+    Boolean(agent) && !isDeepThinking && !isUploading && !isDeleting &&
+    (message.trim() === '/compact' ? canCompact : message.trim() !== '' || uploadedDocs.length > 0)
 
   // a different thread starts clean
   useEffect(() => {
@@ -669,6 +672,8 @@ const Chat = ({
           replacesWaitingTurn={completionStatus === 'WAITING_FOR_TOOLS' && canSend}
           replacesRunningTurn={isBusy && completionStatus !== 'WAITING_FOR_TOOLS' && canSend}
           options={agentOptions && agent && <AgentOptions agent={agent} organizationId={organizationId} />}
+          lastReply={agentOptions && lastReply}
+          canCompact={canCompact}
         />
         {note && <p className='gc-note'>{note}</p>}
         {powered && (

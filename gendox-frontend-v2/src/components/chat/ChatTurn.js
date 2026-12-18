@@ -7,6 +7,7 @@ import {
   Copy,
   Globe,
   Lightbulb,
+  Minimize2,
   RefreshCw,
   SquareTerminal,
   ThumbsDown,
@@ -241,6 +242,14 @@ const Feedback = ({ message, onFeedback }) => {
 const Answer = ({ message, showActions, canAskAgain, sourcesOpen, onSources, onAskAgain, onFeedback }) => {
   const [copied, setCopied] = useState(false)
   const hasText = Boolean(message.message && message.message.trim())
+
+  if (message.toolName === 'context_summary') {
+    return (
+      <Trace icon={Minimize2} label='Context compacted' preview='View summary'>
+        <Markdown text={message.message} />
+      </Trace>
+    )
+  }
 
   const usedSources = Array.isArray(message.sections)
     ? message.sections.filter(section => section.isCompletionParticipant).length

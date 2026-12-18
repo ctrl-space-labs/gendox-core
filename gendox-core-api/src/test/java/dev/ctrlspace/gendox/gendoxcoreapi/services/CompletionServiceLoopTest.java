@@ -93,6 +93,7 @@ class CompletionServiceLoopTest extends CompletionServiceFixture {
         Message answer = messages.get(0);
         assertEquals("assistant", answer.getRole());
         assertEquals("Answer", answer.getValue());
+        assertEquals(7, mapper.valueToTree(answer).path("inputTokens").asInt());
         assertEquals(model.getId(), answer.getAiModelId());
         assertEquals(project.getId(), answer.getProjectId());
         assertEquals(question.getThreadId(), answer.getThreadId());
@@ -191,7 +192,7 @@ class CompletionServiceLoopTest extends CompletionServiceFixture {
 
     @Test
     void theStoredHistoryComesBeforeTheQuestion() throws Exception {
-        when(messageService.getPreviousMessages(question, CompletionService.HISTORY_WINDOW_TURNS)).thenReturn(new ArrayList<>(List.of(
+        when(messageService.getPreviousMessages(question)).thenReturn(new ArrayList<>(List.of(
                 AiModelMessage.builder().role("user").content("Earlier").build(),
                 AiModelMessage.builder().role("assistant").content("Reply").build())));
         respondWithAnswer();
@@ -213,7 +214,7 @@ class CompletionServiceLoopTest extends CompletionServiceFixture {
 
         assertEquals(List.of("Given", "Q:What is new? C:"),
                 sentMessages.get(0).stream().map(AiModelMessage::getContent).toList());
-        verify(messageService, never()).getPreviousMessages(any(), anyInt());
+        verify(messageService, never()).getPreviousMessages(any());
     }
 
     // ------------------------------------------------------------------ tools
@@ -498,6 +499,9 @@ class CompletionServiceLoopTest extends CompletionServiceFixture {
 
         assertEquals(messages, listener.messages);
         assertEquals(List.of("assistant", "tool", "tool", "assistant"), roles(listener.messages));
+        assertEquals(1, mapper.valueToTree(listener.messages.getFirst()).path("inputTokens").asInt());
+        assertFalse(mapper.valueToTree(listener.messages.get(1)).has("inputTokens"));
+        assertEquals(1, mapper.valueToTree(listener.messages.getLast()).path("inputTokens").asInt());
         // only the call without a handler in Gendox is the page's
         assertEquals(List.of("call-2"), listener.clientToolCalls.stream().map(call -> call.get("id").asText()).toList());
         assertNull(listener.getWaitingTurn());

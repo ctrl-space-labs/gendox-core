@@ -122,7 +122,7 @@ abstract class CompletionServiceFixture {
             message.setCreatedAt(Instant.now());
             return message;
         });
-        when(messageService.getPreviousMessages(any(), anyInt())).thenAnswer(invocation -> new ArrayList<>());
+        when(messageService.getPreviousMessages(any())).thenAnswer(invocation -> new ArrayList<>());
 
         CompletionRuntimeContextResolver contextResolver = new CompletionRuntimeContextResolver(templateRepository, typeService,
                 embeddingService, mock(DocumentUtils.class), mapper, aiModelService, aiToolRegistry, mock(SkillService.class),

@@ -76,6 +76,7 @@ const gendoxMessageToThreadMessage = (message) => {
     toolName: message.name,
     toolCallId: message.toolCallId,
     toolCalls: message.toolCalls,
+    inputTokens: message.inputTokens,
     attachments: message.attachments || [],
     reasoningContent: message.reasoningContent || null,
     feedback: message.feedback ?? null,

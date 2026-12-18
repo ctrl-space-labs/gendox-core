@@ -152,7 +152,8 @@ public class CompletionRuntimeContextResolver {
 
         List<AgentSkill> agentSkills = skillsFor(agent, message, overrides);
 
-        String question = resolveQuestion(message, nearestSections, agent);
+        boolean compact = overrides != null && overrides.isContextSummary();
+        String question = compact ? "Summarize the conversation so far." : resolveQuestion(message, nearestSections, agent);
         String agentRole = appendInstructions(appendSkillsHeader(resolveSystemPrompt(agent, overrides), agentSkills), overrides);
         UUID organizationId = resolveOrganizationId(project, overrides);
         AiModel completionModel = resolveCompletionModel(agent, overrides, organizationId);
@@ -162,12 +163,15 @@ public class CompletionRuntimeContextResolver {
         UUID projectId = resolveProjectId(project, overrides);
         UUID createdByAgentUserId = resolveCreatedByAgentUserId(agent, overrides);
         // the tools before the output limit: the floor depends on which tools remain
-        Channel channel = channelOf(message);
-        List<AiTools> availableTools = resolveAvailableTools(agent, overrides, agentSkills, clientToolNames(message, overrides));
-        availableTools = withWebTools(availableTools, agent, channel, organizationId);
-        availableTools = withArtifactToolsIfPlanAllows(availableTools, organizationId);
-        availableTools = withoutArtifactToolsInPublicThreads(availableTools, message.getThreadId());
-        availableTools = toolsForChannel(availableTools, channel);
+        List<AiTools> availableTools = List.of();
+        if (!compact) {
+            Channel channel = channelOf(message);
+            availableTools = resolveAvailableTools(agent, overrides, agentSkills, clientToolNames(message, overrides));
+            availableTools = withWebTools(availableTools, agent, channel, organizationId);
+            availableTools = withArtifactToolsIfPlanAllows(availableTools, organizationId);
+            availableTools = withoutArtifactToolsInPublicThreads(availableTools, message.getThreadId());
+            availableTools = toolsForChannel(availableTools, channel);
+        }
         Long maxTokens = withArtifactOutputFloor(resolveMaxTokens(agent, overrides), availableTools);
 
         AiModelRequestParams aiModelRequestParams = AiModelRequestParams.builder()

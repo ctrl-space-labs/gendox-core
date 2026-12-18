@@ -3,7 +3,7 @@ const { test, expect } = require('../../../support/workspace');
 const { sessionOf } = require('../../../support/login');
 const { apiResponse, expectOk, inProject, textFile } = require('../../../support/app');
 const { openChat, send, mockAnswer } = require('../../../support/v2/app');
-const { complete, upload } = require('../../../support/domain');
+const { complete, messages, upload } = require('../../../support/domain');
 const embeddings = require('../../../page-objects/apis/embeddingsProject');
 
 // a one-pixel image
@@ -11,6 +11,51 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
 
 test.use({ storageState: sessionOf('testUser1') });
 test.describe('V2 conversation regression', { tag: '@p1' }, () => {
+    test('the latest model input count survives a reload in this browser', async ({ page, api, workspace: w }) => {
+        await openChat(page, w);
+        const meter = page.getByRole('button', { name: /Context usage/ });
+        const count = page.getByRole('tooltip').filter({ hasText: 'input tokens' });
+        await expect(meter).toHaveCount(0);
+        await send(page, 'Tell me a story.', 1);
+        await meter.hover();
+        await expect(count).toContainText('1M input tokens');
+        await expect(count).not.toContainText('Click to insert');
+        const first = await count.textContent();
+        await send(page, 'Continue.', 2);
+        await meter.hover();
+        await expect(count).not.toHaveText(first);
+        const latest = await count.textContent();
+        await page.reload();
+        await expect(mockAnswer(page)).toHaveCount(2);
+        await meter.hover();
+        await expect(count).toHaveText(latest);
+
+        const threadId = page.url().split('#/chat/')[1];
+        expect((await messages(api, w, threadId)).some(m => m.inputTokens != null)).toBe(false);
+        await complete(api, w, 'A reply from another client', { threadId });
+        await page.reload();
+        await expect(mockAnswer(page)).toHaveCount(3);
+        await meter.hover();
+        await expect(count).toHaveCount(0);
+    });
+
+    test('compact keeps the transcript and starts the next call from the summary', async ({ page, api, workspace: w }) => {
+        await openChat(page, w);
+        await send(page, 'Use blue.', 1);
+        await send(page, 'Remember that choice.', 2);
+        await page.getByRole('button', { name: /Context usage/ }).click();
+        await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('/compact');
+        await page.getByRole('button', { name: 'Send', exact: true }).click();
+        await expect(page.getByText('Context compacted', { exact: true })).toBeVisible();
+        await page.reload();
+        await expect(page.getByText('Use blue.', { exact: true })).toBeVisible();
+        await expect(page.getByText('Context compacted', { exact: true })).toBeVisible();
+        const threadId = page.url().split('#/chat/')[1];
+        const next = await complete(api, w, 'What color?', { threadId });
+        // Mock Gemini counts ten per message. Only the summary, new question and search call/result remain.
+        expect(next.messages.at(-1).inputTokens).toBe(40);
+    });
+
     test('copy a persisted assistant answer', async ({ page, api, workspace: w }) => {
         const answer = await complete(api, w, 'An answer to copy');
         await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);

@@ -1,11 +1,13 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.AiModelMessage;
+import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionMessageDTO;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,6 +17,36 @@ import static org.mockito.Mockito.*;
 
 /** The chat path of CompletionService: search mode, the answer's sources, and turns that wait for client tools. */
 class CompletionServiceChatTest extends CompletionServiceFixture {
+
+    @Test
+    void compactSummarizesActiveHistoryWithoutCallingToolsEvenInAlwaysMode() throws Exception {
+        question.setValue("/compact");
+        agent.getAiTools().add(tool("lookup", null));
+        AiModelMessage previous = AiModelMessage.builder().role("user").content("Use the blue version").build();
+        when(messageService.getPreviousMessages(question)).thenReturn(new ArrayList<>(List.of(previous)));
+        respondWithAnswer();
+
+        Message summary = service.getCompletionSearch(question, project).getMessages().getFirst();
+
+        assertEquals("context_summary", summary.getName());
+        assertEquals("Answer", summary.getValue());
+        assertEquals(1, sentMessages.size());
+        assertSame(previous, sentMessages.getFirst().getFirst());
+        assertTrue(sentTools.getFirst().isEmpty());
+        assertTrue(sentSystemPrompts.getFirst().contains("summary"));
+    }
+
+    @Test
+    void aFailedSummaryNeverReplacesHistoryOrExecutesATool() throws Exception {
+        question.setValue("/compact");
+        when(messageService.getPreviousMessages(question)).thenReturn(new ArrayList<>(List.of(
+                AiModelMessage.builder().role("user").content("Remember this").build())));
+        respondWithToolCall("advanced_search");
+
+        assertThrows(GendoxException.class, () -> service.getCompletionSearch(question, project));
+        verify(messageService, never()).createMessage(any());
+        verify(aiToolRegistry, never()).execute(anyString(), any(), any());
+    }
 
     private Message saved(String role, String name, String value) {
         Message message = new Message();

@@ -48,23 +48,25 @@ import java.util.UUID;
 @NamedNativeQuery(
         name = "AiModelMessage.findPreviousMessages",
         query = """
-                WITH numbered AS (
-                  SELECT m.id, m.value, m.role, m.tool_call_id, m.name, m.tool_calls, m.created_at,
-                         m.reasoning_content, m.reasoning_metadata, m.ai_model_id,
-                         -- the turn a message belongs to: 1 = the oldest question, 0 = before any question
-                         count(*) FILTER (WHERE m.role = 'user')
-                             OVER (ORDER BY m.created_at, m.id ROWS UNBOUNDED PRECEDING) AS turn,
-                         count(*) FILTER (WHERE m.role = 'user') OVER ()                AS turns
-                  FROM gendox_core.message m
-                  WHERE m.thread_id   = :threadId
-                    AND m.created_at <  :before
+                WITH latest_summary AS (
+                  SELECT created_at, id
+                  FROM gendox_core.message
+                  WHERE thread_id = :threadId AND created_at < :before
+                    AND role = 'assistant' AND name = 'context_summary'
+                  ORDER BY created_at DESC, id DESC
+                  LIMIT 1
                 )
-                SELECT id, value, role, tool_call_id, name, tool_calls, created_at,
-                       reasoning_content, reasoning_metadata, ai_model_id
-                FROM numbered
-                WHERE turn > turns - (:window_turns + (turns % :window_turns))
-                  AND turn > 0
-                ORDER BY created_at DESC, id DESC;
+                SELECT m.id, m.value, m.role, m.tool_call_id,
+                       CASE WHEN m.id IS DISTINCT FROM s.id THEN m.name END AS name,
+                       m.tool_calls, m.created_at,
+                       CASE WHEN m.id IS DISTINCT FROM s.id THEN m.reasoning_content END AS reasoning_content,
+                       CASE WHEN m.id IS DISTINCT FROM s.id THEN m.reasoning_metadata END AS reasoning_metadata,
+                       m.ai_model_id
+                FROM gendox_core.message m
+                LEFT JOIN latest_summary s ON true
+                WHERE m.thread_id = :threadId AND m.created_at < :before
+                  AND (s.id IS NULL OR (m.created_at, m.id) >= (s.created_at, s.id))
+                ORDER BY m.created_at, m.id
                 """,
         resultSetMapping = "AiModelMessageMapping"
 )
