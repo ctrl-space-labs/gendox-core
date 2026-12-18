@@ -53,7 +53,8 @@ On a self-hosted server, the sign-in uses the OIDC issuer and the desktop client
 | `/threads` | Open one of this agent's recent chats, with its history. |
 | `/project` | Switch to another agent in this organization. |
 | `/org` | Switch organization, then agent. |
-| `/mode ask`, `/mode auto`, `/mode plan` | Choose how commands on your computer are approved. |
+| `/mode ask`, `/mode auto`, `/mode plan` | Choose how commands on your computer are approved. On Windows, `/mode full` takes the place of `/mode auto`. |
+| `/model`, `/model NAME` | Choose the model this agent answers with, from a list or by name. `/model default` goes back to the agent's own. |
 | `/allow PATH` | Allow writing in a folder. |
 | `/help` | List the commands. |
 | `/quit` | Exit. Ctrl+D also exits. |
@@ -61,6 +62,8 @@ On a self-hosted server, the sign-in uses the OIDC issuer and the desktop client
 Edit a message with the arrow keys, Home and End. Enter sends it. For a new line in the message, press Shift+Enter, or Alt+Enter (Option+Enter on a Mac), or type `\` and then Enter; Shift+Enter works only in terminals that report it (kitty, WezTerm, Ghostty, recent iTerm2), the other two everywhere. Pasted text keeps its lines. Up and Down bring back your earlier messages.
 
 A list such as `/threads` is numbered: type a number to choose, part of a name to narrow the list, or press Enter to cancel. Ctrl+C while an answer is written stops following it; the answer still completes on the server and shows when you reopen the chat.
+
+The model you choose with `/model` is kept for that agent on this computer. To use another model for a single run, add `--model NAME` to `gendox`'s `chat` or `ask`; your choice for the agent stays as it was. You can choose only models your organization's plan allows.
 
 To open a particular conversation or agent directly, use `gendox chat --thread <thread-uuid>` or `gendox chat --project <project-uuid>`.
 
@@ -96,7 +99,7 @@ Job 7f3a2c91 started in thread 616010c2-….
 | --- | --- |
 | `gendox status` | List the jobs: running, waiting for an approval, done, failed or stopped. |
 | `gendox watch <job>` | Follow a job as it runs, from its start, and answer its approvals. Ctrl+C stops watching; the job keeps running. |
-| `gendox approve <job>` | Approve the command a job waits to run. Add `--decline` to decline it. |
+| `gendox approve <job>` | Approve the command or tool a job waits to run. Add `--decline` to decline it. |
 | `gendox stop <job>` | Stop a job, including a running command. |
 
 A job that reaches the five-minute recovery limit shows as `disconnected`, rather than `failed`: the server task may still be running. Reopen its conversation to see the saved result.
@@ -105,7 +108,7 @@ Each job has a UUID; the terminal shows its first eight characters. Commands acc
 
 ## Run a local command
 
-Commands run on the computer where the CLI runs. macOS uses its system sandbox, and Linux requires Bubblewrap at `/usr/bin/bwrap`. Local commands are not yet available on Windows, which can use the server's tools.
+Commands run on the computer where the CLI runs. macOS uses its system sandbox, and Linux requires Bubblewrap at `/usr/bin/bwrap`. Windows has no write protection yet: commands there ask first, or run unrestricted in Full access mode.
 
 ```sh
 mkdir -p gendox-cli-demo
@@ -118,13 +121,20 @@ Ask the agent, "Use the local terminal to print the current working directory." 
 
 If a command needs a folder you have not allowed, the CLI names that exact folder and asks whether to allow writing in it. Answer `y` to add it to your allowed folders on this computer and run the command.
 
+Your allowed folders are shared with the desktop app, in `.gendox/folders.json` in your home folder. Commands can also write temporary files: in a folder of their own, and on macOS in your user's temporary folder.
+
 The mode is remembered per conversation on this computer:
 
 | Mode | Local commands |
 | --- | --- |
 | **Ask** | Asks before each command. This is the default. |
 | **Auto** | Runs commands within your allowed folders, and still asks for tools that require approval. |
+| **Full** | Windows only, in place of Auto. Runs commands without asking, and they can write anywhere you can. |
 | **Plan** | No local commands in that conversation. |
+
+## Approve the agent's tools
+
+An agent's tools can be set to ask before they run. The CLI then shows the tool and everything it would be called with, and you answer `y` to allow it. This happens in every mode, because the mode is only about commands on your computer. With nobody to answer, as in a script without `--json`, the tool does not run.
 
 ## Web searches and artifacts
 
@@ -138,7 +148,7 @@ When web search is on for the agent, each search shows as a numbered list of pag
 gendox ask --project <project-uuid> --json "Summarize this project"
 ```
 
-An `approval` event includes the tool call ID. To approve it, write a line such as `{"toolCallId":"call-id-from-event","approved":true}` to standard input; `false` declines. Closing standard input declines pending approvals.
+An `approval` event includes the tool call ID, with `command` and `cwd` for a command on your computer, or `name` and `arguments` for a tool of the agent. To approve it, write a line such as `{"toolCallId":"call-id-from-event","approved":true}` to standard input; `false` declines. Closing standard input declines pending approvals.
 
 ## Use Herdr
 

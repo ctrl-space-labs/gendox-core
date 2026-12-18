@@ -251,6 +251,20 @@ fn render(kind: &str, value: &Value, styled: bool) -> Option<String> {
                 terminal_text(&text)
             });
         }
+        "approval" if value["command"].is_null() => {
+            let name = terminal_text(field(value, "name"));
+            let arguments = terminal_text(&approval_arguments(value));
+            return Some(if styled {
+                format!(
+                    "\n{}\n  {}\n{}\n",
+                    "Allow the agent to use this tool?".yellow().bold(),
+                    name.bold(),
+                    arguments.dark_grey()
+                )
+            } else {
+                format!("\nAllow the agent to use this tool?\n  {name}\n{arguments}\n")
+            });
+        }
         "approval" => {
             let description = terminal_text(field(value, "description"));
             let command = terminal_text(field(value, "command"));
@@ -486,6 +500,42 @@ pub async fn choose(
     }
 }
 
+/// The question for an `approval` event: a command on this computer, or a tool Gendox runs.
+pub fn approval_prompt(value: &Value) -> &'static str {
+    if value["command"].is_null() {
+        "Allow it? [y/N] › "
+    } else {
+        "Run it? [y/N] › "
+    }
+}
+
+/// What an `approval` event would run, in one line.
+pub fn approval_subject(value: &Value) -> String {
+    match value["command"].as_str() {
+        Some(command) => format!("$ {command}"),
+        None => format!("{} {}", field(value, "name"), field(value, "arguments")),
+    }
+}
+
+/// A tool's arguments in full, one per line: the user allows exactly what is shown.
+fn approval_arguments(value: &Value) -> String {
+    let raw = field(value, "arguments");
+    match serde_json::from_str::<Value>(raw) {
+        Ok(Value::Object(arguments)) => arguments
+            .iter()
+            .map(|(name, value)| {
+                let text = value
+                    .as_str()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| value.to_string());
+                format!("  {name}: {}", text.replace('\n', "\n    "))
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => format!("  {raw}"),
+    }
+}
+
 /// How long ago, in a few characters.
 pub fn ago(seconds: i64) -> String {
     match seconds.max(0) {
@@ -614,6 +664,30 @@ pub fn terminal_text(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tool_approval_shows_every_argument_and_a_command_its_command() {
+        let tool = json!({"toolCallId":"1","name":"send_email","arguments":"{\"to\":\"a@example.com\",\"body\":\"one\\ntwo\\u001b[2J\",\"copies\":2}"});
+        let text = render("approval", &tool, false).unwrap();
+        for part in [
+            "send_email",
+            "to: a@example.com",
+            "one\n    two",
+            "copies: 2",
+        ] {
+            assert!(text.contains(part), "{text}");
+        }
+        assert!(!text.contains('\x1b'));
+        assert!(approval_prompt(&tool).starts_with("Allow it?"));
+        assert!(approval_subject(&tool).starts_with("send_email {"));
+
+        let command = json!({"toolCallId":"2","description":"List","command":"ls","cwd":"/work"});
+        assert!(render("approval", &command, false)
+            .unwrap()
+            .contains("$ ls"));
+        assert!(approval_prompt(&command).starts_with("Run it?"));
+        assert_eq!(approval_subject(&command), "$ ls");
+    }
 
     #[test]
     fn tool_labels_cannot_send_terminal_commands() {

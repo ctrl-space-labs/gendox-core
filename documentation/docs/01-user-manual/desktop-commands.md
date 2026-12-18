@@ -28,7 +28,7 @@ Commands start in your **working folder**, `Gendox` in your home folder unless y
 shows its full path and asks before adding it.
 
 On **macOS and Linux** the app enforces the allowed folders: a command and everything it starts can write only
-in them (and in a temporary folder of its own). Reading files and using the network are not limited.
+in them and in temporary folders (its own, and on macOS your user's). Reading files and using the network are not limited.
 
 On **Windows** the allowed folders are not enforced yet: an approved command can change any file you can.
 That is why Auto is not offered there.

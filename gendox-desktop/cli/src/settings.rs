@@ -16,7 +16,24 @@ pub enum Mode {
     #[default]
     Ask,
     Auto,
+    /// Windows, which has no write protection yet: commands run unrestricted, without asking.
+    Full,
     Plan,
+}
+
+impl Mode {
+    /// Why this computer cannot use the mode; None when it can.
+    pub fn unavailable(self, folders: &Folders) -> Option<&'static str> {
+        match self {
+            Self::Auto if !folders.enforcement_available => {
+                Some("Auto needs folder write protection, which this computer does not have")
+            }
+            Self::Full if !folders.full_access_available => Some(
+                "Full access is only for Windows, which has no folder write protection yet. Choose auto",
+            ),
+            _ => None,
+        }
+    }
 }
 
 impl std::fmt::Display for Mode {
@@ -24,6 +41,7 @@ impl std::fmt::Display for Mode {
         out.write_str(match self {
             Self::Ask => "ask",
             Self::Auto => "auto",
+            Self::Full => "full",
             Self::Plan => "plan",
         })
     }
@@ -124,6 +142,28 @@ impl Settings {
             .join(format!("{:x}.json", Sha256::digest(server)))
     }
 
+    fn agent_model_file(&self, server: &str, project: &str) -> PathBuf {
+        use sha2::{Digest, Sha256};
+        let key = format!("{server}\n{project}");
+        self.root
+            .join("agent-models")
+            .join(format!("{:x}.json", Sha256::digest(key)))
+    }
+
+    /// The model chosen for an agent on this computer; None for the agent's own.
+    pub fn agent_model(&self, server: &str, project: &str) -> Result<Option<String>> {
+        Ok(load::<Option<String>>(&self.agent_model_file(server, project))?.flatten())
+    }
+
+    pub fn save_agent_model(
+        &self,
+        server: &str,
+        project: &str,
+        model: &Option<String>,
+    ) -> Result<()> {
+        save(&self.agent_model_file(server, project), model)
+    }
+
     pub fn thread_mode_file(&self, server: &str, thread: &str) -> PathBuf {
         use sha2::{Digest, Sha256};
         let key = format!("{server}\n{thread}");
@@ -155,4 +195,47 @@ pub fn save<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     temp.flush()?;
     temp.persist(path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings(root: &Path) -> Settings {
+        Settings {
+            folders: root.join("folders.json"),
+            legacy_folders: root.join("folders.json"),
+            root: root.into(),
+            home: root.into(),
+            protected: vec![],
+        }
+    }
+
+    #[test]
+    fn a_model_is_kept_per_agent_and_can_be_cleared() {
+        let root = tempfile::tempdir().unwrap();
+        let settings = settings(root.path());
+        let chosen = Some("GPT-5-MINI".to_owned());
+        assert_eq!(settings.agent_model("server", "one").unwrap(), None);
+        settings.save_agent_model("server", "one", &chosen).unwrap();
+        assert_eq!(settings.agent_model("server", "one").unwrap(), chosen);
+        assert_eq!(settings.agent_model("server", "two").unwrap(), None);
+        settings.save_agent_model("server", "one", &None).unwrap();
+        assert_eq!(settings.agent_model("server", "one").unwrap(), None);
+    }
+
+    #[test]
+    fn auto_needs_write_protection_and_full_access_a_computer_without_it() {
+        let root = tempfile::tempdir().unwrap();
+        let mut folders = settings(root.path()).folders().unwrap();
+        folders.enforcement_available = true;
+        folders.full_access_available = false;
+        assert!(Mode::Auto.unavailable(&folders).is_none());
+        assert!(Mode::Full.unavailable(&folders).is_some());
+        folders.enforcement_available = false;
+        folders.full_access_available = true;
+        assert!(Mode::Auto.unavailable(&folders).is_some());
+        assert!(Mode::Full.unavailable(&folders).is_none());
+        assert!(Mode::Ask.unavailable(&folders).is_none());
+    }
 }

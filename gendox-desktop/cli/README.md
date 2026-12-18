@@ -44,22 +44,32 @@ also kept apart in `cli-server.json`. `logout` revokes the refresh token at the
 issuer's revocation endpoint (RFC 7009), which ends the session there, and
 deletes the sign-in, keeping the server.
 
-`--mode ask|auto|plan` sets the mode for that chat on this device. Use `/mode`
+`--mode ask|auto|full|plan` sets the mode for that chat on this device. Use `/mode`
 to change it interactively. Ask is the default. Auto still honors tools that
-explicitly require approval. Plan leaves local tools unavailable.
+explicitly require approval. Plan leaves local tools unavailable. Full is for Windows
+only, where Auto is unavailable; a mode the computer cannot use becomes Ask.
+
+`/model` keeps a model per agent on this device (`agent-models/` in the settings
+folder); `--model` is for one run. The name goes with every request of the turn,
+tool results included, or the turn would go on with the agent's own model.
+
+The CLI sends `approvals: true`, so a tool Gendox runs that needs an approval (a
+pending call with `execution: SERVER`) waits for the user here. The answer is only
+the decision, `{"approved":true}` or a decline; the server runs the tool.
 
 `folders list` shows the default working folder and the local write grants.
 `folders allow`, `folders remove`, and `folders use` change them. The GUI and
-CLI use the desktop folder settings path by default. You can also use `/allow`
+CLI share `~/.gendox/folders.json` (copied once from the desktop app's settings folder
+of earlier versions); with `GENDOX_CONFIG_DIR` it is in that folder instead. You can also use `/allow`
 inside an interactive chat. `--cwd` sets the starting folder for the chat.
 When a command needs a folder that is not allowed, an interactive chat names
 that exact folder and asks to allow writing in it, as the desktop app does.
 File writes and temporary files go through the native runner. Ctrl+C stops a
 running command and returns its output to the thread.
 
-Windows currently supports the chat interfaces and server tools. Local PowerShell
-execution requires a verified Windows write boundary. macOS uses Seatbelt, and
-Linux requires `/usr/bin/bwrap`.
+Windows has no write boundary yet, so commands there ask first or run in Full access.
+macOS uses Seatbelt, and Linux requires `/usr/bin/bwrap`. On macOS, commands can also
+write to the user's temporary folder, as native tools ignore `TMPDIR`.
 
 If the answer's stream disconnects, the CLI follows the saved turn through the status
 API, as the browser and desktop do. It checks every 5 seconds, retries temporary
@@ -91,7 +101,8 @@ open its conversation with `gendox chat --thread <thread-id>` to see the saved r
 Pass one message as the last argument. Each stdout line has an `event` and `data`.
 Events include `start`, `delta`, `tool`, `approval`, `command_output`,
 `local_result`, and `done` or `error`. To answer an approval, write one line to
-stdin with the ID from the event:
+stdin with the ID from the event. An `approval` event has `command` and `cwd` for a
+command on this computer, or `name` and `arguments` for a tool Gendox runs:
 
 ```json
 {"toolCallId":"call-id-from-event","approved":true}
@@ -118,7 +129,7 @@ Put `gendox` on `PATH` and start `gendox` in a Herdr pane. Gendox reports activi
 resume the same thread (`gendox --server … chat --thread …`; `--tui`, which
 older reports carry, is still accepted and ignored). Herdr 0.9.2 or later can
 restore reported commands. `watch` in a pane reports the job instead: working,
-blocked with "Command approval" while it waits, idle when it ends, with the session
+blocked with "Command approval" or "Tool approval" while it waits, idle when it ends, with the session
 `job-<id>` and `gendox watch <id>` to restore; it releases the pane when it exits.
 
 ## Ephemeral smoke test

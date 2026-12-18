@@ -233,10 +233,7 @@ impl JobLog {
             "approval" => {
                 record.state = "waiting".into();
                 record.pending = Some(value.clone());
-                record.last = Some(format!(
-                    "Waiting to run: {}",
-                    value["command"].as_str().unwrap_or_default()
-                ));
+                record.last = Some(format!("Waiting to run: {}", ui::approval_subject(value)));
             }
             "command_start" | "local_result" => {
                 record.state = "working".into();
@@ -354,11 +351,10 @@ pub fn approve(settings: &Settings, id: &str, approved: bool) -> Result<()> {
         &dir.join("answer.json"),
         &json!({"toolCallId": call, "approved": approved}),
     )?;
-    let command = pending["command"].as_str().unwrap_or_default();
     println!(
-        "{} $ {}",
+        "{} {}",
         if approved { "Approved:" } else { "Declined:" },
-        ui::terminal_text(command)
+        ui::terminal_text(&ui::approval_subject(&pending))
     );
     Ok(())
 }
@@ -401,10 +397,17 @@ struct HerdrState<'a> {
     sent: &'static str,
 }
 
+fn waiting_for(record: &Record) -> &'static str {
+    match &record.pending {
+        Some(pending) if pending["command"].is_null() => "Tool approval",
+        _ => "Command approval",
+    }
+}
+
 impl HerdrState<'_> {
     fn report(&mut self, record: &Record) {
         let (state, reason) = match record.shown_state() {
-            "waiting" => ("blocked", Some("Command approval")),
+            "waiting" => ("blocked", Some(waiting_for(record))),
             "working" | "starting" => ("working", None),
             _ => ("idle", None),
         };
@@ -476,8 +479,9 @@ async fn follow(dir: &Path, herdr: Option<&Herdr>) -> Result<()> {
         match (record.shown_state(), waiting) {
             ("waiting", Some(call)) if !answered.contains(&call) && input.interactive() => {
                 view.busy(None);
+                let prompt = record.pending.as_ref().map(ui::approval_prompt);
                 let answer = tokio::select! {
-                    answer = input.line(&view, "Run it? [y/N] › ") => Some(answer?),
+                    answer = input.line(&view, prompt.unwrap_or_default()) => Some(answer?),
                     _ = answered_elsewhere(&dir, &call) => None,
                 };
                 match answer {

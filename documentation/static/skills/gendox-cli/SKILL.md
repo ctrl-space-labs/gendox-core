@@ -24,7 +24,8 @@ gendox ask --thread <thread-uuid> "A follow-up question"
 ```
 
 The answer streams to stdout and the command exits when the turn ends. The last line says how to
-continue the same conversation (`--thread`). Add `--mode plan` when no local commands should run.
+continue the same conversation (`--thread`). Add `--mode plan` when no local commands should run, and
+`--model <name>` to answer this run with another model the organization's plan allows.
 
 ## Scripts: JSON Lines
 
@@ -34,7 +35,8 @@ gendox ask --project <project-uuid> --json "…"
 
 Each stdout line is `{"event": …, "data": …}`. Useful events: `start` (with `threadId`), `delta`
 (answer text in `data.text`), `tool` and `tool_result` (with `name`; artifacts also carry `link`),
-`approval` (a command waiting for approval, with `toolCallId`, `command`, `cwd`), `done`, `error`.
+`approval` (a command waiting for approval, with `toolCallId`, `command`, `cwd`, or a tool of the agent,
+with `toolCallId`, `name`, `arguments`), `done`, `error`.
 Approve with one stdin line `{"toolCallId":"…","approved":true}`; closing stdin declines.
 
 ## Long tasks: background jobs
@@ -43,7 +45,7 @@ Approve with one stdin line `{"toolCallId":"…","approved":true}`; closing stdi
 gendox ask --detach --project <project-uuid> "Run the test suite and summarize failures"
 gendox status              # running / waiting / done / failed / stopped / disconnected
 gendox watch <job>         # replay and follow; answers approvals at a terminal
-gendox approve <job>       # approve the waiting command (--decline to refuse)
+gendox approve <job>       # approve the waiting command or tool (--decline to refuse)
 gendox stop <job>
 ```
 
@@ -61,6 +63,8 @@ Reopen its conversation to inspect the saved result; do not resend the task auto
 ## Rules
 
 - The CLI's folders and approvals are the user's safety boundary: never change them (`folders allow`,
-  `--mode auto`, `approve`) without the user asking.
+  `--mode auto`, `--mode full`, `approve`) without the user asking. Tools of the agent that need an
+  approval ask in every mode.
 - Artifacts the agent writes open in the browser through the printed link; the CLI does not show them.
-- On Windows, local commands are not available; server tools (knowledge search, web search) work.
+- On Windows there is no write protection: local commands ask first, and `--mode full` (in place of
+  `auto`) runs them without asking and without a write limit.

@@ -251,6 +251,94 @@ def web_search_and_artifacts(binary, env, api, token, project):
     print("Web search results and artifact link passed")
 
 
+def server_tool_approval(binary, env, api, token, project):
+    """A tool Gendox runs, set to ask first, waits for the user here: in JSON, at a pipe and in a background job."""
+    org = next(o["id"] for o in request(f"{api}/profile", token=token)["organizations"]
+               if any(p["id"] == project for p in o.get("projects", [])))
+    path = f"{api}/organizations/{org}/projects/{project}"
+    settings = request(path, token=token)
+    before = settings["projectAgent"].get("aiTools") or []
+    settings["projectAgent"]["aiTools"] = before + [{
+        "type": "function", "execution": "ACTION", "requiresApproval": True, "jsonSchema": json.dumps({
+            "name": "web_search", "description": "Search the web",
+            "parameters": {"type": "object", "properties": {"query": {"type": "string"}}}})}]
+    request(path, token=token, method="PUT", data=settings)
+    question = "Please search the web for gendox"
+
+    def search_result(events):
+        return next(e["data"]["result"] for e in events if e["event"] == "tool_result" and e["data"]["name"] == "web_search")
+
+    # every mode asks, Auto included: the mode is about commands on this computer
+    events = turn(binary, env, ["--project", project, "--mode", "auto", question], approve=True)
+    asked = get(events, "approval")
+    assert asked["name"] == "web_search" and "query" in asked["arguments"] and "command" not in asked, asked
+    assert get(events, "local_result")["result"] == {"approved": True}, events
+    assert "example.com/mock-search/1" in search_result(events), events
+
+    thread = get(events, "start")["threadId"]
+    events = turn(binary, env, ["--thread", thread, question], approve=False)
+    assert get(events, "local_result")["result"]["declined"] is True, events
+    tools = [m for m in request(f"{api}/threads/{thread}/messages?size=100", token=token)["content"]
+             if m["role"] == "tool" and m["name"] == "web_search"]
+    assert len(tools) == 2 and sum("declined" in m["value"] for m in tools) == 1, tools
+
+    # with nobody to ask, nothing runs
+    plain = subprocess.run([binary, "ask", "--project", project, question], env=env, capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, timeout=60)
+    assert "Allow the agent to use this tool?" in plain.stdout and "Tool call declined." in plain.stdout, plain.stdout[-2000:]
+    assert "Mock result 1" not in plain.stdout, plain.stdout[-2000:]
+
+    job = subprocess.run([binary, "ask", "--detach", "--project", project, question],
+                         env=env, capture_output=True, text=True, timeout=60, check=True).stdout.split()[1]
+    wait_for_job(binary, env, job, "waiting")
+    approved = subprocess.run([binary, "approve", job], env=env, check=True, capture_output=True, text=True).stdout
+    assert approved.startswith("Approved: web_search {"), approved
+    wait_for_job(binary, env, job, "done")
+    watched = subprocess.run([binary, "watch", job], env=env, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+    assert "Mock result 1" in watched.stdout, watched.stdout[-2000:]
+
+    settings = request(path, token=token)
+    settings["projectAgent"]["aiTools"] = before
+    request(path, token=token, method="PUT", data=settings)
+    print("Approval of a tool Gendox runs passed: allowed, declined, nobody to ask, background job")
+
+
+def wait_for_job(binary, env, job, state):
+    status = ""
+    for _ in range(50):
+        status = subprocess.run([binary, "status"], env=env, capture_output=True, text=True, check=True).stdout
+        if f"{job}  {state}" in status:
+            return
+        time.sleep(0.3)
+    raise AssertionError(status)
+
+
+def model_choice(binary, env, api, token, project):
+    """--model answers one run with another model, also after a local command; an unknown one is refused."""
+    org = next(o["id"] for o in request(f"{api}/profile", token=token)["organizations"]
+               if any(p["id"] == project for p in o.get("projects", [])))
+    path = f"{api}/organizations/{org}/projects/{project}"
+    settings = request(path, token=token)
+    mock = settings["projectAgent"]["completionModel"]
+    # the agent's own model has no key here: only the chosen one can answer, before and after the command
+    other = next(m for m in request(f"{path}/ai-models", token=token)
+                 if m["aiModelType"]["name"] == "COMPLETION_MODEL" and "mock" not in m["model"])
+    settings["projectAgent"]["completionModel"] = other
+    request(path, token=token, method="PUT", data=settings)
+    try:
+        events = turn(binary, env, ["--project", project, "--model", mock["model"].upper(), "--mode", "auto",
+                                    "[gendox-cli-smoke] allow"])
+        assert get(events, "local_result")["result"]["exit_code"] == 0, events
+        assert "MOCK GEMINI" in "".join(e["data"].get("text", "") for e in events if e["event"] == "delta"), events
+    finally:
+        settings["projectAgent"]["completionModel"] = mock
+        request(path, token=token, method="PUT", data=settings)
+    unknown = subprocess.run([binary, "ask", "--project", project, "--model", "no-such-model", "hello"],
+                             env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
+    assert unknown.returncode != 0 and "No model no-such-model" in unknown.stderr, unknown.stderr
+    print("Chosen model answered the whole turn; an unknown one was refused")
+
+
 def background_job(binary, env, project, root):
     """ask --detach runs one turn in the background; status, approve and watch follow and answer it."""
     work = (root / "job").resolve()
@@ -376,7 +464,8 @@ def main():
     })["access_token"]
     project = mock_project(api, token)
     binary = str(args.binary.resolve())
-    with tempfile.TemporaryDirectory(prefix="gendox-cli-smoke-") as root:
+    # beside the binary, not in the temporary folder, which commands may write to on macOS
+    with tempfile.TemporaryDirectory(prefix="gendox-cli-smoke-", dir=args.binary.resolve().parent) as root:
         root = Path(root).resolve()
         env = dict(os.environ, GENDOX_SERVER=api, GENDOX_TOKEN=token, GENDOX_CONFIG_DIR=str(root / "config"))
         work = root / "work"
@@ -416,6 +505,9 @@ def main():
         print(f"Verified persisted tool results and assistant messages in thread {thread}")
         folder_grant(binary, env, thread, root)
         web_search_and_artifacts(binary, env, api, token, project)
+        server_tool_approval(binary, env, api, token, project)
+        model_choice(binary, env, api, token, project)
+        marker.unlink()
         background_job(binary, env, project, root)
         watch_in_herdr(binary, env, project, root)
 

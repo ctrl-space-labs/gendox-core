@@ -1,5 +1,5 @@
 use crate::{
-    api::{Api, Call, Page, Result, Stream, Thread, Waiting},
+    api::{Api, Call, Model, Page, Result, Stream, Thread, Waiting},
     herdr::Herdr,
     jobs::JobLog,
     recovery::Recovery,
@@ -43,6 +43,8 @@ pub struct Options {
     pub thread: Option<Uuid>,
     pub project: Option<Uuid>,
     pub mode: Option<Mode>,
+    /// answers this run instead of the agent's model
+    pub model: Option<String>,
     pub cwd: Option<PathBuf>,
     pub json: bool,
     /// one message, then exit when its turn ends
@@ -70,8 +72,16 @@ const HELP: &[(&str, &str)] = &[
     ),
     ("/org", "switch organization"),
     (
-        "/mode ask|auto|plan",
+        if cfg!(windows) {
+            "/mode ask|full|plan"
+        } else {
+            "/mode ask|auto|plan"
+        },
         "how commands on this computer are approved",
+    ),
+    (
+        "/model [NAME]",
+        "the model this agent answers with on this computer",
     ),
     ("/allow PATH", "allow writing in a folder"),
     ("/quit", "exit; Ctrl+C or Ctrl+D also"),
@@ -123,6 +133,15 @@ pub async fn run(
         }
         (None, None) => Mode::default(),
     };
+    let model = match &options.model {
+        Some(wanted) => Some(
+            find_model(&models(&api, &scope).await?, wanted)
+                .ok_or_else(|| format!("No model {wanted} for this agent. See /model in a chat"))?
+                .name
+                .clone(),
+        ),
+        None => settings.agent_model(server, &scope.project_id)?,
+    };
     let interactive = !one_shot && !options.json && job.is_none();
     let mut chat = Chat {
         api,
@@ -135,6 +154,7 @@ pub async fn run(
         thread_name: original.and_then(|thread| thread.name),
         turn_id: None,
         mode,
+        model,
         view,
         input,
         json: options.json,
@@ -145,6 +165,11 @@ pub async fn run(
         calls: HashMap::new(),
         web: None,
     };
+    if let Some(reason) = chat.usable_mode()? {
+        if options.mode.is_some() {
+            chat.view.notice(format!("{reason}. Using ask mode."))?;
+        }
+    }
     if options.mode.is_some() {
         chat.save_mode()?;
     }
@@ -185,6 +210,7 @@ pub async fn run(
             "/project" => chat.switch(false).await,
             "/org" => chat.switch(true).await,
             "/mode" => chat.set_mode(argument),
+            "/model" => chat.set_model(argument).await,
             "/allow" if !argument.is_empty() => chat
                 .settings
                 .change_folder(Path::new(argument), FolderChange::Allow)
@@ -220,6 +246,8 @@ struct Chat<'a> {
     thread_name: Option<String>,
     turn_id: Option<String>,
     mode: Mode,
+    /// the model chosen here by its API name; None for the agent's own
+    model: Option<String>,
     view: View,
     input: Input,
     json: bool,
@@ -297,6 +325,11 @@ impl Chat<'_> {
                 }
             })
             .unwrap_or_default();
+        let model = self
+            .model
+            .as_ref()
+            .map(|model| format!(" · {model}"))
+            .unwrap_or_default();
         let place = ui::terminal_text(&place);
         let chat = ui::terminal_text(&chat);
         self.view.line("")?;
@@ -306,7 +339,7 @@ impl Chat<'_> {
             self.view.line(format!(
                 "{}",
                 format!(
-                    "{chat} · {} mode · {folder} · /help for commands",
+                    "{chat} · {} mode{model} · {folder} · /help for commands",
                     self.mode
                 )
                 .dark_grey()
@@ -314,7 +347,7 @@ impl Chat<'_> {
         } else {
             self.view.line(format!("Gendox {place}"))?;
             self.view.line(format!(
-                "{chat} · {} mode · {folder} · /help for commands",
+                "{chat} · {} mode{model} · {folder} · /help for commands",
                 self.mode
             ))?;
         }
@@ -412,6 +445,7 @@ impl Chat<'_> {
         self.turn_id = None;
         self.mode =
             settings::load(&self.settings.thread_mode_file(self.server, &id))?.unwrap_or_default();
+        self.usable_mode()?;
         self.header()?;
         self.open_thread(&id).await
     }
@@ -431,19 +465,75 @@ impl Chat<'_> {
         };
         self.scope = scope;
         settings::save(&self.settings.last_scope_file(self.server), &self.scope)?;
+        self.model = self
+            .settings
+            .agent_model(self.server, &self.scope.project_id)?;
         self.web = None;
         self.new_chat()
     }
 
     fn set_mode(&mut self, value: &str) -> Result<()> {
-        self.mode = match value.trim() {
+        let mode = match value.trim() {
             "ask" => Mode::Ask,
             "auto" => Mode::Auto,
+            "full" => Mode::Full,
             "plan" => Mode::Plan,
+            _ if cfg!(windows) => return Err("Choose ask, full, or plan".into()),
             _ => return Err("Choose ask, auto, or plan".into()),
         };
+        if let Some(reason) = mode.unavailable(&self.settings.folders()?) {
+            return Err(reason.into());
+        }
+        self.mode = mode;
         self.save_mode()?;
         self.dim(format!("Approval mode: {}", self.mode))
+    }
+
+    /// A saved or requested mode this computer cannot use becomes Ask, as in the desktop app; says why.
+    fn usable_mode(&mut self) -> Result<Option<&'static str>> {
+        let reason = self.mode.unavailable(&self.settings.folders()?);
+        if reason.is_some() {
+            self.mode = Mode::Ask;
+        }
+        Ok(reason)
+    }
+
+    /// The model this agent answers with on this computer: the one named, or one picked from a list.
+    async fn set_model(&mut self, wanted: &str) -> Result<()> {
+        let models = models(&self.api, &self.scope).await?;
+        let chosen = if wanted.is_empty() {
+            let mut items = vec![("The agent's own model".to_owned(), String::new())];
+            items.extend(models.iter().map(|model| {
+                let current = if self.model.as_ref() == Some(&model.name) {
+                    " · in use"
+                } else {
+                    ""
+                };
+                (
+                    model.label().to_owned(),
+                    format!("{}{current}", model.provider()),
+                )
+            }));
+            match ui::choose(&self.view, &mut self.input, "Model", &items).await? {
+                None => return Ok(()),
+                Some(0) => None,
+                Some(index) => Some(&models[index - 1]),
+            }
+        } else if wanted == "default" {
+            None
+        } else {
+            Some(
+                find_model(&models, wanted)
+                    .ok_or("No such model for this agent. Type /model for the list")?,
+            )
+        };
+        self.model = chosen.map(|model| model.name.clone());
+        self.settings
+            .save_agent_model(self.server, &self.scope.project_id, &self.model)?;
+        self.dim(match chosen {
+            Some(model) => format!("This agent now answers with {}", model.label()),
+            None => "This agent now answers with its own model".to_owned(),
+        })
     }
 
     fn save_mode(&self) -> Result<()> {
@@ -490,12 +580,16 @@ impl Chat<'_> {
         self.report("working", None);
         self.view.busy(Some("Thinking"));
         self.turn_id = None;
-        let commands = self.mode != Mode::Plan && self.settings.folders()?.enforcement_available;
+        let folders = self.settings.folders()?;
+        let commands = self.mode != Mode::Plan
+            && (folders.enforcement_available || folders.full_access_available);
         let context = json!({
             "source":"gendox-cli", "approvalMode":self.mode, "localCommandsAvailable":commands,
             "clientTools": if commands { vec!["run_command"] } else { vec![] }
         });
         let request = json!({"value":message, "threadId":self.thread, "stream":true, "clientToolResults":true,
+            // tools Gendox runs that need an approval wait for it here, instead of being declined
+            "approvals":true, "completionModelName":self.model,
             // The desktop's context too: a server that predates GENDOX_CLI offers run_command only through it.
             // A newer one prefers GENDOX_CLI and shows the model one of the two.
             "localContexts":[{"contextType":"GENDOX_CLI", "value":context.to_string()},
@@ -554,7 +648,11 @@ impl Chat<'_> {
                         json!({"toolCallId":call.id,"result":result}),
                     )?;
                     if result.get("declined").is_some() {
-                        self.view.notice("Command declined.")?;
+                        self.view.notice(if call.name == "run_command" {
+                            "Command declined."
+                        } else {
+                            "Tool call declined."
+                        })?;
                     }
                     if let Some(error) = result["error"].as_str() {
                         self.view.error(error)?;
@@ -563,7 +661,9 @@ impl Chat<'_> {
                 };
                 self.report("working", None);
                 self.view.busy(Some("Thinking"));
-                let request = json!({"threadId":pending.thread_id, "role":"tool", "toolCallId":call.id, "value":result.to_string(), "stream":true});
+                // the model again: the turn goes on with the one this request names
+                let request = json!({"threadId":pending.thread_id, "role":"tool", "toolCallId":call.id, "value":result.to_string(),
+                    "stream":true, "completionModelName":self.model});
                 match self
                     .api
                     .completion(
@@ -740,6 +840,9 @@ impl Chat<'_> {
     }
 
     async fn tool(&mut self, call: &Call, enabled: bool) -> Result<Value> {
+        if call.execution.as_deref() == Some("SERVER") {
+            return self.server_tool(call).await;
+        }
         if call.name != "run_command" {
             return Ok(json!({"error":"This client does not implement the requested tool"}));
         }
@@ -750,6 +853,40 @@ impl Chat<'_> {
             Ok(result) => Ok(serde_json::to_value(result)?),
             Err(error) => Ok(json!({"error":error.to_string()})),
         }
+    }
+
+    /// A tool Gendox runs once the user allows it, in every mode: the answer is only the decision.
+    async fn server_tool(&mut self, call: &Call) -> Result<Value> {
+        let approved = self
+            .approved(
+                call,
+                "Tool approval",
+                json!({"toolCallId":call.id,"name":call.name,"arguments":call.arguments}),
+            )
+            .await?;
+        Ok(if approved {
+            json!({"approved":true})
+        } else {
+            json!({"declined":true,"message":"The user did not allow this tool call. Nothing ran."})
+        })
+    }
+
+    /// Shows what would run and waits for the user's answer; anything but a clear yes declines.
+    async fn approved(&mut self, call: &Call, reason: &'static str, event: Value) -> Result<bool> {
+        self.view.busy(None);
+        let prompt = ui::approval_prompt(&event);
+        self.view.event("approval", event)?;
+        self.report("blocked", Some(reason));
+        let decision = self.input.line(&self.view, prompt).await?;
+        Ok(if self.json || self.job.is_some() {
+            decision
+                .and_then(|line| serde_json::from_str::<Approval>(&line).ok())
+                .is_some_and(|approval| approval.tool_call_id == call.id && approval.approved)
+        } else {
+            decision.is_some_and(|answer| {
+                matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+            })
+        })
     }
 
     async fn command(&mut self, call: &Call) -> Result<RunResult> {
@@ -766,23 +903,8 @@ impl Chat<'_> {
             })
             .unwrap_or_else(|| list.working_directory.clone());
         if self.mode == Mode::Ask || call.requires_approval == Some(true) {
-            self.view.busy(None);
-            self.view.event(
-                "approval",
-                json!({"toolCallId":call.id,"description":request.description,"command":request.command,"cwd":cwd}),
-            )?;
-            self.report("blocked", Some("Command approval"));
-            let decision = self.input.line(&self.view, "Run it? [y/N] › ").await?;
-            let approved = if self.json || self.job.is_some() {
-                decision
-                    .and_then(|line| serde_json::from_str::<Approval>(&line).ok())
-                    .is_some_and(|approval| approval.tool_call_id == call.id && approval.approved)
-            } else {
-                decision.is_some_and(|answer| {
-                    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
-                })
-            };
-            if !approved {
+            let event = json!({"toolCallId":call.id,"description":request.description,"command":request.command,"cwd":cwd});
+            if !self.approved(call, "Command approval", event).await? {
                 return Ok(RunResult::Declined { declined: true });
             }
         }
@@ -910,6 +1032,27 @@ impl Chat<'_> {
         link.set_fragment(Some(&format!("/artifact?{tab}")));
         Some(link.into())
     }
+}
+
+/// The models an agent can answer with, as the web app lists them.
+async fn models(api: &Api, scope: &Scope) -> Result<Vec<Model>> {
+    let path = format!(
+        "organizations/{}/projects/{}/ai-models",
+        scope.organization_id, scope.project_id
+    );
+    let mut models: Vec<Model> = api.get(&path, &[]).await?;
+    models.retain(Model::answers);
+    models.sort_by_key(|model| (model.provider().to_owned(), model.label().to_lowercase()));
+    Ok(models)
+}
+
+/// A model by the name the API takes or the one people know it by, in any case.
+fn find_model<'a>(models: &'a [Model], wanted: &str) -> Option<&'a Model> {
+    let is = |name: &str| name.eq_ignore_ascii_case(wanted);
+    models
+        .iter()
+        .find(|model| is(&model.name))
+        .or_else(|| models.iter().find(|model| is(model.label())))
 }
 
 fn busy_label(tool: &str) -> &'static str {

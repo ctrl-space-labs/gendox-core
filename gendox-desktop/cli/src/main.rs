@@ -56,7 +56,7 @@ enum Command {
     Watch { job: String },
     /// List background jobs.
     Status,
-    /// Approve the command a background job waits to run.
+    /// Approve the command or tool a background job waits to run.
     Approve {
         job: String,
         /// Decline it instead.
@@ -89,6 +89,9 @@ pub struct ChatArgs {
     json: bool,
     #[arg(long, value_enum)]
     mode: Option<Mode>,
+    /// Answer with this model instead of the agent's; /model in a chat keeps the choice.
+    #[arg(long)]
+    model: Option<String>,
     #[arg(long)]
     cwd: Option<PathBuf>,
     /// Send one message and exit after the turn ends.
@@ -104,6 +107,9 @@ pub struct AskArgs {
     project: Option<Uuid>,
     #[arg(long, value_enum)]
     mode: Option<Mode>,
+    /// Answer with this model instead of the agent's.
+    #[arg(long)]
+    model: Option<String>,
     #[arg(long)]
     cwd: Option<PathBuf>,
     /// Emit JSON Lines with chat events.
@@ -204,6 +210,7 @@ async fn run(args: Arguments) -> Result<()> {
                 thread: chat.thread,
                 project: chat.project,
                 mode: chat.mode,
+                model: chat.model,
                 cwd: chat.cwd,
                 json: chat.json,
                 message: chat.message,
@@ -237,6 +244,7 @@ async fn run(args: Arguments) -> Result<()> {
                         thread: ask.thread,
                         project: ask.project,
                         mode: ask.mode,
+                        model: ask.model,
                         cwd: ask.cwd,
                         json: ask.json,
                         message: Some(ask.message),
@@ -281,6 +289,8 @@ fn folders(settings: &Settings, action: &FolderAction) -> Result<()> {
                 "Local execution: {}",
                 if folders.enforcement_available {
                     "available"
+                } else if folders.full_access_available {
+                    "available, without folder write protection"
                 } else {
                     "unavailable"
                 }
@@ -320,6 +330,9 @@ async fn detach(settings: &Settings, server: &str, ask: AskArgs) -> Result<()> {
     }
     if let Some(mode) = ask.mode {
         args.extend(["--mode".into(), mode.to_string().into()]);
+    }
+    if let Some(model) = ask.model {
+        args.extend(["--model".into(), model.into()]);
     }
     if let Some(cwd) = ask.cwd {
         args.extend(["--cwd".into(), cwd.canonicalize()?.into_os_string()]);
@@ -376,6 +389,7 @@ async fn run_job(
         thread: ask.thread,
         project: ask.project,
         mode: ask.mode,
+        model: ask.model,
         cwd: ask.cwd,
         json: false,
         message: Some(ask.message),

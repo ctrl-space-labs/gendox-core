@@ -84,12 +84,11 @@ unnecessarily. Report results from the tool, not from an assumption that approva
 
 ## Local paths and configuration
 
-Gendox Desktop keeps its device-level settings in `~/.gendox/` (alongside tools like `~/.claude/`
-and `~/.codex/`):
+Gendox Desktop and the Gendox CLI share their device-level settings in `~/.gendox/`:
 
 - `~/.gendox/folders.json` stores the device's allowed write folders and default working folder.
-  This directory is protected (read-only) for sandboxed commands; manage it through Gendox Desktop
-  settings or the folder confirmation dialog rather than editing it directly.
+  This directory is protected (read-only) for sandboxed commands; the user manages it in Gendox Desktop's
+  settings, with `gendox folders` in a terminal, or by answering the folder confirmation.
 - Each command gets its own temporary directory via `TMPDIR`, `TMP`, `TEMP`, and `TMPPREFIX`
   (for `zsh` heredocs), which is writable for the duration of the command and cleaned up afterwards.
   On macOS, the user's system temp directory (`/private/var/folders/.../T/`) is also writable for

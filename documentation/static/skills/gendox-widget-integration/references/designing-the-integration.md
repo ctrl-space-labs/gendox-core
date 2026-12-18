@@ -74,7 +74,7 @@ When changing tools, deploy the site's handlers first, then change the tools in 
 ### Export and import
 
 - **Settings → General → Export** downloads the agent's setup as YAML or JSON: instructions, models, settings, chat look, tools and skills. Documents, conversations and members are not included. Use it as a backup before changes and to compare the live agent with the repository.
-- There is no import yet. Copy changes by hand: paste instructions and tool schemas, and upload each `SKILL.md`.
+- An exported file can be imported as a **new** agent through the API (`POST /organizations/{organizationId}/projects/definition`); there is no import screen yet. An existing agent is not updated by an import: copy changes by hand, pasting instructions and tool schemas and uploading each `SKILL.md`.
 
 ## Test with the real agent
 

@@ -43,6 +43,43 @@ pub struct Call {
     pub name: String,
     pub arguments: String,
     pub requires_approval: Option<bool>,
+    /// SERVER: Gendox runs it once the user allows it. Otherwise this client answers it.
+    pub execution: Option<String>,
+}
+
+/// A model an agent can answer with. `name` is what the API takes, `model` what people know it by.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Model {
+    pub name: String,
+    pub model: Option<String>,
+    ai_model_type: Option<Named>,
+    ai_model_provider: Option<Named>,
+}
+
+#[derive(Deserialize)]
+struct Named {
+    name: Option<String>,
+}
+
+impl Model {
+    pub fn label(&self) -> &str {
+        self.model.as_deref().unwrap_or(&self.name)
+    }
+
+    pub fn provider(&self) -> &str {
+        self.ai_model_provider
+            .as_ref()
+            .and_then(|provider| provider.name.as_deref())
+            .unwrap_or_default()
+    }
+
+    pub fn answers(&self) -> bool {
+        self.ai_model_type
+            .as_ref()
+            .and_then(|kind| kind.name.as_deref())
+            == Some("COMPLETION_MODEL")
+    }
 }
 
 pub struct Stream {

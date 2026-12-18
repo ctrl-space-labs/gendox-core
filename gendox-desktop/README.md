@@ -191,7 +191,9 @@ each output stream keeps its last 64 KiB as valid UTF-8. A timed-out command (ex
 and never started afterwards. Command text and output are not diagnostic events.
 
 The native runner applies a filesystem write boundary to the shell and its descendants. It allows
-the chosen folders and a private command temporary directory, while protecting the app's own state.
+the chosen folders and a private command temporary directory (on macOS also the user's temporary folder,
+which native tools use whatever `TMPDIR` says), while protecting the app's own state and `~/.gendox`.
+The allowed folders are in `~/.gendox/folders.json`, shared with the CLI.
 When a command requests an unapproved working folder, a native dialog shows its full path and asks
 whether to add it to Allowed write folders. Confirming retries the command once. A permissions error
 from a running command is returned to the agent. Reads and network access are governed separately.
