@@ -23,15 +23,28 @@ pub struct WriteScope {
     pub protected: Vec<PathBuf>,
 }
 
-pub fn load(path: &Path, home: &Path) -> Result<Folders, String> {
+/// The device's Gendox settings, shared by the desktop app and the CLI.
+pub fn config_dir(home: &Path) -> PathBuf {
+    home.join(".gendox")
+}
+
+fn read(path: &Path) -> Result<Folders, String> {
+    let mut settings: Folders =
+        serde_json::from_slice(&fs::read(path).map_err(|_| "Cannot read folder permissions")?)
+            .map_err(|_| "Folder permissions are unreadable. Select folders again in settings.")?;
+    settings.enforcement_available = enforcement_available();
+    settings.full_access_available = full_access_available();
+    Ok(settings)
+}
+
+/// `legacy` is where earlier versions kept the settings; they are copied to `path` the first time.
+pub fn load(path: &Path, legacy: Option<&Path>, home: &Path) -> Result<Folders, String> {
     if path.exists() {
-        let mut settings: Folders =
-            serde_json::from_slice(&fs::read(path).map_err(|_| "Cannot read folder permissions")?)
-                .map_err(|_| {
-                    "Folder permissions are unreadable. Select folders again in settings."
-                })?;
-        settings.enforcement_available = enforcement_available();
-        settings.full_access_available = full_access_available();
+        return read(path);
+    }
+    if let Some(legacy) = legacy.filter(|legacy| legacy.exists()) {
+        let settings = read(legacy)?;
+        let _ = save(path, &settings);
         return Ok(settings);
     }
     let working = home.join("Gendox").to_string_lossy().into_owned();
@@ -159,6 +172,12 @@ pub fn restrict(
                 .into(),
         );
     }
+    // The OS rules match real paths, so a settings folder that is a link is protected at its target.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let protected: Vec<PathBuf> = protected
+        .iter()
+        .map(|path| path.canonicalize().unwrap_or_else(|_| path.clone()))
+        .collect();
     let original = command.as_std();
     let program = original.get_program().to_owned();
     let args: Vec<_> = original.get_args().map(ToOwned::to_owned).collect();
@@ -175,7 +194,7 @@ pub fn restrict(
         for root in roots {
             profile.push_str(&format!("(allow file-write* (subpath {}))", quoted(root)?));
         }
-        for path in protected {
+        for path in &protected {
             profile.push_str(&format!("(deny file-write* (subpath {}))", quoted(path)?));
         }
         let mut wrapper = StdCommand::new("/usr/bin/sandbox-exec");
@@ -242,7 +261,10 @@ mod tests {
         assert!(resolve_directory(outside.to_str().unwrap(), &settings)
             .unwrap()
             .is_none());
-        assert_eq!(grant_directory(&outside).unwrap(), outside.canonicalize().unwrap());
+        assert_eq!(
+            grant_directory(&outside).unwrap(),
+            outside.canonicalize().unwrap()
+        );
         assert!(grant_directory(Path::new("relative")).is_err());
         assert!(grant_directory(&root.join("missing")).is_err());
         #[cfg(unix)]
@@ -255,5 +277,36 @@ mod tests {
             );
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn settings_of_an_earlier_version_are_copied_once() {
+        let home = tempfile::tempdir().unwrap();
+        let path = config_dir(home.path()).join("folders.json");
+        let legacy = home.path().join("legacy/folders.json");
+        assert_eq!(
+            load(&path, Some(&legacy), home.path())
+                .unwrap()
+                .folders
+                .len(),
+            1
+        );
+        assert!(!path.exists());
+
+        let mut settings = load(&path, None, home.path()).unwrap();
+        settings.folders.push("/granted-before".into());
+        save(&legacy, &settings).unwrap();
+        assert_eq!(
+            load(&path, Some(&legacy), home.path()).unwrap().folders,
+            settings.folders
+        );
+
+        // from now on only the new file counts
+        settings.folders.pop();
+        save(&path, &settings).unwrap();
+        assert_eq!(
+            load(&path, Some(&legacy), home.path()).unwrap().folders,
+            settings.folders
+        );
     }
 }

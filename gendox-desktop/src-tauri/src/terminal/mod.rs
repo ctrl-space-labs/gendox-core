@@ -126,13 +126,14 @@ pub async fn run_command(
     crate::folders::save(&app, &folders)?;
     let writable = crate::folders::WriteScope {
         roots: folders.canonical_roots()?,
-        protected: vec![
-            app.path().app_config_dir(),
-            app.path().app_data_dir(),
-            app.path().app_cache_dir(),
+        protected: [
+            crate::folders::config_dir(&app).ok(),
+            app.path().app_config_dir().ok(),
+            app.path().app_data_dir().ok(),
+            app.path().app_cache_dir().ok(),
         ]
         .into_iter()
-        .filter_map(Result::ok)
+        .flatten()
         .collect(),
     };
     let runner = state.runner.clone();

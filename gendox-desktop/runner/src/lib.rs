@@ -365,12 +365,20 @@ async fn execute_with(
             .map_err(|_| "Cannot resolve the temporary folder")?;
         let mut roots = scope.roots.clone();
         roots.push(path.clone());
+        // On macOS, native tools (the JVM, Playwright and others) ignore TMPDIR and write to the user's
+        // own temporary folder. TMPDIR still points at the command's folder, which is removed afterwards.
+        #[cfg(target_os = "macos")]
+        if let Ok(user_temporary) = std::env::temp_dir().canonicalize() {
+            roots.push(user_temporary);
+        }
         crate::folders::restrict(command.command_mut(), &roots, &scope.protected)?;
         command
             .command_mut()
             .env("TMPDIR", &path)
             .env("TMP", &path)
-            .env("TEMP", &path);
+            .env("TEMP", &path)
+            // where zsh keeps its heredocs
+            .env("TMPPREFIX", path.join("zsh"));
         Some(TemporaryFolder(path))
     } else {
         None
@@ -475,6 +483,17 @@ mod tests {
             std::fs::create_dir_all(&path).unwrap();
             Self(path)
         }
+
+        #[cfg(target_os = "macos")]
+        fn in_target() -> Self {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "target/gendox-scope-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
     }
     impl Drop for Scratch {
         fn drop(&mut self) {
@@ -500,6 +519,35 @@ mod tests {
             } => (exit_code, stdout, stderr),
             _ => panic!("expected command output"),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn sandboxed_shell_can_use_heredocs_and_the_user_temporary_folder() {
+        // outside the temporary folder, which is writable anyway
+        let scratch = Scratch::in_target();
+        let root = scratch.0.canonicalize().unwrap();
+        let scope = crate::folders::WriteScope {
+            roots: vec![root.clone()],
+            protected: vec![],
+        };
+        let native = std::env::temp_dir().join(format!("gendox-native-{}", std::process::id()));
+        let script = format!(
+            "cat << 'EOF' > out.txt\nhello heredoc\nEOF\nprintf native > '{}'",
+            native.display()
+        );
+        let (code, _, stderr) = output(
+            execute_inner(&script, &root, FINISHES, Some(&scope))
+                .await
+                .unwrap(),
+        );
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(
+            std::fs::read_to_string(root.join("out.txt")).unwrap(),
+            "hello heredoc\n"
+        );
+        assert_eq!(std::fs::read_to_string(&native).unwrap(), "native");
+        std::fs::remove_file(native).unwrap();
     }
 
     #[cfg(target_os = "macos")]
@@ -534,7 +582,8 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn folder_scope_blocks_outside_writes_including_symlinks_and_descendants() {
-        let scratch = Scratch::new();
+        // the temporary folder is writable on macOS
+        let scratch = Scratch::in_target();
         let allowed = scratch.0.join("allowed");
         let outside = scratch.0.join("outside");
         std::fs::create_dir_all(&allowed).unwrap();

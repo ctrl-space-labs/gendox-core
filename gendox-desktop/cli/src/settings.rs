@@ -32,6 +32,9 @@ impl std::fmt::Display for Mode {
 pub struct Settings {
     pub root: PathBuf,
     home: PathBuf,
+    /// the write folders, shared with the desktop app, and where earlier versions kept them
+    folders: PathBuf,
+    legacy_folders: PathBuf,
     protected: Vec<PathBuf>,
 }
 
@@ -41,12 +44,14 @@ impl Settings {
         let default = dirs::config_dir()
             .ok_or("No configuration directory is available")?
             .join(APP_ID);
-        let root = std::env::var_os("GENDOX_CONFIG_DIR")
-            .map(PathBuf::from)
-            .unwrap_or(default);
+        // With GENDOX_CONFIG_DIR, everything stays in that folder, apart from this computer's settings.
+        let own = std::env::var_os("GENDOX_CONFIG_DIR").map(PathBuf::from);
+        let shared = own.clone().unwrap_or_else(|| folders::config_dir(&home));
+        let root = own.unwrap_or(default);
         fs::create_dir_all(&root)?;
+        fs::create_dir_all(&shared)?;
         let root = root.canonicalize()?;
-        let mut protected = vec![root.clone()];
+        let mut protected = vec![root.clone(), folders::config_dir(&home)];
         protected.extend(
             [dirs::data_dir(), dirs::cache_dir()]
                 .into_iter()
@@ -54,6 +59,8 @@ impl Settings {
                 .map(|dir| dir.join(APP_ID)),
         );
         Ok(Self {
+            folders: shared.join("folders.json"),
+            legacy_folders: root.join("folders.json"),
             root,
             home,
             protected,
@@ -61,7 +68,11 @@ impl Settings {
     }
 
     pub fn folders(&self) -> Result<Folders> {
-        Ok(folders::load(&self.root.join("folders.json"), &self.home)?)
+        Ok(folders::load(
+            &self.folders,
+            Some(&self.legacy_folders),
+            &self.home,
+        )?)
     }
 
     pub fn change_folder(&self, path: &Path, change: FolderChange) -> Result<()> {
@@ -95,7 +106,7 @@ impl Settings {
                 list.folders.retain(|root| root != path);
             }
         }
-        Ok(folders::save(&self.root.join("folders.json"), &list)?)
+        Ok(folders::save(&self.folders, &list)?)
     }
 
     pub fn scope(&self, list: &Folders) -> Result<WriteScope> {

@@ -4,20 +4,27 @@ pub use gendox_runner::folders::{grant_directory, resolve_directory, Folders, Wr
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
+fn home(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .home_dir()
+        .map_err(|_| "The home folder is unavailable".into())
+}
+
+pub(crate) fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(gendox_runner::folders::config_dir(&home(app)?))
+}
+
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_config_dir()
-        .map_err(|_| "The settings folder is unavailable")?
-        .join("folders.json"))
+    Ok(config_dir(app)?.join("folders.json"))
 }
 
 pub fn load(app: &AppHandle) -> Result<Folders, String> {
-    let home = app
+    let legacy = app
         .path()
-        .home_dir()
-        .map_err(|_| "The home folder is unavailable")?;
-    gendox_runner::folders::load(&settings_path(app)?, &home)
+        .app_config_dir()
+        .ok()
+        .map(|dir| dir.join("folders.json"));
+    gendox_runner::folders::load(&settings_path(app)?, legacy.as_deref(), &home(app)?)
 }
 
 pub(crate) fn save(app: &AppHandle, settings: &Folders) -> Result<(), String> {
@@ -77,7 +84,10 @@ pub async fn choose_folder(
     let mut settings = load(&app)?;
     let selected = chosen.is_some();
     if let Some(folder) = chosen {
-        let folder = folder.to_str().ok_or("The folder path must be valid UTF-8")?.to_owned();
+        let folder = folder
+            .to_str()
+            .ok_or("The folder path must be valid UTF-8")?
+            .to_owned();
         if !settings.folders.contains(&folder) {
             settings.folders.push(folder);
         }

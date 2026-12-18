@@ -82,6 +82,21 @@ or disguise the same action as a different command. When a command was partially
 before a denial or timeout, inspect its state before proposing a retry so work is not repeated
 unnecessarily. Report results from the tool, not from an assumption that approval meant success.
 
+## Local paths and configuration
+
+Gendox Desktop keeps its device-level settings in `~/.gendox/` (alongside tools like `~/.claude/`
+and `~/.codex/`):
+
+- `~/.gendox/folders.json` stores the device's allowed write folders and default working folder.
+  This directory is protected (read-only) for sandboxed commands; manage it through Gendox Desktop
+  settings or the folder confirmation dialog rather than editing it directly.
+- Each command gets its own temporary directory via `TMPDIR`, `TMP`, `TEMP`, and `TMPPREFIX`
+  (for `zsh` heredocs), which is writable for the duration of the command and cleaned up afterwards.
+  On macOS, the user's system temp directory (`/private/var/folders/.../T/`) is also writable for
+  native tools (such as the JVM or Playwright) that ignore `TMPDIR`.
+- Workspace-specific notes and scratchpads belong in a hidden `.gendox/` folder inside the
+  permitted workspace (see below), separate from `~/.gendox/`.
+
 ## Local notes and scratchpads
 
 Use tools to maintain local notes when they help with the user's work. Prefer a hidden folder
