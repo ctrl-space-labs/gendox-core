@@ -25,8 +25,8 @@ tasks remain pending. Each workstream
 gets its own plan file in `.ai/` before code is written; once a plan is implemented, its file is removed and what
 remains of it is kept in this roadmap.
 
-This status reflects committed code on `feature-approval-usage-import`, which branches from
-`feature-agent-platform-roadmap`; uncommitted changes are not counted. "Done" below means implemented, with the remaining validation stated separately; it does not imply a
+This status reflects committed code on `feature-agent-platform-roadmap`, where the December branches were merged on
+2026-12-18; uncommitted changes are not counted. "Done" below means implemented, with the remaining validation stated separately; it does not imply a
 release or that the corresponding GitHub issue is closed.
 
 | Task | State | Commit evidence |
@@ -43,6 +43,7 @@ release or that the corresponding GitHub issue is closed.
 | CORE-5 | Done (2026-12-04) | `dae7054d`: a message sent while a turn runs stops it and starts a new turn; the v2 input stays open. |
 | GOV-2 | Done (2026-12-04) | `dae7054d`: `daily_model_usage`, filled by the audit log batch with `organization_daily_usage`; `GET /organizations/{id}/usage`; Organization → Usage (#531). |
 | ART-1, ART-2 | Done (2026-11-26) | `59d492a4`, `0c01d248`, `3838fa14`, `d0aa7174`, `9c9791ce`, `3750915a`, `4e98417e`: artifacts with versions, the Artifacts page, shared artifacts with roles, *Change it in a chat*, *Restore this version*, public links, artifact data, and widgets apart from artifacts (#568, #569, #570, #600). Plan: [issue-523-artifacts-2026-11-25.md](issue-523-artifacts-2026-11-25.md). |
+| CONN-1, MCP-1, RUN-1, RUN-2 | Backend only (2026-12-18) | `51f1cc16`, `baa44e14`, `cb49556a`, `fff791ec`: named connections with project grants, MCP discovery and calls with explicit tool selection, UTC schedules and authenticated triggers with approval recovery. No screens yet, and Google sign-in, Gmail and Drive are tested with simulated responses only. Plans: [connections](agent-connections-2026-12-18.md), [MCP client](mcp-client-2026-12-18.md), [automations](agent-automations-2026-12-18.md). |
 | SRCH-4 | Done (2026-11-29) | `2385b9bd`: `web_search` (Perplexity or Brave) and `web_page_read` (Firecrawl), a per-agent switch, a per-channel rule, the organization's own key, every search counted in the audit log (#599). Plan: [issue-599-web-search-2026-11-29.md](issue-599-web-search-2026-11-29.md). |
 
 Validation of SRCH-1 and SRCH-3 (#550, #559): unit tests and mock-model API checks cover
@@ -357,8 +358,8 @@ Both are implemented (#550, #559, 2026-11-14); remaining validation is listed at
 | Phase | Tasks |
 |---|---|
 | 0 | Done: CORE-1 … CORE-4, SRCH-1, SRCH-3, SEC-1. (APP-1 was folded into CODE-1 on 2026-12-04.) |
-| 1 | Done: CORE-5, APPR-1, APPR-2, ART-1, ART-2 (with widgets), SRCH-4 (added when built), CLIENT-2 (#583, moved from phase 2 on 2026-11-19; done except releases, #614), GOV-2. Partial: PACK-1 (connection requirements left, waiting for CONN-1). Not started: CONN-1, MCP-1, MCP-2, CODE-1, CHAN-1, GOV-1, GOV-3. |
-| 2 | CONN-2, CONN-3, CONN-4, SKILL-1, SKILL-2, BOARD-1, BOARD-2, BOARD-3, RUN-1, RUN-2, RUN-3, MEM-1, CODE-2, ART-3, CHAN-2, CHAN-3, MCPS-1, PACK-2, SRCH-2 |
+| 1 | Done: CORE-5, APPR-1, APPR-2, ART-1, ART-2 (with widgets), SRCH-4 (added when built), CLIENT-2 (#583, moved from phase 2 on 2026-11-19; done except releases, #614), GOV-2. Partial: PACK-1 (connection requirements left), CONN-1 and MCP-1 (backend only). Not started: MCP-2, CODE-1, CHAN-1, GOV-1, GOV-3. |
+| 2 | Partial: RUN-1 and RUN-2 (backend only). Not started: CONN-2, CONN-3, CONN-4, SKILL-1, SKILL-2, BOARD-1, BOARD-2, BOARD-3, RUN-3, MEM-1, CODE-2, ART-3, CHAN-2, CHAN-3, MCPS-1, PACK-2, SRCH-2 |
 | 3 | DSS-1, CHAN-4, CLIENT-3 (3a done early, on 2026-11-22), CODE-3, VAULT-1, GOV-4, GOV-5, VOICE-1 |
 
 Where parallel branches would collide:
