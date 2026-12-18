@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/router'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
 import { useAuth } from 'src/authentication/useAuth'
@@ -68,10 +68,21 @@ export const useChatSession = ({ chatKey = MAIN_CHAT, organizationId, projectId,
     dispatch(loadThread({ projectId, threadId: threadId || null, organizationId, token, chatKey }))
   }, [dispatch, projectId, threadId, organizationId, token, chatKey])
 
+  const hasIdleAttachments = useMemo(
+    () =>
+      (currentThread?.messages || []).some(
+        m =>
+          m?.messageId &&
+          Array.isArray(m.attachments) &&
+          m.attachments.some(a => a?.documentId && !a.previewUrl && (!a.previewStatus || a.previewStatus === 'idle'))
+      ),
+    [currentThread?.messages]
+  )
+
   useEffect(() => {
-    if (!currentThread?.threadId) return
+    if (!currentThread?.threadId || !hasIdleAttachments) return
     dispatch(hydrateAttachmentPreviews({ threadId: currentThread.threadId, token, messages: currentThread.messages, chatKey }))
-  }, [currentThread?.threadId, chatKey])
+  }, [currentThread?.threadId, hasIdleAttachments, chatKey, dispatch, token])
 
   useEffect(() => {
     if (!currentThread) return

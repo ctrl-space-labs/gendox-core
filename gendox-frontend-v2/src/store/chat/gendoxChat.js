@@ -451,11 +451,12 @@ export const hydrateAttachmentPreviews = createAsyncThunk(
     const msgs = [...messages].reverse()
 
     for (const m of msgs) {
+      if (!m?.messageId) continue
       const atts = Array.isArray(m.attachments) ? m.attachments : []
       for (const a of atts) {
         if (!a?.documentId) continue
         if (!isImageAttachment(a)) continue
-        if (a.previewUrl) continue
+        if (a.previewUrl || a.previewStatus === 'loading' || a.previewStatus === 'error') continue
         queue.push({ messageId: m.messageId, documentId: a.documentId })
       }
     }
