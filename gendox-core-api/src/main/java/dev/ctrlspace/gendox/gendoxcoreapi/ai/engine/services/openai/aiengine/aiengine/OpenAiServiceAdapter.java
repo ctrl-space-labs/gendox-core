@@ -389,8 +389,17 @@ public class OpenAiServiceAdapter implements AiModelApiAdapterService {
         if (isGoogle) {
             // Google rejects reasoning_effort alongside its own thinking params, and must
             // be told explicitly not to think - omitting the config is not the same thing.
+            if (!aiModel.getSupportsReasoning()) {
+                // Gemma 4 takes no thinking budget: its thinking is off with the level "minimal"
+                builder.extraBody(googleThinking(GoogleThinkingConfig.builder().thinkingLevel("minimal").build()));
+                return;
+            }
             String level = toThinkingLevel(effort);
-            builder.extraBody(googleThinking(level, level != null));
+            builder.extraBody(googleThinking(GoogleThinkingConfig.builder()
+                    .thinkingLevel(level)
+                    .thinkingBudget(level == null ? 0 : null)
+                    .includeThoughts(level == null ? null : Boolean.TRUE)
+                    .build()));
         } else if (aiModel.getSupportsReasoning()) {
             builder.reasoningEffort(effort);
         }
@@ -426,15 +435,9 @@ public class OpenAiServiceAdapter implements AiModelApiAdapterService {
         };
     }
 
-    private static OpenAiExtraBody googleThinking(String thinkingLevel, boolean includeThoughts) {
+    private static OpenAiExtraBody googleThinking(GoogleThinkingConfig config) {
         return OpenAiExtraBody.builder()
-                .google(GoogleExtraBody.builder()
-                        .thinkingConfig(GoogleThinkingConfig.builder()
-                                .thinkingLevel(thinkingLevel)
-                                .thinkingBudget(includeThoughts ? null : 0)
-                                .includeThoughts(includeThoughts ? Boolean.TRUE : null)
-                                .build())
-                        .build())
+                .google(GoogleExtraBody.builder().thinkingConfig(config).build())
                 .build();
     }
 
