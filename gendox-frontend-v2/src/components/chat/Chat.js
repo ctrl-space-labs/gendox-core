@@ -36,6 +36,7 @@ import Spinner from 'src/components/ui/Spinner'
 import ChatTurn from 'src/components/chat/ChatTurn'
 import ChatComposer from 'src/components/chat/ChatComposer'
 import AgentOptions from 'src/components/chat/AgentOptions'
+import ChatFindBar from 'src/components/chat/ChatFindBar'
 import ChatSources from 'src/components/chat/ChatSources'
 import ChatDeepThinking from 'src/components/chat/ChatDeepThinking'
 import ClientToolApprovals from 'src/components/client-tools/ClientToolApprovals'
@@ -584,6 +585,8 @@ const Chat = ({
           <ChatArtifacts artifacts={threadArtifacts} onOpen={threadId ? showArtifact : null} />
         </div>
       )}
+
+      <ChatFindBar containerRef={threadContentRef} scrollRef={scrollRef} rootRef={visibilityRef} />
 
       {isLoadingMessages ? (
         <div className='gc-loading'>
