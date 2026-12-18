@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 
 const MAX_MATCHES = 2000
@@ -53,7 +54,8 @@ const scrollMatchIntoView = (match, scrollEl) => {
   }
 }
 
-const ChatFindBar = ({ containerRef, scrollRef, rootRef }) => {
+/** Opens with Cmd/Ctrl+F, or through `ref.current.open()` where there is no keyboard. */
+const ChatFindBar = ({ ref, containerRef, scrollRef, rootRef }) => {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [total, setTotal] = useState(0)
@@ -207,6 +209,14 @@ const ChatFindBar = ({ containerRef, scrollRef, rootRef }) => {
     clearOverlay()
   }, [cancelSearch, clearOverlay])
 
+  // Focused in the same event: phones open the keyboard only for a focus that follows a tap directly.
+  const show = useCallback(() => {
+    flushSync(() => setOpen(true))
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [])
+  useImperativeHandle(ref, () => ({ open: show }), [show])
+
   // Asynchronous, time-sliced, cancelable search: yields every SLICE_MS so typing never stalls,
   // and streams match count / visible highlights every PROGRESS_MS.
   const startSearch = useCallback((nextQuery, keepIndex, shouldScroll) => {
@@ -285,11 +295,7 @@ const ChatFindBar = ({ containerRef, scrollRef, rootRef }) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
         if (!rootRef?.current || rootRef.current.offsetParent === null) return
         e.preventDefault()
-        setOpen(true)
-        requestAnimationFrame(() => {
-          inputRef.current?.focus()
-          inputRef.current?.select()
-        })
+        show()
       } else if (open && e.key === 'Escape') {
         e.preventDefault()
         close()
@@ -297,7 +303,7 @@ const ChatFindBar = ({ containerRef, scrollRef, rootRef }) => {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, close, rootRef])
+  }, [open, close, show, rootRef])
 
   useEffect(() => {
     if (!open) {

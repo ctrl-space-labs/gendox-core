@@ -26,18 +26,11 @@ const defaultGetHttpUrlForRemote = doc => {
 export const toMessageAttachmentUI = (a) => {
   const title = a.title || a.name || 'attachment'
   const mimeType = a.mimeType || a.fileType?.name || ''
-  const lower = title.toLowerCase()
 
   const ext = getExtFromRemoteUrl(a.remoteUrl)
   const documentType = ext ? ext.toUpperCase() : 'FILE'
 
-  const isImage =
-    mimeType.toLowerCase().includes('image') ||
-    lower.endsWith('.png') ||
-    lower.endsWith('.jpg') ||
-    lower.endsWith('.jpeg') ||
-    lower.endsWith('.gif') ||
-    lower.endsWith('.webp')
+  const isImage = isImageAttachment({ fileType: { name: mimeType }, title })
 
   return {
     id: a.documentId || a.id,              
@@ -66,3 +59,8 @@ const getExtFromRemoteUrl = (remoteUrl) => {
 
   return fileName.slice(dotIndex + 1).toLowerCase()
 }
+
+/** An attachment of a message the chat shows as a picture. */
+export const isImageAttachment = attachment =>
+  (attachment?.fileType?.name || '').toLowerCase().includes('image') ||
+  /\.(png|jpe?g|gif|webp)$/i.test(attachment?.title || '')

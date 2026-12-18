@@ -13,6 +13,7 @@ import {
 } from 'src/store/chat/gendoxChat'
 import { localStorageConstants } from 'src/utils/generalConstants'
 import { isValidOrganization } from 'src/utils/validators'
+import { isImageAttachment } from 'src/utils/attachmentsAdapter'
 
 // the organization whose threads and agents the store holds; a different one starts the store again
 let threadsOrganizationId = null
@@ -68,13 +69,14 @@ export const useChatSession = ({ chatKey = MAIN_CHAT, organizationId, projectId,
     dispatch(loadThread({ projectId, threadId: threadId || null, organizationId, token, chatKey }))
   }, [dispatch, projectId, threadId, organizationId, token, chatKey])
 
+  // Pictures only: other files never leave idle, and the effect below would not run again after a reload
   const hasIdleAttachments = useMemo(
     () =>
       (currentThread?.messages || []).some(
         m =>
           m?.messageId &&
           Array.isArray(m.attachments) &&
-          m.attachments.some(a => a?.documentId && !a.previewUrl && (!a.previewStatus || a.previewStatus === 'idle'))
+          m.attachments.some(a => a?.documentId && isImageAttachment(a) && !a.previewUrl && (!a.previewStatus || a.previewStatus === 'idle'))
       ),
     [currentThread?.messages]
   )

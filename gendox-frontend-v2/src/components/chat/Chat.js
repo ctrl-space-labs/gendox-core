@@ -285,6 +285,7 @@ const Chat = ({
   const followRef = useRef(true)
   const lastScrollTopRef = useRef(0)
   const threadContentRef = useRef(null)
+  const findRef = useRef(null)
   const onScroll = event => {
     const scroller = event.currentTarget
     if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 10) followRef.current = true
@@ -586,7 +587,7 @@ const Chat = ({
         </div>
       )}
 
-      <ChatFindBar containerRef={threadContentRef} scrollRef={scrollRef} rootRef={visibilityRef} />
+      <ChatFindBar ref={findRef} containerRef={threadContentRef} scrollRef={scrollRef} rootRef={visibilityRef} />
 
       {isLoadingMessages ? (
         <div className='gc-loading'>
@@ -664,6 +665,7 @@ const Chat = ({
           attachments={attachments}
           onPickFiles={attach ? addFiles : null}
           onRemoveAttachment={removeAttachment}
+          onFind={isChatting ? () => findRef.current?.open() : null}
           replacesWaitingTurn={completionStatus === 'WAITING_FOR_TOOLS' && canSend}
           replacesRunningTurn={isBusy && completionStatus !== 'WAITING_FOR_TOOLS' && canSend}
           options={agentOptions && agent && <AgentOptions agent={agent} organizationId={organizationId} />}

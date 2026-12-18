@@ -52,10 +52,11 @@
 .lightbox { position: fixed; inset: 0; z-index: 130; display: grid; place-items: center; padding: 24px; background: rgba(8,9,22,.8); cursor: zoom-out; }
 .lightbox img { max-width: 100%; max-height: 100%; border-radius: var(--radius); }
 .gc-loading { flex: 1; display: grid; place-items: center; }
-.gc-find { position: absolute; top: 10px; right: 14px; z-index: 25; display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow); }
+.gc-find { position: absolute; top: 10px; right: 14px; z-index: 25; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 28px); padding: 4px 6px 4px 10px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow); }
 .gc-find > .lucide { width: 14px; height: 14px; color: var(--text-3); }
-.gc-find input { width: 180px; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; }
+.gc-find input { width: 180px; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; }
 .gc-find-count { font-size: 12px; color: var(--text-3); padding: 0 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.btn.gc-find-open { display: none; }
 .gc-scroll { position: relative; }
 .gc-find-overlay { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: visible; pointer-events: none; z-index: 4; }
 .gc-find-mark { position: absolute; border-radius: 2px; background: rgba(250, 204, 21, .32); pointer-events: none; }
@@ -63,7 +64,8 @@
 
 /* Keep the viewport at its current scale when the phone's text fields take focus. */
 @media (pointer: coarse) {
-  .gc-composer textarea, .native-server-picker .input { font-size: 16px; }
+  .gc-composer textarea, .gc-find input, .native-server-picker .input { font-size: 16px; }
+  .btn.gc-find-open { display: inline-flex; }
 }
 @media (max-width: 900px) {
   .app:not(.nav-open) .sidebar { box-shadow: none; }

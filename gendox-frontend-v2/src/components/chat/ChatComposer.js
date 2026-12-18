@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ArrowUp, AtSign, Paperclip, X } from 'lucide-react'
+import { ArrowUp, AtSign, Paperclip, Search, X } from 'lucide-react'
 import { displayFileName, formatBytes } from 'src/components/chat/chatUtils'
 import FileTile from 'src/components/ui/FileTile'
 import { useMentions } from 'src/components/chat/mentions'
@@ -50,6 +50,7 @@ const ChatComposer = ({
   attachments,
   onPickFiles,
   onRemoveAttachment,
+  onFind = null,
   replacesWaitingTurn,
   replacesRunningTurn,
   inputRef,
@@ -127,6 +128,12 @@ const ChatComposer = ({
               <Paperclip className='lucide' />
             </button>
           </>
+        )}
+        {/* touch screens only (app.css): there is no Cmd/Ctrl+F */}
+        {onFind && (
+          <button type='button' className='btn ghost s icon gc-find-open' title='Find in chat' onClick={onFind}>
+            <Search className='lucide' />
+          </button>
         )}
         <span className='sp' />
         {replacesWaitingTurn && <span className='faint sm'>Sending starts a new turn and cancels pending tool calls.</span>}

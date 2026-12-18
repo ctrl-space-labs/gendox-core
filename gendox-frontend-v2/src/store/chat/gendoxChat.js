@@ -9,6 +9,7 @@ import { readCompletionSession, routeHostCall, saveCompletionSession } from 'src
 import documentService from '../../gendox-sdk/documentService'
 import { updateSessionThreadId } from 'src/utils/embeddedChatSession'
 import { getErrorMessage } from 'src/utils/errorHandler'
+import { isImageAttachment } from 'src/utils/attachmentsAdapter'
 import toast from 'react-hot-toast'
 import { isDesktopApp } from 'src/services/desktopBridge'
 import { desktopMessageContext } from 'src/utils/clientTools/desktopContext'
@@ -433,19 +434,6 @@ export const hydrateAttachmentPreviews = createAsyncThunk(
   'gendoxChat/hydrateAttachmentPreviews',
   async ({ threadId, token, messages, chatKey = MAIN_CHAT }, { dispatch }) => {
     if (!Array.isArray(messages) || messages.length === 0) return
-
-    const isImageAttachment = a => {
-      const ft = (a?.fileType?.name || '').toLowerCase()
-      const title = (a?.title || '').toLowerCase()
-      return (
-        ft.includes('image') ||
-        title.endsWith('.png') ||
-        title.endsWith('.jpg') ||
-        title.endsWith('.jpeg') ||
-        title.endsWith('.gif') ||
-        title.endsWith('.webp')
-      )
-    }
 
     const queue = []
     const msgs = [...messages].reverse()
