@@ -48,7 +48,7 @@ test.describe('V2 conversation regression', { tag: '@p1' }, () => {
         await page.getByRole('button', { name: 'Send', exact: true }).click();
         await expect(page.getByText('Context compacted', { exact: true })).toBeVisible();
         await page.reload();
-        await expect(page.getByText('Use blue.', { exact: true })).toBeVisible();
+        await expect(page.getByRole('main').getByText('Use blue.', { exact: true })).toBeVisible();
         await expect(page.getByText('Context compacted', { exact: true })).toBeVisible();
         const threadId = page.url().split('#/chat/')[1];
         const next = await complete(api, w, 'What color?', { threadId });
