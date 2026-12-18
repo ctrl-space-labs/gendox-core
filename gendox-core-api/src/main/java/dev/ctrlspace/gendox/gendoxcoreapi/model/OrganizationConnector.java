@@ -28,6 +28,12 @@ public class OrganizationConnector {
     @Column(name = "organization_id", nullable = false)
     private UUID organizationId;
 
+    @Column(name = "connection_name")
+    private String connectionName;
+
+    @Column(name = "project_id")
+    private UUID projectId;
+
     @ManyToOne
     @JoinColumn(name = "connector_type_id", referencedColumnName = "id", nullable = false)
     private Type connectorType;
@@ -77,6 +83,14 @@ public class OrganizationConnector {
     public void setOrganizationId(UUID organizationId) {
         this.organizationId = organizationId;
     }
+
+    public String getConnectionName() { return connectionName; }
+
+    public void setConnectionName(String connectionName) { this.connectionName = connectionName; }
+
+    public UUID getProjectId() { return projectId; }
+
+    public void setProjectId(UUID projectId) { this.projectId = projectId; }
 
     public Type getConnectorType() {
         return connectorType;
@@ -141,6 +155,8 @@ public class OrganizationConnector {
         OrganizationConnector that = (OrganizationConnector) o;
         return Objects.equals(id, that.id)
                 && Objects.equals(organizationId, that.organizationId)
+                && Objects.equals(connectionName, that.connectionName)
+                && Objects.equals(projectId, that.projectId)
                 && Objects.equals(connectorType, that.connectorType)
                 && Objects.equals(isActive, that.isActive)
                 && Objects.equals(config, that.config)
@@ -152,7 +168,7 @@ public class OrganizationConnector {
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, organizationId, connectorType, isActive, config,
+        return Objects.hash(id, organizationId, connectionName, projectId, connectorType, isActive, config,
                 createdAt, updatedAt, createdBy, updatedBy);
     }
 }

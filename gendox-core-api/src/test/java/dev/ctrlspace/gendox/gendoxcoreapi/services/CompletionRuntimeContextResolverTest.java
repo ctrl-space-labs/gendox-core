@@ -6,6 +6,7 @@ import tools.jackson.databind.ObjectMapper;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.AiToolRegistry;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AgentSkill;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiTools;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.Project;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.ProjectAgent;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionRuntimeOverridesDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
@@ -24,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -78,11 +80,11 @@ class CompletionRuntimeContextResolverTest {
 
     @Test
     void connectedToolsAreOnlyOfferedInPrivateChats() {
-        var project = new dev.ctrlspace.gendox.gendoxcoreapi.model.Project();
+        var project = new Project();
         project.setProjectAgent(agent);
-        var prompt = new dev.ctrlspace.gendox.gendoxcoreapi.model.Message();
+        var prompt = new Message();
         prompt.setThreadId(UUID.randomUUID());
-        var tools = new java.util.HashMap<String, AiTools>();
+        var tools = new HashMap<String, AiTools>();
         agent.setPrivateAgent(false);
         resolver.addConnectedTools(tools, project, prompt);
         assertTrue(tools.isEmpty());

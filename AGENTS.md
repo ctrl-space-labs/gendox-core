@@ -28,6 +28,8 @@ Two files per topic, no more: **the original, which never changes, and the curre
 
 ### Pending plans
 
+- [Agent connections](.ai/agent-connections-2026-12-18.md) — Shared credentials, project overrides and live Gmail and Drive reads.
+
 - [MCP client](.ai/mcp-client-2026-12-18.md) — Server-side discovery and calls with explicit tool selection.
 
 - [Scheduled agents and triggers](.ai/agent-automations-2026-12-18.md) — Server runs, approval recovery and authenticated events.

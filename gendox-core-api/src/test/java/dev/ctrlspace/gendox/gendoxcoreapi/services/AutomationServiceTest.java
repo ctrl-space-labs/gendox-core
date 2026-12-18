@@ -4,12 +4,12 @@ import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxRuntimeException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiTools;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.MessageLocalContext;
 import org.junit.jupiter.api.Test;
-import java.util.List;
-import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.when;
 
 class AutomationServiceTest extends CompletionServiceFixture {
     @Test

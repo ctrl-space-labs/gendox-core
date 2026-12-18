@@ -51,6 +51,18 @@ class McpClientServiceTest {
     }
 
     @Test
+    void neverForwardsCredentialsOnRedirect() {
+        server.createContext("/redirect", exchange -> {
+            try (exchange) {
+                exchange.getResponseHeaders().set("Location", endpoint.toString());
+                exchange.sendResponseHeaders(307, -1);
+            }
+        });
+        assertThrows(GendoxException.class, () -> client.discover(endpoint.resolve("/redirect"), "example"));
+        assertTrue(calls.isEmpty());
+    }
+
+    @Test
     void remoteFailureIsSanitizedAndNeverReplayed() {
         var error = assertThrows(GendoxException.class, () -> client.call(endpoint, "example", "write", Map.of()));
         assertEquals("MCP_REQUEST_FAILED", error.getErrorCode());

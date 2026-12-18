@@ -16,7 +16,7 @@ import java.util.UUID;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("organizations/{organizationId}/projects/{projectId}/automations")
-@PreAuthorize("@securityUtils.hasAuthority('OP_UPDATE_PROJECT', 'getRequestedProjectIdFromPathVariable')")
+@PreAuthorize("@securityUtils.isSignedInPerson() and @securityUtils.hasAuthority('OP_UPDATE_PROJECT', 'getRequestedProjectIdFromPathVariable')")
 public class AutomationController {
     private final AutomationService service;
     public record Change(Boolean enabled) {}

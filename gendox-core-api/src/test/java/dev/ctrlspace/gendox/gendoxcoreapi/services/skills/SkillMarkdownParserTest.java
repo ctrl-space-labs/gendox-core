@@ -99,6 +99,7 @@ class SkillMarkdownParserTest {
         }
         assertTrue(shipped.get("gendox-assistant").tools()
                 .containsAll(java.util.List.of("list_tasks", "read_task_result", "run_task", "advanced_search")));
+        assertTrue(shipped.get("morning-briefing").tools().isEmpty(), "briefing must not grant access to connections");
         assertTrue(shipped.containsKey("gendox-desktop"), "desktop skill must be shipped and parse successfully");
         assertTrue(shipped.get("gendox-desktop").tools().isEmpty(), "context guidance must not provision the built-in terminal");
         assertTrue(shipped.get("artifacts").tools().containsAll(java.util.List.of("create_artifact", "update_artifact",

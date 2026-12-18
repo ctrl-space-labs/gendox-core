@@ -1,5 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.MessageLocalContext;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.AccessCriteria;
@@ -10,12 +11,13 @@ import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.task.TaskExecutor;
-import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
@@ -88,7 +90,7 @@ public class AutomationWorker {
             var marker = new MessageLocalContext();
             marker.setMessage(prompt);
             marker.setContextTypeName(CONTEXT);
-            marker.setValue("Scheduled or triggered run");
+            marker.setValue("Run time " + ZonedDateTime.now(ZoneId.of(a.zone())).withNano(0));
             prompt.getLocalContexts().add(marker);
             var saved = messages.createMessage(prompt);
             runs.started(work.runId(), saved.getThreadId(), saved.getId());

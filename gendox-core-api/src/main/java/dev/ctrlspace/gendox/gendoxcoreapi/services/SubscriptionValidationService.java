@@ -1,10 +1,10 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
-import dev.ctrlspace.gendox.gendoxcoreapi.model.authentication.UserProfile;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiModel;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.OrganizationPlan;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Project;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.authentication.UserProfile;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.WebScrapeBudgetDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.TimePeriodDTO;
@@ -277,6 +277,14 @@ public class SubscriptionValidationService {
     }
 
 
+    /** Applies the same message and rate limits to interactive and scheduled chat. */
+    public void validateChatMessage(Project project, Authentication authentication, String requestIP) throws GendoxException {
+        if (!canSendMessage(project.getOrganizationId(), project.getProjectAgent().getCompletionModel())) {
+            throw new GendoxException("MAX_MESSAGES_EXCEED", "Maximum messages limit exceeded", HttpStatus.BAD_REQUEST);
+        }
+        validateRateLimits(authentication, requestIP, organizationPlanService.getActiveOrganizationPlan(project.getOrganizationId()));
+    }
+
     /**
      * Check if the API Key is within the subscription limits.
      * This included the rate limits and the subscription plan limits.
@@ -289,14 +297,6 @@ public class SubscriptionValidationService {
      * @return the successful consumption probe object that contains the rate limit details.
      * @throws GendoxException if the request is not within the subscription limits.
      */
-    /** Applies the same message and rate limits to interactive and scheduled chat. */
-    public void validateChatMessage(Project project, Authentication authentication, String requestIP) throws GendoxException {
-        if (!canSendMessage(project.getOrganizationId(), project.getProjectAgent().getCompletionModel())) {
-            throw new GendoxException("MAX_MESSAGES_EXCEED", "Maximum messages limit exceeded", HttpStatus.BAD_REQUEST);
-        }
-        validateRateLimits(authentication, requestIP, organizationPlanService.getActiveOrganizationPlan(project.getOrganizationId()));
-    }
-
     public ConsumptionProbe validateRequestIsInSubscriptionLimits(UUID projectId, Authentication authentication, String requestIP) throws GendoxException {
         Project project = projectService.getProjectById(projectId);
         OrganizationPlan activePlan = organizationPlanService.getActiveOrganizationPlan(project.getOrganizationId());
