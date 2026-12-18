@@ -36,6 +36,19 @@ test.describe('Approval of a tool Gendox runs', { tag: '@p1' }, () => {
         expect(JSON.parse(results[0].value).results[0].url).toMatch(/^https:\/\/example\.com\/mock-search\//);
     });
 
+    test('a new question cancels the previous approval and ignores a late decision', async ({ api, workspace: w }) => {
+        await askFirst(api, w);
+        const { threadId, callId } = await waitingSearch(api, w);
+
+        const next = await complete(api, w, 'Just say hello', { threadId, clientToolResults: true });
+        expect(next.status).not.toBe('WAITING_FOR_TOOLS');
+        const late = await answerCall(api, w, threadId, callId, '{"approved":true}');
+        expect(late.status()).toBe(202);
+        expect(await json(late)).toMatchObject({ status: 'IDLE', pendingCalls: [] });
+        const results = (await messages(api, w, threadId)).filter(m => m.role === 'tool' && m.toolCallId === callId);
+        expect(results.map(m => JSON.parse(m.value).error)).toEqual(['CLIENT_TOOL_CANCELLED']);
+    });
+
     test('a declined web search does not run', async ({ api, workspace: w }) => {
         await askFirst(api, w);
         const { threadId, callId } = await waitingSearch(api, w);

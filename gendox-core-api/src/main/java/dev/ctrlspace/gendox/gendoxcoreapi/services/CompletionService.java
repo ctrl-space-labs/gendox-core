@@ -369,7 +369,8 @@ public class CompletionService {
             // TODO rethink the logic, validate count of previous message tokens and drop messages if not enough space
             // TODO maybe add a similar logic to the embedding service to limit the number of messages
             // an artifact's content is in the call that wrote it; replayed, it is left out (read_artifact reads it)
-            previousMessages = ArtifactHistory.withoutArtifactContent(messageService.getPreviousMessages(message), objectMapper);
+            var history = messageService.getPreviousMessages(message);
+            previousMessages = ArtifactHistory.withoutArtifactContent(withCompleteToolRounds(history), objectMapper);
         }
 
         boolean compact = overrides != null && overrides.isContextSummary();
@@ -567,6 +568,34 @@ public class CompletionService {
             listener.onMessage(toolResponse);
             allResponseMessages.add(toolResponse);
         });
+    }
+
+    // A follow-up can read history while a tool is still running. Replay a call group only
+    // with its own results. A late result after another question belongs to neither prompt.
+    private static List<AiModelMessage> withCompleteToolRounds(List<AiModelMessage> history) {
+        List<AiModelMessage> replay = new ArrayList<>(history.size());
+        for (int i = 0; i < history.size(); i++) {
+            var message = history.get(i);
+            if ("tool".equals(message.getRole())) continue;
+            var calls = message.getToolCalls();
+            if (calls == null || calls.isEmpty()) {
+                replay.add(message);
+                continue;
+            }
+
+            Set<String> missing = new HashSet<>();
+            calls.forEach(call -> missing.add(call.path("id").asText()));
+            List<AiModelMessage> results = new ArrayList<>();
+            while (i + 1 < history.size() && "tool".equals(history.get(i + 1).getRole())) {
+                var result = history.get(++i);
+                if (missing.remove(result.getToolCallId())) results.add(result);
+            }
+            if (results.size() == calls.size()) {
+                replay.add(message);
+                replay.addAll(results);
+            }
+        }
+        return replay;
     }
 
     private List<AiModelMessage> resolveTurnMessages(@Nullable CompletionRuntimeOverridesDTO overrides) {

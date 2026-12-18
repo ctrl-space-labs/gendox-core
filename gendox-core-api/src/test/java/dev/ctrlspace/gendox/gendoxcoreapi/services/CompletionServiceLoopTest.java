@@ -204,6 +204,29 @@ class CompletionServiceLoopTest extends CompletionServiceFixture {
     }
 
     @Test
+    void historyKeepsCompleteToolRoundsAndSkipsInterruptedOnes() throws Exception {
+        var first = AiModelMessage.builder().role("user").content("Earlier").build();
+        var completed = AiModelMessage.builder().role("assistant").toolCalls(mapper.readTree(
+                "[" + toolCall("done", "lookup", "{}") + "]")).build();
+        var result = AiModelMessage.builder().role("tool").toolCallId("done").content("Found").build();
+        var interrupted = AiModelMessage.builder().role("assistant").toolCalls(mapper.readTree(
+                "[" + toolCall("partial", "lookup", "{}") + "," + toolCall("missing", "lookup", "{}") + "]")).build();
+        var partial = AiModelMessage.builder().role("tool").toolCallId("partial").content("Partial").build();
+        var next = AiModelMessage.builder().role("user").content("Next").build();
+        var late = AiModelMessage.builder().role("tool").toolCallId("missing").content("Too late").build();
+        when(messageService.getPreviousMessages(question))
+                .thenReturn(new ArrayList<>(List.of(first, completed, result, interrupted, partial, next, late)));
+        respondWithAnswer();
+
+        service.getCompletion(question, List.of(), project, null);
+
+        var sent = sentMessages.getFirst();
+        assertEquals(5, sent.size());
+        assertEquals(List.of(first, completed, result, next), sent.subList(0, 4));
+        assertEquals(question.getId(), sent.getLast().getId());
+    }
+
+    @Test
     void aGivenHistoryReplacesTheStoredOne() throws Exception {
         CompletionRuntimeOverridesDTO overrides = CompletionRuntimeOverridesDTO.builder()
                 .previousMessages(new ArrayList<>(List.of(AiModelMessage.builder().role("user").content("Given").build())))
