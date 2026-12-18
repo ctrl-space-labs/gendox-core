@@ -299,7 +299,7 @@ class EmbeddingsControllerStreamingTest {
 
         verify(completions, never()).getCompletionSearch(any(), any(), any(), any());
         verifyNoInteractions(models);
-        verify(subscriptions).canSendMessage(project.getOrganizationId(), project.getProjectAgent().getCompletionModel());
+        verify(subscriptions).validateChatMessage(eq(project), eq(project.getProjectAgent().getCompletionModel()), any(), anyString());
         assertEquals(1, background.size());
     }
 
@@ -314,7 +314,7 @@ class EmbeddingsControllerStreamingTest {
         verify(completions).getCompletionSearch(eq(saved), eq(project),
                 argThat(overrides -> "GPT-5-MINI".equals(overrides.getCompletionModelName())), any(CompletionListener.class));
         // the message limit is the chosen model's: a model on Gendox's key gets a smaller share
-        verify(subscriptions).canSendMessage(project.getOrganizationId(), chosen);
+        verify(subscriptions).validateChatMessage(eq(project), eq(chosen), any(), anyString());
     }
 
     @Test

@@ -86,7 +86,7 @@ is attached, which would bypass the setting. The skill only mentions the tool.
 
 ### Agent setting
 
-Migration `V20261129_120000__Add_web_search.sql`: the two columns (defaults switch it on for every agent), the
+Migration `V20261204_110000__Add_web_search.sql`: the two columns (defaults switch it on for every agent), the
 connector types `WEB_SEARCH_PERPLEXITY` and `WEB_SEARCH_BRAVE`, the audit types `WEB_SEARCH` and `WEB_PAGE_READ`, the example tools `WEB_SEARCH` and `WEB_PAGE_READ`.
 `ProjectAgent` defaults the fields on persist, `ProjectAgentService` validates the provider name, the agent
 definition export carries both fields.

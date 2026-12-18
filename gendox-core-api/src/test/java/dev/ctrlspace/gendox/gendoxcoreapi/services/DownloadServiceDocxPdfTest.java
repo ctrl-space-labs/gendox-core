@@ -154,7 +154,7 @@ class DownloadServiceDocxPdfTest {
 
     @Test
     void readDocumentPages_pdf_alignsWithPageCount() throws Exception {
-        String url = "classpath:/book-math.pdf";
+        String url = "classpath:/test-data/pdf/print-vector-poster-a5.pdf";
         int pageCount = downloadService.countDocumentPages(url);
         List<String> texts = downloadService.readDocumentPages(url);
         assertEquals(pageCount, texts.size(), "one text entry per PDF page");

@@ -108,7 +108,6 @@ class AuthorizationRegressionTest {
         p.setProjectAgent(agent);
         when(projects.getProjectById(project)).thenReturn(p);
         SubscriptionValidationService limits = mock(SubscriptionValidationService.class);
-        when(limits.canSendMessage(any(), any())).thenReturn(true);
         MessageService messages = mock(MessageService.class);
         when(messages.createMessage(any())).thenAnswer(i -> i.getArgument(0));
         MessageLocalContextConverter converter = mock(MessageLocalContextConverter.class);
