@@ -122,6 +122,21 @@ class CompletionServiceChatTest extends CompletionServiceFixture {
     }
 
     @Test
+    void anInterruptedSearchCannotAttachItsSourcesToTheNextAnswer() throws Exception {
+        when(messageService.hasNewerQuestion(question)).thenReturn(true);
+        when(messageService.getMessagesAfter(question)).thenReturn(List.of(
+                saved("tool", "advanced_search", """
+                        {"sections":[{"section_id":"%s","document_id":"%s"}]}
+                        """.formatted(UUID.randomUUID(), UUID.randomUUID())),
+                saved("user", null, "Another question"),
+                saved("assistant", null, "Unrelated answer")));
+
+        service.getCompletionSearch(question, project);
+
+        verify(messageService, never()).linkSections(any(), any());
+    }
+
+    @Test
     void aTurnThatStillWaitsGetsNoSourcesYet() throws Exception {
         Message waiting = saved("assistant", null, "");
         waiting.setToolCalls(mapper.readTree("[{\"id\":\"call\"}]"));

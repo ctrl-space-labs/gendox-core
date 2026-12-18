@@ -250,12 +250,19 @@ public class CompletionService {
         return new ArrayList<>(tools.values());
     }
 
+    // A newer question can arrive before this turn finishes saving or resuming.
+    private List<Message> savedTurn(Message question) {
+        return messageService.getMessagesAfter(question).stream()
+                .takeWhile(message -> !"user".equals(message.getRole()))
+                .toList();
+    }
+
     /**
      * The assistant and tool messages a waiting turn already saved after its question.
      */
     private List<AiModelMessage> turnMessages(Message question) throws GendoxException {
         List<AiModelMessage> turnMessages = new ArrayList<>();
-        for (Message saved : messageService.getMessagesAfter(question)) {
+        for (Message saved : savedTurn(question)) {
             turnMessages.add(messageAiMessageConverter.toDTO(saved));
         }
         return turnMessages;
@@ -265,7 +272,7 @@ public class CompletionService {
      * The answer's sources: the sections the agent found with advanced_search during the turn.
      */
     private void linkSources(Message question) throws GendoxException {
-        List<Message> turn = messageService.getMessagesAfter(question);
+        List<Message> turn = savedTurn(question);
         if (turn.isEmpty() || !isFinalAnswer(turn.getLast())) {
             return;
         }
@@ -496,6 +503,9 @@ public class CompletionService {
                 boolean canWaitForClient = listener.waitsForClientTools();
                 ToolExecutionService.ToolRound round = toolExecutionService.run(completionResponseMessage, previousMessages,
                         runtimeContext, listener, canWaitForClient, listener.answersApprovals());
+                if (superseded(message, runtimeContext)) {
+                    return allResponseMessages;
+                }
                 List<AiModelMessage> toolResponseMessages = round.results();
 
                 // Save tool response messages.

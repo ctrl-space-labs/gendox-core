@@ -446,6 +446,23 @@ class CompletionServiceLoopTest extends CompletionServiceFixture {
     }
 
     @Test
+    void aQuestionArrivingDuringAToolRoundLeavesNoPendingCalls() throws Exception {
+        agent.getAiTools().add(tool("lookup", "CLIENT"));
+        respondWithToolCall("lookup");
+        CompletionListener listener = new CompletionListener(true) {
+            @Override
+            public void onMessage(Message message) {
+                when(messageService.hasNewerQuestion(question)).thenReturn(true);
+            }
+        };
+
+        service.getCompletion(question, List.of(), project, null, null, listener);
+
+        verify(completionTurnService, never()).suspend(any(), any(), anyList(), anyInt(), any());
+        assertNull(listener.getWaitingTurn());
+    }
+
+    @Test
     void aClientToolInTheLastAllowedRoundStillWaitsForItsResult() throws Exception {
         ReflectionTestUtils.setField(service, "maxToolIterations", 1);
         agent.getAiTools().add(tool("lookup", "CLIENT"));
