@@ -64,23 +64,32 @@ Keycloak URLs is faster than rebuilding.
 ## Testing Gmail and Drive locally
 
 Use a dedicated Google test account and a private agent with only the intended readers.
-In [Google Workspace MCP setup](https://developers.google.com/workspace/guides/configure-mcp-servers),
-enable the Gmail and Drive APIs and MCP services. Configure a web OAuth client for
-`gmail.readonly` and `drive.readonly`, add your test user if needed, and register
-`http://localhost:31NN/google-callback/` using the actual `EPH_FRONTEND_PORT` including the trailing slash.
-The Earth Engine browser client ID can be reused if the Google project is configured for this
-callback and you have the matching OAuth web client secret.
+Everyone who can chat with that agent can use its connected accounts.
 
-Set `GENDOX_GOOGLE_CLIENT_ID`, `GENDOX_GOOGLE_CLIENT_SECRET` and `GENDOX_SECRETS_KEYS`
-in the checkout's ignored `.env`. Encryption needs a stable key, for example the `env:` prefix
-followed by a base64-encoded random 32-byte key. Preserve existing keys across restarts.
-After a settings change run `docker compose up -d --wait --no-deps api` from this directory.
-Do not place a client secret or encryption key in the frontend.
+1. For a single personal account, open [Google Cloud personal setup](https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp%2Ctasksmcp&clientType=web&isAgent=true)
+   and create a project for local testing. This wizard enables the Workspace APIs and MCP services.
+   For a managed or multi-user setup, follow [Google's manual setup](https://developers.google.com/workspace/guides/configure-mcp-servers)
+   instead. Enable the Gmail and Drive APIs and their MCP services. Configure the consent screen,
+   add test users if required and select only `https://www.googleapis.com/auth/gmail.readonly`
+   and `https://www.googleapis.com/auth/drive.readonly`. In External testing mode, these
+   [refresh tokens expire after seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
+2. Create a separate **Web application** client for Gendox. Select **Use this client for an AI-powered agent**.
+   Leave the Earth Engine client unchanged. Under **Authorized redirect URIs**, enter
+   `http://localhost:31NN/google-callback/` using the actual `EPH_FRONTEND_PORT` and the trailing slash.
+3. Save the new client ID and secret when Google displays them. Set `GENDOX_GOOGLE_CLIENT_ID`
+   and `GENDOX_GOOGLE_CLIENT_SECRET` in this directory's ignored `.env`. Keep `GENDOX_SECRETS_KEYS`
+   stable across restarts. On first setup, use the `env:` prefix followed by a base64-encoded random
+   32-byte key. Keep secrets out of the frontend and downloaded credentials outside the repository.
+4. Run `docker compose up -d --wait --no-deps api` from this directory. Compose sets the callback
+   URL from the frontend port.
 
 Open Agent → Tools → Connect account for each service, or use Organization → Connected services
 and grant access to specific agents. Add the morning-briefing skill and open Schedules to try it.
 The mock model checks scheduling and chat delivery. A live briefing also needs a tool-capable
-model authorized to process the test content. Disconnect locally after testing and revoke the
+model authorized to process the test content. Verify an actual read from each service because tool
+discovery alone can succeed without authorization. Managed accounts can require additional
+[Google approval prompts](https://developers.google.com/workspace/guides/mcp-elicitation)
+that this client cannot display yet. Disconnect locally after testing and revoke the
 Google grant to remove the app's access there.
 
 ## Data and branches
