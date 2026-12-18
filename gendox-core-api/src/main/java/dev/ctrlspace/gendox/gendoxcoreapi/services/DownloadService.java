@@ -282,8 +282,24 @@ public class DownloadService {
         String fileExtension = getFileExtension(documentUrl, resource);
 
         if (isPdfFile(fileExtension)) {
-            try (PDDocument doc = Loader.loadPDF(resource.getContentAsByteArray())) {
-                return doc.getNumberOfPages();
+            // PDFBox reads a file as it needs it, while a byte array holds the whole book in memory
+            if (resource.isFile()) {
+                try (PDDocument doc = Loader.loadPDF(resource.getFile())) {
+                    return doc.getNumberOfPages();
+                }
+            }
+            // a remote PDF is copied to disk under a short name of its own: the original name plus a prefix
+            // can pass the file system's limit of 255 bytes, and a null page count makes digitization read one page
+            Path copy = Files.createTempFile(getTempDir(), "page-count-", ".pdf");
+            try {
+                try (InputStream in = resource.getInputStream()) {
+                    Files.copy(in, copy, StandardCopyOption.REPLACE_EXISTING);
+                }
+                try (PDDocument doc = Loader.loadPDF(copy.toFile())) {
+                    return doc.getNumberOfPages();
+                }
+            } finally {
+                Files.deleteIfExists(copy);
             }
         } else if (isDocxFile(fileExtension)) {
             // a copy just for counting, deleted with its PDF once the pages are counted
