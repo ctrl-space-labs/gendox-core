@@ -6,7 +6,9 @@ import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.ToolExecutionCo
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.ToolsHandlerAdvice;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.OrganizationConnectorCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.OrganizationConnectorRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.OrganizationConnectorPredicates;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.OrganizationConnectorService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.ProjectService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.TypeService;
@@ -57,7 +59,7 @@ class AgentConnectionServiceTest {
         when(repository.findAll(any(Predicate.class))).thenReturn(rows);
         when(repository.save(any())).thenAnswer(inv -> {
             OrganizationConnector saved = inv.getArgument(0);
-            rows.add(saved);
+            if (!rows.contains(saved)) rows.add(saved);
             return saved;
         });
         project.setOrganizationId(org);
@@ -132,6 +134,54 @@ class AgentConnectionServiceTest {
         rows.removeLast();
         service.call(org, projectId, "work", original.revision(), "write", Map.of());
         verify(client).call(URI.create(ENDPOINT), "example", "write", Map.of());
+    }
+
+    @Test
+    void organizationCredentialsStartWithNoProjectAccess() throws Exception {
+        when(client.discover(URI.create(ENDPOINT), null)).thenReturn(List.of(tool("lookup")));
+        var connection = service.put(target, new Setup(true, ENDPOINT, null, Set.of("lookup"), null));
+        assertTrue(connection.projectIds().isEmpty());
+        assertTrue(source.tools(project, prompt).isEmpty());
+
+        when(google.exchange(target, "state", "code")).thenReturn(new GoogleConnectionService.Grant(Provider.GMAIL, "access", "offline"));
+        when(client.discover(Provider.GMAIL.endpoint, "access")).thenReturn(List.of(tool("search_threads")));
+        var mailbox = service.complete(target, new Consent("state", "code", Set.of()));
+        assertTrue(mailbox.projectIds().isEmpty());
+        assertTrue(source.tools(project, prompt).isEmpty());
+    }
+
+    private Predicate namedConnection(UUID project) {
+        return OrganizationConnectorPredicates.build(OrganizationConnectorCriteria.builder()
+                .organizationId(org).projectId(project).connectionName(target.name()).build());
+    }
+
+    @Test
+    void deletingAnOverrideCannotSilentlySwitchToADifferentAccount() throws Exception {
+        when(client.discover(eq(URI.create(ENDPOINT)), anyString())).thenReturn(List.of(tool("lookup")));
+        service.put(target, new Setup(true, ENDPOINT, "shared", Set.of("lookup"), Set.of(projectId)));
+        var local = new Target(user, org, projectId, target.name());
+        service.put(local, new Setup(true, ENDPOINT, "local", Set.of("lookup"), null));
+        var shared = rows.getFirst();
+        var override = rows.getLast();
+        when(repository.findOne(namedConnection(null))).thenReturn(Optional.of(shared));
+        when(repository.findOne(namedConnection(projectId))).thenReturn(Optional.of(override));
+        doAnswer(inv -> rows.remove((OrganizationConnector) inv.getArgument(0))).when(repository).delete(any());
+
+        service.delete(local);
+
+        assertTrue(source.tools(project, prompt).isEmpty());
+        assertFalse(override.getConfig().contains("local"));
+        assertTrue(shared.getConfig().contains("shared"));
+
+        var other = new Target(user, org, UUID.randomUUID(), target.name());
+        assertThrows(GendoxException.class, () -> service.useOrganizationConnection(other));
+        verify(repository, never()).delete(any());
+
+        var selected = service.useOrganizationConnection(local);
+        assertTrue(selected.enabled());
+        assertTrue(selected.projectIds().isEmpty());
+        assertEquals(1, source.tools(project, prompt).size());
+        verify(repository).delete(override);
     }
 
     @Test

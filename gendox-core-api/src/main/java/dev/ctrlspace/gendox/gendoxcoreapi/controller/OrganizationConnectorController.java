@@ -7,23 +7,24 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.authentication.UserProfile;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.OrganizationConnectorDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.AccessCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.OrganizationConnectorService;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.McpClientService.Tool;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.AgentConnectionService.*;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.AgentConnectionService;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.GoogleConnectionService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
 import io.micrometer.observation.annotation.Observed;
 import io.swagger.v3.oas.annotations.Operation;
-import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.McpClientService.Tool;
-import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.AgentConnectionService;
-import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.AgentConnectionService.*;
-import dev.ctrlspace.gendox.gendoxcoreapi.services.integrations.connections.GoogleConnectionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/organizations/{organizationId}")
@@ -51,7 +52,7 @@ public class OrganizationConnectorController {
             contextualName = "OrganizationConnectorController#getConnectors")
     public List<OrganizationConnectorDTO> getConnectors(@PathVariable UUID organizationId, Authentication authentication) throws GendoxException {
         boolean includeSecrets = canReadSecrets(organizationId, authentication);
-        List<OrganizationConnectorDTO> dtos = new java.util.ArrayList<>();
+        List<OrganizationConnectorDTO> dtos = new ArrayList<>();
         for (var connector : organizationConnectorService.getAllByOrganizationId(organizationId)) {
             dtos.add(toDTO(connector, includeSecrets));
         }
@@ -148,6 +149,13 @@ public class OrganizationConnectorController {
             @PathVariable UUID organizationId, @PathVariable(required = false) UUID projectId,
             @PathVariable String name, @RequestBody Consent consent) throws GendoxException {
         return connections.complete(connections.target(organizationId, projectId, name), consent);
+    }
+
+    @PreAuthorize(MANAGE_CONNECTIONS)
+    @PostMapping(PROJECT + "/{name}/use-organization")
+    public View useOrganizationConnection(@PathVariable UUID organizationId, @PathVariable UUID projectId,
+                                          @PathVariable String name) throws GendoxException {
+        return connections.useOrganizationConnection(connections.target(organizationId, projectId, name));
     }
 
     @PreAuthorize(MANAGE_CONNECTIONS)

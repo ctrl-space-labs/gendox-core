@@ -27,6 +27,10 @@ public class AgentConnectionService {
     public record Consent(String state, String code, Set<UUID> projectIds) {}
     public record View(String name, UUID projectId, boolean enabled, String provider, List<String> tools, Set<UUID> projectIds) {}
     record Config(UUID revision, Provider google, String endpoint, String credential, List<Tool> tools, Set<UUID> projectIds) {
+        Config {
+            projectIds = projectIds == null ? Set.of() : Set.copyOf(projectIds);
+        }
+
         // Only the curated Google read tools are allowed to run unattended.
         boolean requiresApproval() { return google == null; }
     }
@@ -84,7 +88,7 @@ public class AgentConnectionService {
 
     public View put(Target target, Setup setup) throws GendoxException {
         if (Boolean.FALSE.equals(setup.enabled())) {
-            return save(target, false, new Config(UUID.randomUUID(), null, null, null, List.of(), Set.of()));
+            return disable(target);
         }
         Set<UUID> grants = grants(target, setup.projectIds());
         if (setup.bearer() != null && cipher.currentKeyId() == null) throw invalid("Configure encryption first");
@@ -112,8 +116,7 @@ public class AgentConnectionService {
     }
 
     private Set<UUID> grants(Target target, Set<UUID> ids) throws GendoxException {
-        if (target.projectId() != null) return Set.of();
-        if (ids == null || ids.isEmpty()) throw invalid("Choose the projects that may use this connection");
+        if (target.projectId() != null || ids == null || ids.isEmpty()) return Set.of();
         projects.validateProjectsBelongToOrganization(ids, target.organizationId());
         return ids;
     }
@@ -124,8 +127,32 @@ public class AgentConnectionService {
         return read(row).view(target.projectId() == null);
     }
 
-    public void delete(Target target) {
+    private View disable(Target target) throws GendoxException {
+        return save(target, false, new Config(UUID.randomUUID(), null, null, null, List.of(), Set.of()));
+    }
+
+    private Optional<Connection> sharedWithProject(Target target) {
+        if (target.projectId() == null) return Optional.empty();
+        return connectors.findConnection(target.organizationId(), null, target.name())
+                .map(this::read)
+                .filter(Connection::enabled)
+                .filter(connection -> connection.config().projectIds().contains(target.projectId()));
+    }
+
+    public void delete(Target target) throws GendoxException {
+        // Removing the project row would switch the agent to another account.
+        if (sharedWithProject(target).isPresent()) {
+            disable(target);
+        } else {
+            connectors.deleteConnection(target.organizationId(), target.projectId(), target.name());
+        }
+    }
+
+    public View useOrganizationConnection(Target target) throws GendoxException {
+        var shared = sharedWithProject(target)
+                .orElseThrow(() -> invalid("Connection unavailable for this project"));
         connectors.deleteConnection(target.organizationId(), target.projectId(), target.name());
+        return shared.view(false);
     }
 
     McpClientService.Result call(UUID org, UUID project, String name, UUID revision, String tool,

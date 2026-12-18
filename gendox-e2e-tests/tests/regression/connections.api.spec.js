@@ -18,6 +18,8 @@ test('named connections stay separate from legacy connectors and project changes
         await ok(await call(api, w, 'delete', org + '/second'));
         expect((await disable(project)).projectId).toBe(w.projectId);
         await disable(project);
+        expect((await call(api, w, 'post', project + '/morning/use-organization')).status()).toBe(400);
+        expect((await call(api, w, 'put', legacy + '/AGENT_CONNECTION', { config: {} })).status()).toBe(400);
         expect(await list(project)).toHaveLength(1);
         expect(await list(legacy)).toEqual(before);
         expect((await list(org))[0]).not.toHaveProperty('config');
