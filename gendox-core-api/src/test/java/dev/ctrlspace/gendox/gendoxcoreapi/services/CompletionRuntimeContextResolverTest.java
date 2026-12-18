@@ -69,11 +69,29 @@ class CompletionRuntimeContextResolverTest {
     void setUp() {
         resolver = new CompletionRuntimeContextResolver(null, typeService, null, null, JsonMapper.shared(), null, aiToolRegistry,
                 new SkillService(null, agentSkillRepository, aiToolRegistry, null, typeService, null), messageLocalContextService,
-                subscriptionValidationService, artifactService, webSearchService, chatThreadRepository);
+                subscriptionValidationService, artifactService, webSearchService, chatThreadRepository, List.of((project, prompt) -> List.of(tool("mcp_read"))));
         agent.setId(UUID.randomUUID());
         agent.setAiTools(new ArrayList<>(List.of(tool("advanced_search"))));
         lenient().when(aiToolRegistry.getDefinition(anyString()))
                 .thenAnswer(inv -> Optional.of("{\"name\":\"" + inv.getArgument(0) + "\",\"parameters\":{}}"));
+    }
+
+    @Test
+    void connectedToolsAreOnlyOfferedInPrivateChats() {
+        var project = new dev.ctrlspace.gendox.gendoxcoreapi.model.Project();
+        project.setProjectAgent(agent);
+        var prompt = new dev.ctrlspace.gendox.gendoxcoreapi.model.Message();
+        prompt.setThreadId(UUID.randomUUID());
+        var tools = new java.util.HashMap<String, AiTools>();
+        agent.setPrivateAgent(false);
+        resolver.addConnectedTools(tools, project, prompt);
+        assertTrue(tools.isEmpty());
+        agent.setPrivateAgent(true);
+        when(chatThreadRepository.existsByIdAndPublicThreadIsTrue(prompt.getThreadId())).thenReturn(true, false);
+        resolver.addConnectedTools(tools, project, prompt);
+        assertTrue(tools.isEmpty());
+        resolver.addConnectedTools(tools, project, prompt);
+        assertTrue(tools.containsKey("mcp_read"));
     }
 
     private List<String> names(List<AiTools> tools) {
@@ -92,7 +110,7 @@ class CompletionRuntimeContextResolverTest {
         MessageLocalContextService contexts = mock(MessageLocalContextService.class);
         CompletionRuntimeContextResolver withContexts = new CompletionRuntimeContextResolver(null, typeService, null, null,
                 JsonMapper.shared(), null, aiToolRegistry, new SkillService(null, agentSkillRepository, aiToolRegistry, null, typeService, null), contexts,
-                subscriptionValidationService, artifactService, null, null);
+                subscriptionValidationService, artifactService, null, null, List.of());
         dev.ctrlspace.gendox.gendoxcoreapi.model.Message desktop = new dev.ctrlspace.gendox.gendoxcoreapi.model.Message();
         dev.ctrlspace.gendox.gendoxcoreapi.model.Message browser = new dev.ctrlspace.gendox.gendoxcoreapi.model.Message();
         desktop.setValue("From the desktop app");

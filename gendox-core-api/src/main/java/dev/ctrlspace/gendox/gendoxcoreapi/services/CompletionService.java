@@ -210,7 +210,7 @@ public class CompletionService {
         CompletionRuntimeOverridesDTO.CompletionRuntimeOverridesDTOBuilder overrides = CompletionRuntimeOverridesDTO.builder()
                 .serverOnly(message.getLocalContexts().stream()
                         .anyMatch(c -> AutomationWorker.CONTEXT.equals(c.getContextTypeName())))
-                .aiTools(chatTools(project.getProjectAgent(), mode));
+                .aiTools(chatTools(project, message, mode));
         switch (mode) {
             case "ALWAYS" -> overrides.instructions(ALWAYS_SEARCH_INSTRUCTIONS).firstToolChoice("required");
             case "AUTO" -> overrides.instructions(AUTO_SEARCH_INSTRUCTIONS);
@@ -223,7 +223,8 @@ public class CompletionService {
     /**
      * The agent's tools in a stable (name) order, so the prompt cache matches, plus advanced_search unless search is OFF.
      */
-    private List<AiTools> chatTools(ProjectAgent agent, String mode) {
+    private List<AiTools> chatTools(Project project, Message message, String mode) {
+        ProjectAgent agent = project.getProjectAgent();
         Map<String, AiTools> tools = new TreeMap<>();
         for (AiTools tool : agent.getAiTools()) {
             String name = contextResolver.toolName(tool);
@@ -237,6 +238,7 @@ public class CompletionService {
             tools.put(AdvancedSearchTool.TOOL_NAME, AiTools.builder().type("function").jsonSchema(search)
                     .requiresApproval(configured != null && configured.isRequiresApproval()).build());
         }
+        contextResolver.addConnectedTools(tools, project, message);
         return new ArrayList<>(tools.values());
     }
 

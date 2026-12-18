@@ -82,7 +82,7 @@ public class ToolExecutionService {
             }
 
             // Tools without a backend handler run on the page or app that sent the message
-            boolean runsOnClient = !aiToolRegistry.supports(toolName);
+            boolean runsOnClient = !runsOnServer(toolName, toolDefinition);
             // A tool that asks first waits for the user's answer
             boolean asksFirst = toolDefinition.isRequiresApproval();
             boolean canWaitForIt = runsOnClient ? canWait : canAsk;
@@ -145,7 +145,7 @@ public class ToolExecutionService {
                 continue;
             }
             AiTools toolDefinition = toolMap.get(call.name());
-            if (toolDefinition == null || !aiToolRegistry.supports(call.name())) {
+            if (toolDefinition == null || !runsOnServer(call.name(), toolDefinition)) {
                 results.add(toolMessage(toolCall, notOffered(toolCall, toolMap)));
                 continue;
             }
@@ -176,6 +176,10 @@ public class ToolExecutionService {
     }
 
     // The offered tools by function name
+    private boolean runsOnServer(String name, AiTools tool) {
+        return tool instanceof AiToolRegistry.BoundTool || aiToolRegistry.supports(name);
+    }
+
     private Map<String, AiTools> toolMap(CompletionRuntimeContext context) {
         Map<String, AiTools> toolMap = new HashMap<>();
         context.availableTools().forEach(tool -> {

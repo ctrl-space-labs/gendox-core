@@ -9,6 +9,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.ClientTools;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.WebPageReadTool;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.WebSearchTool;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.AiToolRegistry;
+import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.AiToolSource;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.*;
@@ -53,6 +54,7 @@ public class CompletionRuntimeContextResolver {
     private final ObjectMapper objectMapper;
     private final AiModelService aiModelService;
     private final AiToolRegistry aiToolRegistry;
+    private final List<AiToolSource> toolSources;
     private final SkillService skillService;
     private final MessageLocalContextService messageLocalContextService;
     private final SubscriptionValidationService subscriptionValidationService;
@@ -109,7 +111,9 @@ public class CompletionRuntimeContextResolver {
                                             SubscriptionValidationService subscriptionValidationService,
                                             ArtifactService artifactService,
                                             WebSearchService webSearchService,
-                                            ChatThreadRepository chatThreadRepository) {
+                                            ChatThreadRepository chatThreadRepository,
+                                            List<AiToolSource> toolSources) {
+        this.toolSources = toolSources;
         this.templateRepository = templateRepository;
         this.typeService = typeService;
         this.embeddingService = embeddingService;
@@ -123,6 +127,17 @@ public class CompletionRuntimeContextResolver {
         this.aiToolRegistry = aiToolRegistry;
         this.skillService = skillService;
         this.messageLocalContextService = messageLocalContextService;
+    }
+
+    void addConnectedTools(Map<String, AiTools> tools, Project project, Message prompt) {
+        if (toolSources.isEmpty() || !Boolean.TRUE.equals(project.getProjectAgent().getPrivateAgent())) return;
+        Channel channel = channelOf(prompt);
+        if (channel == Channel.WIDGET || channel == Channel.API) return;
+        for (var source : toolSources) {
+            for (var tool : source.tools(project, prompt)) {
+                tools.put(toolName(tool), tool);
+            }
+        }
     }
 
     public CompletionRuntimeContext resolve(Message message,
@@ -154,8 +169,8 @@ public class CompletionRuntimeContextResolver {
                 message.getThreadId()), message);
         // The persisted marker also applies when an owner resumes an approval from the app.
         if (overrides != null && overrides.isServerOnly()) {
-            availableTools = availableTools.stream().filter(tool -> aiToolRegistry.supports(toolName(tool))
-                    && !ShowWidgetTool.NAME.equals(toolName(tool))).toList();
+            availableTools = availableTools.stream().filter(tool -> tool instanceof AiToolRegistry.BoundTool
+                    || (aiToolRegistry.supports(toolName(tool)) && !ShowWidgetTool.NAME.equals(toolName(tool)))).toList();
         }
         Long maxTokens = withArtifactOutputFloor(resolveMaxTokens(agent, overrides), availableTools);
 

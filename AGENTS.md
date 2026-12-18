@@ -28,6 +28,8 @@ Two files per topic, no more: **the original, which never changes, and the curre
 
 ### Pending plans
 
+- [MCP client](.ai/mcp-client-2026-12-18.md) — Server-side discovery and calls with explicit tool selection.
+
 - [Scheduled agents and triggers](.ai/agent-automations-2026-12-18.md) — Server runs, approval recovery and authenticated events.
 
 - [Agent platform integration and next milestone](.ai/agent-platform-integration-2026-12-17.md) — proposed merge order, release checks and a first workflow to validate with the product owner.

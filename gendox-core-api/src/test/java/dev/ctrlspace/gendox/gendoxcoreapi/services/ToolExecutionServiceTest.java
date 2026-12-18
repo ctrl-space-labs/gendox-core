@@ -6,6 +6,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.AiModelMessage;
+import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.AiToolHandler;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.AiToolRegistry;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine.ToolExecutionContext;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.ToolsHandlerAdvice;
@@ -232,6 +233,28 @@ class ToolExecutionServiceTest {
 
         assertEquals(List.of("lookup"), round.pending().stream().map(PendingCall::name).toList());
         assertEquals("{\"status\":\"executed\"}", round.results().getFirst().getContent());
+    }
+
+    @Test
+    void aBoundToolRunsOnlyAfterApprovalAndOnlyWhileOffered() throws Exception {
+        var registry = new AiToolRegistry(List.of(), mapper, new ToolsHandlerAdvice());
+        var execution = new ToolExecutionService(registry, mapper, new ToolsHandlerAdvice());
+        var handler = mock(AiToolHandler.class);
+        when(handler.getName()).thenReturn("mcp_write");
+        when(handler.getParametersSchema()).thenReturn(mapper.createObjectNode().put("type", "object"));
+        when(handler.execute(any(), any())).thenReturn(mapper.createObjectNode().put("done", true));
+        var tool = registry.bind(handler, true);
+        var assistant = assistantCalling("mcp_write");
+        var waiting = execution.run(assistant, history, offering(tool), listener, false, true);
+        var approved = List.of(waiting.pending().getFirst().withApproved());
+        assertEquals("SERVER", approved.getFirst().execution());
+        assertTrue(registry.getDefinition("mcp_write").isEmpty());
+        var revoked = execution.runApproved(assistant, approved, history, offering(), () -> false);
+        assertTrue(revoked.results().getFirst().getContent().contains("AI_TOOL_NOT_FOUND"));
+        verify(handler, never()).execute(any(), any());
+        var result = execution.runApproved(assistant, approved, history, offering(tool), () -> false);
+        assertEquals("{\"done\":true}", result.results().getFirst().getContent());
+        verify(handler).execute(any(), any());
     }
 
     @Test

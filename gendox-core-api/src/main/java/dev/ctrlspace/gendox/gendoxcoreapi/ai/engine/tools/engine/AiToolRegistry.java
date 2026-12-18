@@ -1,5 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.engine;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.model.AiTools;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -42,10 +43,28 @@ public class AiToolRegistry {
         this.toolsHandlerAdvice = toolsHandlerAdvice;
     }
 
+    /** A handler offered to this completion alone. Never saved on an agent or added to the global catalog. */
+    public static final class BoundTool extends AiTools {
+        private final transient AiToolHandler handler;
+
+        private BoundTool(AiToolHandler handler, String schema, boolean requiresApproval) {
+            this.handler = handler;
+            setType("function");
+            setJsonSchema(schema);
+            setRequiresApproval(requiresApproval);
+        }
+    }
+
+    public AiTools bind(AiToolHandler handler, boolean requiresApproval) {
+        String schema = buildOpenAiToolDefinition(handler).get("function").toString();
+        return new BoundTool(handler, schema, requiresApproval);
+    }
+
     @Observed(name = "AiToolRegistry.execute",
             contextualName = "AiToolRegistry#execute")
     public JsonNode execute(String toolName, JsonNode args, ToolExecutionContext context) {
-        AiToolHandler handler = handlersByName.get(toolName);
+        AiToolHandler handler = context.toolDefinition() instanceof BoundTool bound
+                && bound.handler.getName().equals(toolName) ? bound.handler : handlersByName.get(toolName);
         logger.info("AiToolRegistry.execute: toolName={}, parentThreadId={}",
                 toolName,
                 Optional.ofNullable(context.parentMessage()).map(m -> m.getThreadId()).orElse(null));
