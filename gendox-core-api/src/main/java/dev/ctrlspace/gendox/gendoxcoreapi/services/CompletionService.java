@@ -208,6 +208,8 @@ public class CompletionService {
 
         String mode = searchMode(project.getProjectAgent());
         CompletionRuntimeOverridesDTO.CompletionRuntimeOverridesDTOBuilder overrides = CompletionRuntimeOverridesDTO.builder()
+                .serverOnly(message.getLocalContexts().stream()
+                        .anyMatch(c -> AutomationWorker.CONTEXT.equals(c.getContextTypeName())))
                 .aiTools(chatTools(project.getProjectAgent(), mode));
         switch (mode) {
             case "ALWAYS" -> overrides.instructions(ALWAYS_SEARCH_INSTRUCTIONS).firstToolChoice("required");
@@ -231,7 +233,9 @@ public class CompletionService {
         }
         if (!"OFF".equals(mode)) {
             String search = aiToolRegistry.getOpenAiToolDefinitions(AdvancedSearchTool.TOOL_NAME).get(0).get("function").toString();
-            tools.put(AdvancedSearchTool.TOOL_NAME, AiTools.builder().type("function").jsonSchema(search).build());
+            AiTools configured = tools.get(AdvancedSearchTool.TOOL_NAME);
+            tools.put(AdvancedSearchTool.TOOL_NAME, AiTools.builder().type("function").jsonSchema(search)
+                    .requiresApproval(configured != null && configured.isRequiresApproval()).build());
         }
         return new ArrayList<>(tools.values());
     }

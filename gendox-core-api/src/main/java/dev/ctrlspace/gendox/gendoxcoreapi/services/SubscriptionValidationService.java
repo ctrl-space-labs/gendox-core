@@ -1,6 +1,6 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
-import dev.ctrlspace.gendox.authentication.GendoxAuthenticationToken;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.authentication.UserProfile;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiModel;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.OrganizationPlan;
@@ -289,6 +289,14 @@ public class SubscriptionValidationService {
      * @return the successful consumption probe object that contains the rate limit details.
      * @throws GendoxException if the request is not within the subscription limits.
      */
+    /** Applies the same message and rate limits to interactive and scheduled chat. */
+    public void validateChatMessage(Project project, Authentication authentication, String requestIP) throws GendoxException {
+        if (!canSendMessage(project.getOrganizationId(), project.getProjectAgent().getCompletionModel())) {
+            throw new GendoxException("MAX_MESSAGES_EXCEED", "Maximum messages limit exceeded", HttpStatus.BAD_REQUEST);
+        }
+        validateRateLimits(authentication, requestIP, organizationPlanService.getActiveOrganizationPlan(project.getOrganizationId()));
+    }
+
     public ConsumptionProbe validateRequestIsInSubscriptionLimits(UUID projectId, Authentication authentication, String requestIP) throws GendoxException {
         Project project = projectService.getProjectById(projectId);
         OrganizationPlan activePlan = organizationPlanService.getActiveOrganizationPlan(project.getOrganizationId());
@@ -367,7 +375,7 @@ public class SubscriptionValidationService {
         String bucketKey = requestIP;
         int requests = plan.getApiRateLimit().getPublicCompletionsPerMinute();
         if (authentication != null) {
-            bucketKey = ((GendoxAuthenticationToken) authentication).getPrincipal().getId();
+            bucketKey = ((UserProfile) authentication.getPrincipal()).getId();
             requests = plan.getApiRateLimit().getCompletionsPerMinute();
         }
 

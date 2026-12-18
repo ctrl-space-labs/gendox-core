@@ -152,6 +152,11 @@ public class CompletionRuntimeContextResolver {
                                 agent, message, organizationId),
                         organizationId),
                 message.getThreadId()), message);
+        // The persisted marker also applies when an owner resumes an approval from the app.
+        if (overrides != null && overrides.isServerOnly()) {
+            availableTools = availableTools.stream().filter(tool -> aiToolRegistry.supports(toolName(tool))
+                    && !ShowWidgetTool.NAME.equals(toolName(tool))).toList();
+        }
         Long maxTokens = withArtifactOutputFloor(resolveMaxTokens(agent, overrides), availableTools);
 
         AiModelRequestParams aiModelRequestParams = AiModelRequestParams.builder()

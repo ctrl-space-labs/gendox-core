@@ -40,6 +40,9 @@ public class CompletionRuntimeOverridesDTO {
     @JsonIgnore
     private CancellationToken cancellationToken;
 
+    @JsonIgnore
+    private boolean serverOnly;
+
     private List<AiModelMessage> previousMessages;
 
     // A resumed chat turn: the messages it already made after its question, and its model calls so far

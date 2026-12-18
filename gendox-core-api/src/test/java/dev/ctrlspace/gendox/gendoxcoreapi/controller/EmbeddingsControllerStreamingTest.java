@@ -71,7 +71,6 @@ class EmbeddingsControllerStreamingTest {
         saved.setThreadId(threadId);
 
         when(projects.getProjectById(projectId)).thenReturn(project);
-        when(subscriptions.canSendMessage(any(), any())).thenReturn(true);
         when(contextConverter.toEntities(any(), any())).thenReturn(List.of());
         when(contexts.buildContextsFromDocumentIds(any(), any(), anyString())).thenReturn(List.of());
         when(contexts.getImageContentPartsFromLocalContext(any())).thenReturn(List.of());
@@ -103,6 +102,7 @@ class EmbeddingsControllerStreamingTest {
                 .andExpect(jsonPath("$.status").doesNotExist())
                 .andExpect(jsonPath("$.resumeToken").doesNotExist());
 
+        verify(subscriptions).validateChatMessage(eq(project), any(), anyString());
         verify(completions).getCompletionSearch(eq(saved), eq(project),
                 argThat(listener -> !(listener instanceof SseCompletionListener) && !listener.waitsForClientTools()));
         // only the naming of the new thread runs in the background
@@ -170,6 +170,7 @@ class EmbeddingsControllerStreamingTest {
                 .andExpect(content().string(containsString("event:start")))
                 .andExpect(content().string(containsString("event:delta")))
                 .andExpect(content().string(containsString("event:done")));
+        verify(subscriptions).validateChatMessage(eq(project), any(), anyString());
         verify(completions).getCompletionSearch(eq(saved), eq(project),
                 argThat(listener -> listener instanceof SseCompletionListener && listener.waitsForClientTools()));
     }
@@ -185,6 +186,7 @@ class EmbeddingsControllerStreamingTest {
 
         mvc.perform(asyncDispatch(result))
                 .andExpect(content().string(containsString("\"resumeToken\":\"start-token\"")));
+        verify(subscriptions).validateChatMessage(eq(project), any(), anyString());
         verify(completions).getCompletionSearch(eq(saved), eq(project),
                 argThat(listener -> "start-token".equals(listener.getResumeToken())));
     }
