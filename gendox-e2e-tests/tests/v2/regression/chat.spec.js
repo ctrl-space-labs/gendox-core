@@ -1,10 +1,13 @@
 const fs = require('fs');
 const { test, expect } = require('../../../support/workspace');
 const { sessionOf } = require('../../../support/login');
-const { apiResponse, expectOk, textFile } = require('../../../support/app');
+const { apiResponse, expectOk, inProject, textFile } = require('../../../support/app');
 const { openChat, send, mockAnswer } = require('../../../support/v2/app');
 const { complete, upload } = require('../../../support/domain');
 const embeddings = require('../../../page-objects/apis/embeddingsProject');
+
+// a one-pixel image
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 test.use({ storageState: sessionOf('testUser1') });
 test.describe('V2 conversation regression', { tag: '@p1' }, () => {
@@ -47,5 +50,46 @@ test.describe('V2 conversation regression', { tag: '@p1' }, () => {
         await expect(documentPage.getByRole('heading', { name: 'least-squares', exact: true })).toBeVisible();
         await expect(documentPage.getByText(/least squares/i).first()).toBeVisible();
         await documentPage.close();
+    });
+
+    test('an image beside another file keeps its preview after a reload and a follow-up', async ({ page, api, workspace: w }) => {
+        const answer = await complete(api, w, 'Start a conversation with an image');
+        await openChat(page, w, answer.threadId);
+        await expect(mockAnswer(page)).toBeVisible();
+        const picker = page.locator('form').filter({ has: page.getByRole('textbox', { name: 'Message', exact: true }) }).locator('input[type=file]');
+        for (const file of [textFile, { name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') }]) {
+            const uploaded = apiResponse(page, 'POST', /\/documents\/upload-single$/);
+            await picker.setInputFiles(file);
+            await expectOk(await uploaded);
+        }
+        await send(page, 'Look at both files', 2);
+        const image = page.getByRole('main').getByRole('img', { name: /dot/ });
+        await page.reload();
+        await expect(image).toBeVisible();
+        await send(page, 'And one more question', 3);
+        await expect(image).toBeVisible();
+    });
+});
+
+test.describe('V2 find in chat on a phone', { tag: '@p1' }, () => {
+    test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+    test('a button opens it, and it fits the screen', async ({ page, api, workspace: w }) => {
+        const answer = await complete(api, w, 'Something to find');
+        await page.goto(`${inProject(w, 'agent-home')}#/chat/${answer.threadId}`);
+        await expect(mockAnswer(page)).toBeVisible();
+        await page.getByRole('button', { name: 'Find in chat' }).tap();
+        const input = page.getByRole('textbox', { name: 'Find in chat' });
+        await expect(input).toBeFocused();
+        await input.fill('performance');
+        const bar = page.getByRole('search', { name: 'Find in chat' });
+        await expect(bar.getByText(/^1 \/ \d+$/)).toBeVisible();
+        const box = await bar.boundingBox();
+        expect(box.x).toBeGreaterThanOrEqual(10);
+        expect(box.x + box.width).toBeLessThanOrEqual(365);
+        // a smaller font makes iOS zoom the page when the field takes focus
+        expect(await input.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+        await bar.getByRole('button', { name: 'Close' }).tap();
+        await expect(bar).toBeHidden();
     });
 });
