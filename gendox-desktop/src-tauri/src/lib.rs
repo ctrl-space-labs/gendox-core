@@ -44,7 +44,7 @@ const SERVER_PAGE: &str = "/server/";
 /// and hashes to style-src and script-src, which turn off 'unsafe-inline' there; the artifact's document inherits the
 /// shell's policy, so its styles and scripts would not run.
 const ARTIFACT_SHELL: &str = "/artifact-sandbox/index.html";
-const ARTIFACT_SHELL_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
+const ARTIFACT_SHELL_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
 #[cfg(mobile)]
 const SERVER_SHORTCUT_URL: &str = "gendox://server";
 
