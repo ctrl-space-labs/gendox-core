@@ -389,7 +389,8 @@ public class OpenAiServiceAdapter implements AiModelApiAdapterService {
         if (isGoogle) {
             // Google rejects reasoning_effort alongside its own thinking params, and must
             // be told explicitly not to think - omitting the config is not the same thing.
-            builder.extraBody(googleThinking(aiModel.getModel(), effort));
+            String level = toThinkingLevel(effort);
+            builder.extraBody(googleThinking(level, level != null));
         } else if (aiModel.getSupportsReasoning()) {
             builder.reasoningEffort(effort);
         }
@@ -413,8 +414,8 @@ public class OpenAiServiceAdapter implements AiModelApiAdapterService {
     }
 
     /**
-     * Gemini exposes low/medium/high; null means think as little as the model allows,
-     * see {@link #googleThinking}. Pro models cannot stop thinking, so their rows default to "medium".
+     * Gemini exposes low/medium/high (1K/8K/24K budgets); null means budget 0, i.e. do not
+     * think. 2.5 Pro and 3+ Pro cannot be turned off, so those rows default to "medium".
      */
     private static String toThinkingLevel(String effort) {
         return switch (effort == null ? "none" : effort) {
@@ -425,29 +426,13 @@ public class OpenAiServiceAdapter implements AiModelApiAdapterService {
         };
     }
 
-    /**
-     * Gemini 2.x stops thinking with thinking_budget 0. Gemini 3 and later ignore the budget
-     * and cannot stop thinking; "low" is the least every one of them accepts (3.8 Flash and
-     * Gemini 4 have no "minimal"). Vertex rejects budget and level together. A tuned
-     * endpoint's id does not name its base model, so only the 2.x ids get the budget.
-     */
-    static OpenAiExtraBody googleThinking(String modelId, String effort) {
-        String level = toThinkingLevel(effort);
-        boolean thinks = level != null;
-        Integer budget = null;
-        if (!thinks) {
-            if (modelId != null && modelId.toLowerCase(Locale.ROOT).startsWith("gemini-2")) {
-                budget = 0;
-            } else {
-                level = "low";
-            }
-        }
+    private static OpenAiExtraBody googleThinking(String thinkingLevel, boolean includeThoughts) {
         return OpenAiExtraBody.builder()
                 .google(GoogleExtraBody.builder()
                         .thinkingConfig(GoogleThinkingConfig.builder()
-                                .thinkingLevel(level)
-                                .thinkingBudget(budget)
-                                .includeThoughts(thinks ? Boolean.TRUE : null)
+                                .thinkingLevel(thinkingLevel)
+                                .thinkingBudget(includeThoughts ? null : 0)
+                                .includeThoughts(includeThoughts ? Boolean.TRUE : null)
                                 .build())
                         .build())
                 .build();
