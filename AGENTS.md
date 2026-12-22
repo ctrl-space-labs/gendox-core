@@ -38,7 +38,7 @@ Two files per topic, no more: **the original, which never changes, and the curre
 
 - [Agent settings in v2](.ai/agent-settings-ui-2026-12-18.md) — Connection setup, membership confirmation, schedules and run history.
 
-- [Cross-device chat and execution](.ai/agent-execution-2026-12-18.md) — Shared turn submission, device presence, notifications, remote clients and cloud runners. Includes the current UTC scheduling decision.
+- [Cross-device chat and execution](.ai/agent-execution-2026-12-22.md) — Shared turn submission, device presence, notifications, remote clients and cloud runners. Includes the current UTC scheduling decision.
 
 - [Agent connections](.ai/connection-access-2026-12-18.md) — Explicit project access, shared connector management and live Gmail and Drive reads.
 

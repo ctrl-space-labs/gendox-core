@@ -1,6 +1,6 @@
 # Connections, member access and schedules in the v2 frontend
 
-18 December 2026 · Current implementation plan for [connection access](connection-access-2026-12-18.md), [MCP](mcp-client-2026-12-18.md) and [scheduled agents](agent-automations-2026-12-18.md). The [execution plan](agent-execution-2026-12-18.md) governs UTC scheduling. Cross-device execution remains separate.
+18 December 2026 · Current implementation plan for [connection access](connection-access-2026-12-18.md), [MCP](mcp-client-2026-12-18.md) and [scheduled agents](agent-automations-2026-12-18.md). The [execution plan](agent-execution-2026-12-22.md) governs UTC scheduling. Cross-device execution remains separate.
 
 ## A private morning briefing
 

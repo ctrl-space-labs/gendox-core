@@ -1,6 +1,6 @@
 # One conversation across devices
 
-18 December 2026 · Extension of the [agent roadmap](agentic-platform-roadmap-2026-11-10.md) for RUN-1/3, CODE-2/3, CLIENT-3d and CHAN-1. See [the CLI](gendox-cli-2026-12-04.md) and [the first scheduler design](agent-automations-2026-12-18.md). This is the current design, replacing the [original](cross-device-execution-2026-12-18.md). Cross-device delivery remains planned. UTC scheduling supersedes the earlier local cron examples, including the [briefing](agent-connections-2026-12-18.md).
+22 December 2026 · Extension of the [agent roadmap](agentic-platform-roadmap-2026-11-10.md) for RUN-1/3, CODE-2/3, CLIENT-3d and CHAN-1. See [the CLI](gendox-cli-2026-12-04.md) and [the first scheduler design](agent-automations-2026-12-18.md). This is the current design, replacing the [original](cross-device-execution-2026-12-18.md). Cross-device delivery remains planned. UTC scheduling supersedes the earlier local cron examples, including the [briefing](agent-connections-2026-12-18.md).
 
 ## The behavior to prove
 
@@ -36,12 +36,21 @@ Publish completion, approval-needed, failure and target-unavailable events with 
 
 Store cron and evaluate its six fields in UTC. Persist instants and exchange UTC timestamps. Only display converts to local time. For example, `0 0 6 * * MON-FRI` fires at 06:00 UTC every weekday. Its local display shifts with daylight saving. A fixed local wall-clock recurrence would be a different product requirement. Existing non-UTC recurring schedules need review before being enabled with UTC semantics.
 
-## Delivery order and acceptance checks
+## Verified baseline and first regression test
 
-1. Verify owner-visible private threads, UTC timing, recovery after approvals, device-only tool exclusion and no duplicate submissions. Reuse the current backend executor.
-2. Add read-only thread observation, an in-app inbox and the first mobile notification. Verify catch-up after disconnect, access revocation and no message body in a default push.
-3. Pair an opted-in CLI, show its presence and send a phone follow-up to a chosen workspace. Test duplicate deliveries, disconnected SSH, two devices competing, a denied action and a stale result. Repeat from a schedule.
-4. Add a managed microVM as another executor. Reuse assignment, events and approvals. Provisioning, isolation, workspace persistence, network and secret policy, teardown, resource limits and cost accounting remain cloud-specific.
+On 19 December at `34c07546`, a detached Rust CLI job completed after its launcher exited. A separately signed-in phone-sized browser opened the saved thread and sent a follow-up. The CLI continued that thread and a browser reload showed all three prompts and replies in order, without duplicates. This was a one-off local check with mock models and local commands disabled. It exercised saved history. Live observation, native push and remote commands remain unverified.
+
+Make this scenario a repeatable test using the existing isolated E2E workspace and CLI. Keep it as a baseline while adding live delivery. The full local Playwright run at that revision passed 185 of 187 checks. Both failures concerned document source metadata. The CLI experiment was separate.
+
+## Proposed delivery order and acceptance checks
+
+1. **Watch anywhere.** Start a slow CLI turn and open the same thread on a second client. Show progress before completion without a reload. Reuse completion events and saved history. Disconnect and reconnect the viewer, check that messages appear once, and verify that revocation stops delivery. Observers must never dispatch local tools.
+2. **Choose a workspace.** Pair an opted-in long-lived CLI, then a desktop client. Show presence and pin a thread to a workspace. Send a phone follow-up after the SSH session closes. Verify one harmless action in the chosen directory, with local approval. Test duplicate deliveries, two competing clients, an offline target and a stale result.
+3. **Approve and notify anywhere.** Reuse the approval UI, local restrictions and existing conversation links. Start with an in-app inbox, then deliver a generic push to a closed mobile app. Open the thread and approve or deny as its owner. Test simultaneous decisions, changed arguments, revocation and no sensitive content in the push.
+4. **Schedule on a chosen device.** Repeat the phone workflow from a schedule. Verify UTC timing, owner-visible threads, recovery after approval and duplicate submission handling. Untargeted schedules keep working without devices and exclude local tools.
+5. **Add managed execution.** Register a microVM as another executor. Reuse assignment, events and approvals. Provisioning, isolation, workspace persistence, network and secret policy, teardown, resource limits and cost accounting remain cloud-specific.
+
+The preliminary estimate for one experienced developer is 1–2 weeks for a working prototype and 4–7 weeks for production cross-device support, excluding managed VM infrastructure. Revisit after proving live observation and the first remote command.
 
 ## Open questions
 
