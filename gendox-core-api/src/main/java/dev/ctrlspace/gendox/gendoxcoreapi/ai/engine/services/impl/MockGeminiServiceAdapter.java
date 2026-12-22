@@ -174,6 +174,17 @@ public class MockGeminiServiceAdapter implements AiModelApiAdapterService {
                     "Making an artifact.");
         }
 
+        // "write a skill" in the question calls write_skill once, when it is offered
+        boolean asksForASkill = question >= 0
+                && String.valueOf(messages.get(question).getContent()).toLowerCase().contains("write a skill");
+        boolean wrote = messages.subList(question + 1, messages.size()).stream()
+                .anyMatch(m -> String.valueOf(m.getToolCalls()).contains("\"write_skill\""));
+        if (offers(tools, "write_skill") && asksForASkill && !wrote) {
+            return toolCall(aiModel, "write_skill", JsonNodeFactory.instance.objectNode()
+                            .put("content", "---\nname: mock-skill\ndescription: Use when testing.\n---\n# Mock skill"),
+                    "Writing a skill.");
+        }
+
         String mockContent = generateMockGeminiResponse(messages, agentRole);
         // Document Insights requests structured answers, not markdown. Preserve the supplied
         // question IDs so the real job can associate and persist deterministic mock results.

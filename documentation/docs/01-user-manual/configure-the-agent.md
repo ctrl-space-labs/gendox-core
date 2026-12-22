@@ -112,6 +112,7 @@ Each skill is one `SKILL.md` file, the same format Claude Code and Codex use ([A
 
 - **Gendox skills** adds a ready-made skill kept up to date by Gendox. For example **gendox-assistant** lets the agent find its way around Gendox and work with tasks; it brings its own tools.
 - **New skill** writes your own, or uploads a `SKILL.md`.
+- **Ask the agent** to write one, in a chat with a private agent you can edit: for example *"Write a skill for how we prepare the monthly report"*. It shows you the text and saves it only after you allow it. The new skill appears here and works for everyone who uses the agent.
 
 ![The Gendox skills library](./img/v2/agent-skills-library.jpg)
 

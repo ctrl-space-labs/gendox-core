@@ -5,6 +5,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.tools.skills.ReadSkillTool;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AgentSkill;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.ProjectAgent;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Skill;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.AgentSkillRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ArtifactThreadRepository;
@@ -240,6 +241,29 @@ public class SkillService {
 
     public List<AgentSkill> getAgentSkills(UUID agentId) {
         return agentSkillRepository.findAllByAgentIdOrderByNameAsc(agentId);
+    }
+
+    /**
+     * Saves one SKILL.md on an agent and leaves its other skills alone. An existing skill of the same name changes
+     * only with {@code replace}, and a copy of a Gendox skill never does.
+     */
+    @Transactional
+    public AgentSkill saveAgentSkill(ProjectAgent agent, String content, boolean replace) throws GendoxException {
+        SkillMarkdownParser.ParsedSkill parsed = parse(content);
+        AgentSkill skill = agentSkillRepository.findByAgentIdAndName(agent.getId(), parsed.name()).orElse(null);
+        if (skill == null) {
+            skill = AgentSkill.builder().agent(agent).name(parsed.name()).build();
+        } else if (skill.getSkillId() != null) {
+            throw new GendoxException("SKILL_READ_ONLY",
+                    "The Gendox skill " + parsed.name() + " can't be changed. Use another name.", HttpStatus.BAD_REQUEST);
+        } else if (!replace) {
+            throw new GendoxException("SKILL_ALREADY_EXISTS",
+                    "This agent already has a skill named " + parsed.name() + ". Read it first, then send the whole new text with replace true.",
+                    HttpStatus.CONFLICT);
+        }
+        skill.setDescription(parsed.description());
+        skill.setContent(parsed.content());
+        return agentSkillRepository.save(skill);
     }
 
     /**

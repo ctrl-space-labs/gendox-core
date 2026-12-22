@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { BookMarked, Download, Ellipsis, Eye, LibraryBig, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import useHasOrgRole from 'src/authentication/hooks/useHasOrgRole'
 import { fetchSkillLibrary, fetchSkillTools } from 'src/store/activeProjectAgent/activeProjectAgent'
+import projectService from 'src/gendox-sdk/projectService'
 import { getErrorMessage } from 'src/utils/errorHandler'
 import { downloadSkill, frontMatterOf, NEW_SKILL_TEMPLATE, parseSkill, renameSkill } from 'src/utils/skillMarkdown'
 import useAgent, { getToken } from 'src/components/agent/useAgent'
@@ -63,9 +64,11 @@ const AgentSkillsPage = () => {
       </div>
     </AgentPageSkeleton>
 
-  const saveSkills = async (agentSkills, message) => {
+  // changes the skills as they are now: the agent may have written one in a chat since the page loaded
+  const saveSkills = async (change, message) => {
     try {
-      await save({ agent: { agentSkills } })
+      const { data } = await projectService.getProjectById(organizationId, project.id, getToken())
+      await save({ agent: { agentSkills: change(data.projectAgent.agentSkills ?? []) } })
       toast.success(message)
 
       return true
@@ -79,17 +82,18 @@ const AgentSkillsPage = () => {
   // the server copies a Gendox skill's content from the library
   const addFromLibrary = skill =>
     saveSkills(
-      [...skills, { skillId: skill.id, name: skill.name, description: skill.description, content: skill.content }],
+      current => [
+        ...current,
+        { skillId: skill.id, name: skill.name, description: skill.description, content: skill.content }
+      ],
       `${skill.name} added`
     )
 
   const saveFromEditor = async (content, parsed) => {
     const edited = { name: parsed.name, description: parsed.description, content }
-    const next =
-      editor.index === null
-        ? [...skills, edited]
-        : skills.map((skill, i) => (i === editor.index ? { ...skill, ...edited } : skill))
-    if (await saveSkills(next, editor.index === null ? `${parsed.name} added` : `${parsed.name} saved`)) setEditor(null)
+    const change = current =>
+      editing ? current.map(skill => (skill.id === editing.id ? { ...skill, ...edited } : skill)) : [...current, edited]
+    if (await saveSkills(change, editing ? `${parsed.name} saved` : `${parsed.name} added`)) setEditor(null)
   }
 
   const editACopy = content =>
@@ -252,7 +256,7 @@ const AgentSkillsPage = () => {
         title={`Remove ${removing != null ? skills[removing]?.name : ''}?`}
         text={`${project.name} stops using it and the tools it brings. Past conversations keep their history.`}
         confirmLabel='Remove'
-        onConfirm={() => saveSkills(skills.filter((_, i) => i !== removing), 'Skill removed')}
+        onConfirm={() => saveSkills(current => current.filter(skill => skill.id !== skills[removing].id), 'Skill removed')}
       />
     </main>
   )

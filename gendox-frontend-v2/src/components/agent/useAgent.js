@@ -77,7 +77,9 @@ const useAgent = () => {
       const payload = {
         ...project,
         ...projectChanges,
-        projectAgent: { ...project.projectAgent, ...agentChanges }
+        // skills only when they change: the agent may have written one in a chat since the project was loaded, and
+        // the API keeps the skills it isn't sent
+        projectAgent: { ...project.projectAgent, agentSkills: undefined, ...agentChanges }
       }
       const response = await projectService.updateProject(organizationId, projectId, payload, getToken())
       if (response.data?.id === projectId) dispatch(activeProjectActions.setProjectDetails(response.data))

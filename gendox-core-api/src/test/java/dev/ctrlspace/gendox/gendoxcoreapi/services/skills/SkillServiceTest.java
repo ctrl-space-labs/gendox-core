@@ -8,6 +8,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.services.TypeService;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.MessageLocalContextRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.MessageLocalContext;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.ProjectAgent;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Skill;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.AgentSkillRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ArtifactThreadRepository;
@@ -401,5 +402,57 @@ class SkillServiceTest {
         skillService.importSystemSkill(file);
 
         verify(agentSkillRepository).moveCopiesToVersion(any(), any(), eq("gendox-assistant"), eq("d"), eq(file));
+    }
+
+    // ---------------------------------------------------------------- a skill the agent writes
+
+    private final ProjectAgent writer = new ProjectAgent();
+
+    private AgentSkill saved(String name, UUID skillId) {
+        AgentSkill skill = AgentSkill.builder().id(UUID.randomUUID()).skillId(skillId).name(name)
+                .description("old").content(md(name, "old", "old")).build();
+        writer.setId(UUID.randomUUID());
+        when(agentSkillRepository.findByAgentIdAndName(writer.getId(), name)).thenReturn(Optional.of(skill));
+        return skill;
+    }
+
+    @Test
+    void aNewSkillIsSavedOnTheAgent() throws GendoxException {
+        when(agentSkillRepository.save(any(AgentSkill.class))).thenAnswer(inv -> inv.getArgument(0));
+        String content = md("reports", "Use for reports.", "Do it.");
+
+        AgentSkill skill = skillService.saveAgentSkill(writer, content, false);
+
+        assertSame(writer, skill.getAgent());
+        assertEquals("reports", skill.getName());
+        assertEquals("Use for reports.", skill.getDescription());
+        assertEquals(content, skill.getContent());
+        assertNull(skill.getSkillId());
+    }
+
+    @Test
+    void anExistingSkillChangesOnlyWithReplace() throws GendoxException {
+        AgentSkill existing = saved("reports", null);
+        when(agentSkillRepository.save(any(AgentSkill.class))).thenAnswer(inv -> inv.getArgument(0));
+        String content = md("reports", "new", "new");
+
+        GendoxException e = assertThrows(GendoxException.class, () -> skillService.saveAgentSkill(writer, content, false));
+        assertEquals("SKILL_ALREADY_EXISTS", e.getErrorCode());
+        assertEquals("old", existing.getDescription());
+
+        assertSame(existing, skillService.saveAgentSkill(writer, content, true));
+        assertEquals("new", existing.getDescription());
+        assertEquals(content, existing.getContent());
+    }
+
+    @Test
+    void aGendoxSkillIsNeverReplaced() {
+        saved("gendox-assistant", UUID.randomUUID());
+
+        GendoxException e = assertThrows(GendoxException.class,
+                () -> skillService.saveAgentSkill(writer, md("gendox-assistant", "d", "mine"), true));
+
+        assertEquals("SKILL_READ_ONLY", e.getErrorCode());
+        verify(agentSkillRepository, never()).save(any());
     }
 }
