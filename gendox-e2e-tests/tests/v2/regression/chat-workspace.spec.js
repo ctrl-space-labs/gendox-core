@@ -1,6 +1,6 @@
 const { test, expect } = require('../../../support/workspace');
 const { sessionOf } = require('../../../support/login');
-const { apiResponse, expectOk } = require('../../../support/app');
+const { apiResponse, expectOk, inProject } = require('../../../support/app');
 const { openChat, mockAnswer } = require('../../../support/v2/app');
 const { complete, upload, createTask, messages } = require('../../../support/domain');
 
@@ -24,9 +24,13 @@ test('dropping a file routes it to chat or Knowledge by panel', async ({ page, w
     const attachment = apiResponse(page, 'POST', /\/documents\/upload-single$/);
     await drop(composer, 'chat-drop.txt');
     await expectOk(await attachment);
-    await expect(page.getByText(/chat-drop/)).toBeVisible();
+    await expect(composer.locator('.gc-file-ref')).toHaveText('chat-drop.txt');
+    await page.locator('.gc-files').getByTitle('Remove').click();
+    await expect(composer.locator('.gc-file-ref')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Deep thinking' })).toHaveCount(0);
 
+    await page.getByTitle('Layout', { exact: true }).click();
+    await page.getByRole('button', { name: 'Knowledge', exact: true }).click();
     const panel = page.getByPlaceholder('Find a document');
     await expect(panel).toBeVisible();
     const knowledgeUpload = apiResponse(page, 'POST', /\/documents\/upload$/);
@@ -61,6 +65,11 @@ test('the sidebar marks the focused chat; New chat opens one tab per click', asy
         await expect(selected).toHaveCount(0);
     }
 
+    const navigation = page.getByRole('navigation', { name: 'Agent' });
+    for (const name of ['Tasks', 'Knowledge', 'Artifacts', 'Agent settings']) {
+        await expect(navigation.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    await expect(navigation.getByRole('link', { name: 'Agent settings' })).toHaveAttribute('href', /agent-behavior/);
     await page.getByRole('navigation').getByRole('link', { name: 'Tasks', exact: true }).click();
     await expect(selected).toHaveCount(0);
 });
@@ -112,4 +121,266 @@ test('the mention picker ignores email addresses and closes with Escape', async 
     await page.getByRole('button', { name: 'Mention a task or document (@)', exact: true }).click();
     await expect(input).toHaveValue('@');
     await expect(page.getByRole('listbox')).toBeVisible();
+});
+
+test('active and pinned order survives reload, settle and reopen', async ({ page, api, workspace: w }) => {
+    const ids = [];
+    for (const title of ['Oldest', 'Middle', 'Newest']) {
+        const { threadId } = await complete(api, w, title);
+        ids.unshift(threadId);
+    }
+    await openChat(page, w);
+    const links = page.locator('.recent-chat a');
+    const row = id => page.locator('.recent-chat').filter({ has: page.locator(`a[href$="#/chat/${id}"]`) });
+    const check = async order => {
+        await expect(links).toHaveCount(order.length);
+        for (const [index, id] of order.entries()) {
+            await expect(links.nth(index)).toHaveAttribute('href', new RegExp(id + '$'));
+        }
+    };
+    const choose = async (id, name) => {
+        await row(id).getByTitle('Conversation options').click();
+        const response = apiResponse(page, 'PUT', /\/preference$/);
+        await page.getByRole('button', { name, exact: true }).click();
+        await expectOk(await response);
+    };
+    const [a, b, c] = ids;
+    await check(ids);
+    await choose(c, 'Move up');
+    await check([a, c, b]);
+    await page.reload();
+    await check([a, c, b]);
+    await choose(b, 'Pin');
+    await choose(a, 'Pin');
+    await check([a, b, c]);
+    const response = apiResponse(page, 'PUT', /\/preference$/);
+    await row(b).dragTo(row(a), { targetPosition: { x: 15, y: 3 } });
+    await expectOk(await response);
+    await page.reload();
+    await check([b, a, c]);
+    await choose(c, 'Settle');
+    await check([b, a]);
+    await page.getByRole('link', { name: 'All conversations' }).click();
+    const table = page.locator('tbody');
+    await expect(table.locator('tr')).toHaveCount(2);
+    // The mock model assigns the same title to each chat. Check its actual link.
+    await table.locator('tr').first().getByTitle('Conversation options').click();
+    const open = page.getByRole('link', { name: 'Open', exact: true });
+    await expect(open).toHaveAttribute('href', new RegExp(b + '$'));
+    await page.keyboard.press('Escape');
+    await page.getByLabel('Conversation status').selectOption('done');
+    await expect(table.locator('tr')).toHaveCount(1);
+    await table.getByTitle('Conversation options').click();
+    await page.getByRole('button', { name: 'Reopen', exact: true }).click();
+    await expect(table.locator('tr')).toHaveCount(0);
+    await page.reload();
+    await expect(table.locator('tr')).toHaveCount(3);
+});
+
+test('two chats keep independent drafts while hiding, restoring and resizing the dock', async ({ page, workspace: w }) => {
+    await openChat(page, w);
+    const layout = page.getByTitle('Layout', { exact: true });
+    const inputs = page.locator('.gc-window:visible').getByRole('textbox', { name: 'Message' });
+    await inputs.first().fill('Main draft');
+    await layout.click();
+    await page.locator('.dock-chooser').getByRole('button', { name: 'New chat' }).click();
+    await inputs.nth(1).fill('Side draft');
+    const headers = page.locator('.group-h');
+    expect((await headers.first().boundingBox()).y).toBe((await headers.last().boundingBox()).y);
+    await layout.click();
+    await expect(inputs).toHaveCount(1);
+    await expect(inputs.first()).toHaveValue('Main draft');
+    await layout.click();
+    await expect(inputs.nth(1)).toHaveValue('Side draft');
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(inputs).toHaveCount(1);
+    await expect(page.getByTitle('Other tabs')).toBeVisible();
+    await page.getByTitle('Other tabs').click();
+    await page.locator('.pop').getByRole('button', { name: 'New chat' }).click();
+    await expect(inputs.first()).toHaveValue('Side draft');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(inputs.nth(1)).toHaveValue('Side draft');
+});
+
+for (const variant of ['widget', 'panel']) {
+    test(`embedded ${variant} keeps its own controls and sends a message in an iframe`, async ({ page, workspace: w }) => {
+        const { frontendURL } = require('../../../tests.config');
+        const host = `${frontendURL}/e2e-embed-host/`;
+        await page.route(host, route => route.fulfill({ contentType: 'text/html', body:
+            `<!doctype html><title>Embed</title><body><script id="gendox-chat-script"
+             src="${frontendURL}/gendox-sdk/gendox-widget-plugin.js" data-gendox-src="${frontendURL}"
+             data-organization-id="${w.organizationId}" data-project-id="${w.projectId}"
+             data-gendox-variant="${variant}" data-gendox-chat-initial-state="open"></script></body>` }));
+        await page.goto(host);
+        const chat = page.frameLocator('#gendox-chat-iframe-id');
+        const input = chat.getByRole('textbox', { name: 'Message', exact: true });
+        await expect(input).toBeVisible();
+        await expect(chat.locator('.group-h, .home-picker, .sidebar')).toHaveCount(0);
+        await expect(chat.locator('.gc-head')).toHaveCount(variant === 'widget' ? 1 : 0);
+        if (variant === 'widget') {
+            await chat.getByTitle('Your conversations').click();
+            await chat.getByPlaceholder('Search chats').fill('does not exist');
+            await expect(chat.getByText('No matching chats')).toBeVisible();
+            await chat.locator('.gc-drawer').getByTitle('Close').click();
+        }
+        await input.fill('Hello from the embedded chat');
+        await chat.getByRole('button', { name: 'Send', exact: true }).click();
+        await expect(chat.getByText('MOCK GEMINI RESPONSE FOR PERFORMANCE TESTING', { exact: true })).toBeVisible();
+    });
+}
+
+test('open a saved chat on the right and drag its tab back without losing a draft', async ({ page, api, workspace: w }) => {
+    const thread = await complete(api, w, 'Start on the side');
+    await openChat(page, w);
+    const search = page.getByPlaceholder('Search chats');
+    await search.fill('no matching conversation');
+    await expect(page.getByText('No matching chats')).toBeVisible();
+    await search.clear();
+    const row = page.locator('.recent-chat').filter({ has: page.locator(`a[href$="#/chat/${thread.threadId}"]`) });
+    await row.getByTitle('Conversation options').click();
+    await page.getByRole('button', { name: 'Open on the right' }).click();
+    const panes = page.locator('.dock .group');
+    await expect(panes).toHaveCount(2);
+    const input = panes.last().getByRole('textbox', { name: 'Message', exact: true });
+    await input.fill('Keep this draft');
+    await panes.last().locator('.tab.on').dragTo(panes.first().locator('.group-b'));
+    await expect(panes).toHaveCount(1);
+    await expect(page.locator('.gc-window:visible textarea')).toHaveValue('Keep this draft');
+    await row.getByTitle('Conversation options').click();
+    await page.getByRole('button', { name: 'Open on the right' }).click();
+    await expect(panes).toHaveCount(2);
+    await expect(input).toHaveValue('Keep this draft');
+});
+
+test('the mobile drawer starts a fresh chat even at the new-chat URL', async ({ page, workspace: w }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`${inProject(w, 'agent-home')}#/chat/new`);
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await input.fill('Keep this draft');
+    await page.getByRole('button', { name: 'Show sidebar' }).click();
+    await page.getByRole('link', { name: 'New chat', exact: true }).click();
+    await expect(input).toHaveValue('');
+    await expect(page.locator('.sidebar')).not.toBeInViewport();
+    await page.getByTitle('Other tabs').click();
+    await page.locator('.pop').getByRole('button', { name: 'New chat' }).click();
+    await expect(input).toHaveValue('Keep this draft');
+});
+
+test('the right pane chooser moves an already open tab instead of duplicating it', async ({ page, workspace: w }) => {
+    await openChat(page, w);
+    await page.getByTitle('New tab', { exact: true }).click();
+    await page.locator('.pop').getByRole('button', { name: 'Knowledge', exact: true }).click();
+    await page.getByTitle('Layout', { exact: true }).click();
+    await page.locator('.dock-chooser').getByRole('button', { name: 'Knowledge', exact: true }).click();
+    const panes = page.locator('.dock .group');
+    await expect(panes).toHaveCount(2);
+    await expect(panes.first().getByRole('textbox', { name: 'Message' })).toBeVisible();
+    await expect(panes.last().getByPlaceholder('Find a document')).toBeVisible();
+    await expect(page.locator('.tab')).toHaveCount(2);
+});
+
+for (const side of [false, true]) {
+    test(`quote a passage in ${side ? 'a side chat' : 'this chat'} and edit it without changing the draft`, async ({ page, api, workspace: w }) => {
+        const thread = await complete(api, w, 'Source conversation');
+        await openChat(page, w, thread.threadId);
+        await expect(mockAnswer(page)).toBeVisible();
+        const source = page.locator('.gc-window:visible').first();
+        const draft = source.getByRole('textbox', { name: 'Message', exact: true });
+        await draft.fill('Original draft');
+        await draft.press('End');
+        for (let i = 0; i < 5; i++) await draft.press('ArrowLeft');
+        const passage = 'MOCK GEMINI RESPONSE FOR PERFORMANCE TESTING';
+        const answer = mockAnswer(page);
+        await answer.scrollIntoViewIfNeeded();
+        const top = (await answer.boundingBox()).y;
+        await answer.evaluate(node => window.getSelection().selectAllChildren(node));
+        await expect(page.getByRole('button', { name: 'Quote', exact: true })).toBeVisible();
+        expect((await answer.boundingBox()).y).toBeCloseTo(top, 0);
+        const toolbar = await page.getByRole('button', { name: 'Quote', exact: true }).boundingBox();
+        expect(Math.abs(toolbar.y - top)).toBeLessThan(80);
+        await page.getByRole('button', { name: side ? 'Ask in side chat' : 'Quote', exact: true }).click();
+        const target = page.locator('.gc-window:visible').last();
+        const input = target.getByRole('textbox', { name: 'Message', exact: true });
+        const preview = target.locator('.gc-composer .gc-quote');
+        await expect(preview).toContainText(passage);
+        if (side) await expect(draft).toHaveValue('Original draft');
+        else await expect(input).toHaveText('Original ' + passage + 'draft');
+        await expect(page.locator('.dock .group')).toHaveCount(side ? 2 : 1);
+        await page.keyboard.type(' here ');
+        await expect(input).toHaveText((side ? '' : 'Original ') + passage + ' here ' + (side ? '' : 'draft'));
+        await preview.getByTitle('Edit quote').click();
+        const editor = page.getByRole('dialog');
+        const edited = side ? 'Edited passage '.repeat(60) : 'Edited passage\nSecond line';
+        await editor.getByRole('textbox').fill(edited);
+        await editor.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.reload();
+        await expect(preview).toContainText('Edited passage');
+        await expect(input).toContainText('here');
+        if (side) {
+            const remove = preview.getByTitle('Remove quote');
+            await expect(remove).toBeInViewport({ ratio: 1 });
+            await remove.click();
+            await expect(preview).toHaveCount(0);
+            await expect(input).toHaveValue(' here ');
+            await expect(draft).toHaveValue('Original draft');
+        } else {
+            await expect(target.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+            await input.press('Enter');
+            await expect(preview).toHaveCount(0);
+            await expect(target.locator('.bubble .gc-quote')).toContainText('Second line');
+            await expect(target.locator('.gc-turn')).toHaveCount(2);
+            await target.getByTitle('More chat tools').click();
+            await page.getByRole('button', { name: 'Jump to a question', exact: true }).click();
+            await expect(page.getByRole('dialog')).toContainText('Source conversation');
+            await expect.poll(async () => (await messages(api, w, thread.threadId)).some(
+                m => m.value === 'Original <q>Edited passage\nSecond line</q> here draft'
+            )).toBe(true);
+        }
+    });
+}
+
+test('prompt templates live in the composer menu and insert without sending', async ({ page, workspace: w }) => {
+    await openChat(page, w);
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    const tools = page.getByTitle('More chat tools');
+    const templates = page.getByRole('button', { name: 'Prompt templates', exact: true });
+    await expect(templates).toHaveCount(0);
+    await input.fill('Summarize in a table');
+    await tools.click();
+    await expect(page.getByRole('button', { name: 'Jump to a question', exact: true })).toHaveCount(0);
+    await templates.click();
+    await page.getByRole('button', { name: 'Save current draft' }).click();
+    const dialog = page.getByRole('dialog');
+    for (const name of ['Insert', 'Copy']) {
+        const action = dialog.getByRole('button', { name, exact: true });
+        await expect(action).toBeVisible();
+        expect((await action.boundingBox()).height).toBeGreaterThanOrEqual(34);
+    }
+    await page.keyboard.press('Escape');
+    await input.fill('New prompt');
+    await tools.click();
+    await templates.click();
+    await page.getByRole('button', { name: 'Insert', exact: true }).click();
+    await expect(input).toHaveValue('New prompt\n\nSummarize in a table');
+    await expect(page.locator('.gc-turn')).toHaveCount(0);
+});
+
+test('a task mention can follow an inline quote', async ({ page, api, workspace: w }) => {
+    const task = await createTask(api, w, 'DOCUMENT_INSIGHTS', 'T12 b');
+    const thread = await complete(api, w, 'Quote source');
+    await openChat(page, w, thread.threadId);
+    const answer = mockAnswer(page);
+    await answer.scrollIntoViewIfNeeded();
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await input.fill('Compare ');
+    await answer.evaluate(node => window.getSelection().selectAllChildren(node));
+    await page.getByRole('button', { name: 'Quote', exact: true }).click();
+    await expect(input.locator('.gc-quote')).toHaveCount(1);
+    await input.pressSequentially(' with @T12');
+    await page.getByRole('option', { name: 'T12 b' }).click();
+    await expect(input).toContainText('with @T12 b');
+    const response = apiResponse(page, 'POST', /\/messages\/completions$/);
+    await input.press('Enter');
+    const value = (await response).request().postDataJSON().value;
+    expect(value.trim()).toBe(`Compare <q>MOCK GEMINI RESPONSE FOR PERFORMANCE TESTING</q> with [@T12 b](/gendox/tasks/document-insights?taskId=${task.id})`);
 });

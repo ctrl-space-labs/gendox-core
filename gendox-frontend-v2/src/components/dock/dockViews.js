@@ -1,3 +1,4 @@
+import { AgentSwitcher } from 'src/layouts/components/Sidebar'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import { shallowEqual, useSelector } from 'react-redux'
@@ -137,7 +138,11 @@ export const DockChat = ({ chatKey, threadId }) => {
       variant='window'
       mentions
       agentOptions
-      prefill={prefill}
+      prefill={typeof prefill === 'string' ? prefill : undefined}
+      initialQuote={prefill?.quote}
+      onAskSeparately={actions.askInSideChat}
+      agentPicker={<div className='home-picker'><AgentSwitcher compact /></div>}
+      draftId={threadId || chatKey}
       onOpenSources={(threadId, answer) => actions.open(sourcesUrlOf(threadId, answer.messageId))}
       onOpenArtifact={(threadId, ref) => actions.open(artifactUrlOf(threadId, ref.artifactId))}
     />

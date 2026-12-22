@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { useRouter } from 'next/router'
-import { ArrowLeftRight, Check, LayoutGrid, MessageSquareText, Plus } from 'lucide-react'
+import { ArrowLeftRight, Check, LayoutGrid, MessageSquare, Plus } from 'lucide-react'
 import useActiveScope from 'src/hooks/useActiveScope'
 import Avatar from 'src/components/ui/Avatar'
 import Menu from 'src/components/ui/Menu'
@@ -86,7 +86,7 @@ const AgentScope = ({ project, tab }) => {
             </Link>
           </Menu>
           <Link className='btn s primary' href={`${href('/gendox/agent-home')}#/chat/new`} title='Chat'>
-            <MessageSquareText className='lucide' />
+            <MessageSquare className='lucide' />
             <span className='hide-sm'>Chat</span>
           </Link>
         </div>

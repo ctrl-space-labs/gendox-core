@@ -9,6 +9,8 @@ import { localStorageConstants } from 'src/utils/generalConstants'
 // below this width the sidebar is a drawer opened from the top bar's menu button (see base.css)
 const narrowScreen = () => window.matchMedia('(max-width: 900px)').matches
 
+export const WorkspaceControls = createContext(null)
+
 // lets a page change the top bar's title while it is open, e.g. the agent home shows its focused tab
 const TitleContext = createContext(() => {})
 
@@ -46,6 +48,7 @@ export const useFocusedTab = url => {
  */
 const AppLayout = ({ page, title, crumb, children }) => {
   const shellRef = useRef(null)
+  const dockRef = useRef(null)
   const chatWorkspace = page === 'chat'
   const [navOpen, setNavOpen] = useState(false)
   const [sideCollapsed, setSideCollapsed] = useState(false)
@@ -112,25 +115,47 @@ const AppLayout = ({ page, title, crumb, children }) => {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const controls = {
+    dockRef,
+    onMenuClick: event => {
+      event.stopPropagation()
+      toggleSidebar()
+    },
+    onSearchClick: () => setSearchOpen(true)
+  }
+
   return (
-    <div ref={shellRef} className={`app${chatWorkspace ? ' chat-workspace' : ''}${navOpen ? ' nav-open' : ''}${sideCollapsed ? ' side-collapsed' : ''}`}>
+    <div
+      ref={shellRef}
+      className={`app${chatWorkspace ? ' chat-workspace' : ''}${navOpen ? ' nav-open' : ''}${
+        sideCollapsed ? ' side-collapsed' : ''
+      }`}
+    >
       <Head>
         <title>{shownTitle ? `${shownTitle} · Gendox` : 'Gendox'}</title>
       </Head>
-      <Sidebar page={page} focusedTab={focusedTab} onToggle={toggleSidebar} />
+      <Sidebar
+        page={page}
+        focusedTab={focusedTab}
+        onToggle={toggleSidebar}
+        onNavigate={() => setNavOpen(false)}
+        onNewChat={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !dockRef.current) return
+          event.preventDefault()
+          dockRef.current.newChat()
+        }}
+        onOpenBeside={threadId => {
+          dockRef.current?.openRight(`/chat/${threadId}`)
+          setNavOpen(false)
+        }}
+      />
       <div className='main' onClick={() => navOpen && setNavOpen(false)}>
-        <Topbar
-          title={shownTitle}
-          crumb={crumb}
-          onMenuClick={e => {
-            e.stopPropagation()
-            toggleSidebar()
-          }}
-          onSearchClick={() => setSearchOpen(true)}
-        />
-        <TitleContext.Provider value={setLiveTitle}>
-          <FocusedTabContext.Provider value={setFocusedTab}>{children}</FocusedTabContext.Provider>
-        </TitleContext.Provider>
+        {!chatWorkspace && <Topbar title={shownTitle} crumb={crumb} {...controls} />}
+        <WorkspaceControls.Provider value={controls}>
+          <TitleContext.Provider value={setLiveTitle}>
+            <FocusedTabContext.Provider value={setFocusedTab}>{children}</FocusedTabContext.Provider>
+          </TitleContext.Provider>
+        </WorkspaceControls.Provider>
       </div>
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <GendoxAssistant />

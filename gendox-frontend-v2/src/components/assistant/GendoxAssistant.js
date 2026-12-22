@@ -14,7 +14,7 @@ const IFRAME_ID = 'gendox-assistant-iframe'
 const PAGE_CONTEXT_TYPE = 'GENDOX_PAGE'
 
 // Pages with a chat of their own
-const EXCLUDED_ROUTES = ['/gendox/agent-home', '/gendox/chat', '/gendox/embed', '/gendox/tasks/earth-observation']
+const EXCLUDED_ROUTES = ['/gendox/agent-home', '/gendox/agent-deploy', '/gendox/chat', '/gendox/embed', '/gendox/tasks/earth-observation']
 
 const stripSlash = path => (path.length > 1 ? path.replace(/\/+$/, '') : path)
 

@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AgentSwitcher } from 'src/layouts/components/Sidebar'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import { useDispatch } from 'react-redux'
-import { AppWindow, BookOpen, Check, FileText, Layers, Library, ListChecks, MessageSquareText, PanelsTopLeft, RotateCcw, ScanText, Table2 } from 'lucide-react'
+import { AppWindow, BookOpen, FileText, Layers, Library, ListChecks, MessageSquare, PanelLeft, Search, ScanText, Table2 } from 'lucide-react'
 import useActiveScope from 'src/hooks/useActiveScope'
 import { useAuth } from 'src/authentication/useAuth'
 import { chatActions } from 'src/store/chat/gendoxChat'
 import { clearAll } from 'src/store/chatAttachments/chatAttachments'
-import AppLayout, { useFocusedTab, useTopbarTitle } from 'src/layouts/AppLayout'
-import TopbarSlot from 'src/layouts/components/TopbarSlot'
+import AppLayout, { useFocusedTab, useTopbarTitle, WorkspaceControls } from 'src/layouts/AppLayout'
+import { ServerBadge } from 'src/layouts/components/Topbar'
 import Dock from 'src/components/dock/Dock'
 import {
   DockActionsProvider,
@@ -25,7 +26,6 @@ import { takeChatOnArtifact } from 'src/components/artifacts/artifactUtils'
 import DocumentView from 'src/views/DocumentView'
 import DocumentInsightsView from 'src/views/DocumentInsightsView'
 import DigitizationView from 'src/views/DigitizationView'
-import Menu from 'src/components/ui/Menu'
 
 /*
  * Every tab is a URL, routed to the same screen the page shows (src/views), never an iframe:
@@ -69,23 +69,7 @@ const NEAR = {
   '/gendox/tasks/document-digitization': ['/gendox/tasks/document-digitization', '/gendox/tasks/document-insights', '/chat']
 }
 
-const LAYOUT = {
-  type: 'split',
-  dir: 'row',
-  sizes: [2.1, 1],
-  children: [
-    { type: 'group', tabs: ['/chat/new'], active: '/chat/new' },
-    {
-      type: 'split',
-      dir: 'col',
-      sizes: [1, 1.3],
-      children: [
-        { type: 'group', tabs: ['/gendox/tasks'], active: '/gendox/tasks' },
-        { type: 'group', tabs: ['/gendox/knowledge'], active: '/gendox/knowledge' }
-      ]
-    }
-  ]
-}
+const LAYOUT = { type: 'group', tabs: ['/chat/new'], active: '/chat/new' }
 
 const pathOf = url => url.split('?')[0]
 const newChatUrl = () => `/chat/new-${Date.now().toString(36)}`
@@ -102,11 +86,11 @@ const linkedTab = () => {
  * The address bar's #… is the focused tab, so a link opens that tab again.
  */
 const AgentHomePage = () => {
+  const { dockRef, onMenuClick, onSearchClick } = useContext(WorkspaceControls)
   const router = useRouter()
   const dispatch = useDispatch()
   const { projectId, href } = useActiveScope()
   const { user } = useAuth()
-  const dockRef = useRef(null)
   const restoredProject = useRef(null)
   const prefills = useRef(new Map())
   const [title, setTitle] = useState('Chat')
@@ -125,7 +109,7 @@ const AgentHomePage = () => {
 
         return {
           title: 'New chat',
-          icon: MessageSquareText,
+          icon: MessageSquare,
           element: <DockScreen><DockChat chatKey={chatKey} threadId={id === 'new' || id.startsWith('new-') ? null : id} /></DockScreen>,
           onClose: () => {
             dispatch(chatActions.removeChatSession(chatKey))
@@ -168,7 +152,7 @@ const AgentHomePage = () => {
       }
       dockRef.current?.open(url, { near: NEAR[path.startsWith('/chat/') ? 'chat' : path] ?? [] })
     },
-    [router]
+    [router, dockRef]
   )
 
   const actions = useMemo(
@@ -180,11 +164,16 @@ const AgentHomePage = () => {
         prefills.current.set(url, text)
         open(url)
       },
+      askInSideChat: quote => {
+        const url = newChatUrl()
+        prefills.current.set(url, { quote })
+        dockRef.current?.openRight(url)
+      },
       // kept until the chat's first message, so a chat that moves to another window still has it
       prefillFor: url => prefills.current.get(url),
       forgetPrefill: url => prefills.current.delete(url)
     }),
-    [open, canOpen]
+    [open, canOpen, dockRef]
   )
 
   // the agent changed: its windows start again. Each person's own: another who signs in on the same browser
@@ -243,44 +232,23 @@ const AgentHomePage = () => {
 
   return (
     <DockActionsProvider value={actions}>
-      <TopbarSlot at='end'>
-        <Menu
-          align='right'
-          width={260}
-          trigger={({ onClick }) => (
-            <button className='btn ghost icon' title='Layout' onClick={onClick}>
-              <PanelsTopLeft className='lucide' />
-            </button>
-          )}
-        >
-          <div className='h'>Windows</div>
-          {[
-            ['/gendox/tasks', 'Tasks', ListChecks],
-            ['/gendox/knowledge', 'Knowledge', Library],
-            ['/gendox/artifacts', 'Artifacts', Layers]
-          ].map(([url, name, Icon]) => (
-            <button
-              key={url}
-              className='mi'
-              data-close-menu
-              onClick={() => (dockRef.current?.isOpen(url) ? dockRef.current.close(url) : open(url))}
-            >
-              <Icon className='lucide' />
-              <span style={{ flex: 1 }}>{name}</span>
-              {dockRef.current?.isOpen(url) && <Check className='lucide' />}
-            </button>
-          ))}
-          <hr />
-          <button className='mi' data-close-menu onClick={() => dockRef.current?.reset()}>
-            <RotateCcw className='lucide' />
-            Reset layout
-          </button>
-          <div className='faint sm' style={{ padding: '6px 10px 4px' }}>
-            Drag a tab onto another window to group them, or to an edge to split. Every tab has its own link.
-          </div>
-        </Menu>
-      </TopbarSlot>
       <Dock
+        start={
+          <>
+            <button className='btn ghost icon menu-btn' aria-label='Show sidebar' title='Show sidebar (⌘B)' onClick={onMenuClick}>
+              <PanelLeft className='lucide' />
+            </button>
+            <div className='home-picker'><AgentSwitcher compact /></div>
+          </>
+        }
+        end={
+          <>
+            <ServerBadge />
+            <button className='btn ghost icon' aria-label='Search' title='Search (⌘K)' onClick={onSearchClick}>
+              <Search className='lucide' />
+            </button>
+          </>
+        }
         key={storageKey}
         ref={dockRef}
         storageKey={storageKey}
@@ -288,7 +256,7 @@ const AgentHomePage = () => {
         route={route}
         blankUrl={newChatUrl}
         newTabs={[
-          { label: 'New chat', icon: MessageSquareText, url: newChatUrl },
+          { label: 'New chat', icon: MessageSquare, url: newChatUrl },
           { label: 'Tasks', icon: ListChecks, url: '/gendox/tasks' },
           { label: 'Knowledge', icon: Library, url: '/gendox/knowledge' },
           { label: 'Artifacts', icon: Layers, url: '/gendox/artifacts' }

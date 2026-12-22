@@ -1,0 +1,145 @@
+/* Keep agent pages visible above the independently scrolling conversation list. */
+.chat-workspace .side-nav { padding-block: 4px 10px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
+.chat-workspace .avatar { line-height: 1; letter-spacing: normal; }
+@media (max-height: 560px) {
+  .chat-workspace .side-nav .nav { display: grid; grid-template-columns: 1fr 1fr; }
+  .chat-workspace .side-nav .nav a { font-size: 12px; padding-inline: 4px; gap: 5px; }
+}
+.chat-search, .chat-search label, .recent-meta { display: flex; align-items: center; }
+.chat-search { gap: 2px; padding: 3px 0 3px 8px; }
+.chat-search label { flex: 1; min-width: 0; gap: 8px; }
+.chat-search input { width: 100%; min-width: 0; background: none; border: 0; outline: none; font-size: 13.5px; }
+.chat-search input::placeholder, .chat-search .lucide { color: var(--text-3); }
+.chat-search label:focus-within .lucide, .chat-search [aria-pressed=true] .lucide { color: var(--accent-text); }
+.chat-search [aria-pressed=true] { background: var(--accent-soft); }
+.chat-workspace .side-foot { flex-direction: row; align-items: center; padding-block: 4px; }
+.chat-workspace .account { min-width: 0; }
+.chat-workspace .account small { overflow: hidden; text-overflow: ellipsis; }
+.chat-workspace .recents { padding-inline: 8px; }
+.chat-workspace .recent-chat { position: relative; margin-bottom: 3px; }
+.chat-workspace .recent-chat a { height: auto; line-height: 20px; padding: 9px 10px; }
+.recent-meta { gap: 6px; margin-bottom: 3px; font-size: 11.5px; color: var(--text-3); font-weight: 400; }
+.recent-meta .avatar { width: 18px; height: 18px; font-size: 9px; border-radius: 5px; }
+.recent-meta time { margin-left: auto; }
+.chat-workspace .recent-menu { position: absolute; right: 4px; top: 5px; }
+.chat-workspace .recent-chat:is(:hover, :focus-within) time { visibility: hidden; }
+@media (hover: none) {
+  .recent-meta time { margin-right: 24px; }
+}
+
+/* Align every pane's tab strip to the same edge as its content. */
+.chat-workspace .dock { padding: 0; }
+@media (min-width: 901px) {
+  .chat-workspace .dock { height: 100dvh; }
+}
+.dock .group { border: 0; border-radius: 0; box-shadow: none; background: var(--bg); }
+.dock.has-max .group.max { inset: 0; }
+.dock.has-max .group:not(.max), .dock.has-max .gutter { visibility: hidden; }
+.dock .gutter { flex-basis: 1px; background: var(--border); z-index: 1; }
+.dock .gutter::before { content: ''; position: absolute; inset: 0 -4px; }
+.dock .split.col > .gutter::before { inset: -4px 0; }
+.dock .group-h { height: 46px; gap: 2px; padding: 0 12px; border: 0; color: var(--text-3); }
+.dock .group-h > .btn { flex: none; }
+.dock .group-h > .btn[aria-pressed=true] { background: var(--surface-2); color: var(--text); }
+.frameless .dock .group-h { position: relative; z-index: 6; }
+.titlebar-controls .group-h:has([title=Layout]) { padding-right: 150px; }
+.titlebar-overlay .side-collapsed .group-h:has(.menu-btn) { padding-left: 88px; }
+.home-picker { min-width: 0; max-width: min(230px, 30%); }
+.home-picker .org {
+  height: 34px; padding: 4px 9px; gap: 9px; background: none; border: 0;
+  color: var(--text-2); font-size: 13.5px; font-weight: 500;
+}
+.home-picker .org:hover { background: var(--surface-2); color: var(--text); }
+.home-picker .org > .lucide { width: 13px; height: 13px; }
+.home-picker small, .draft .strip { display: none; }
+.group-h:not(.draft) .home-picker { margin-right: 12px; position: relative; }
+.group-h:not(.draft) .home-picker::after { content: ''; position: absolute; right: -6px; top: 8px; bottom: 8px; width: 1px; background: var(--border); }
+.dock-tabs { display: flex; align-items: center; flex: 1; min-width: 0; gap: 3px; height: 100%; }
+.dock-tabs .sp { height: 100%; }
+.dock-tabs .strip { gap: 3px; flex: 0 1 auto; }
+.dock-tabs .tab { flex: 0 1 auto; min-width: 0; height: 34px; gap: 8px; padding: 0 8px; }
+.dock-tabs .tab .tt { background: none; border: 0; cursor: inherit; white-space: nowrap; max-width: clamp(95px, 12vw, 174px); }
+.dock-tabs .tab > svg { width: 14px; height: 14px; }
+.dock-tabs .tab.on { background: var(--surface-2); }
+:is(.focus, .max) .tab.on, .flat .tab.on { background: var(--surface-3); }
+.dock-tabs .tab .x { flex: none; width: 16px; }
+@media (hover: hover) {
+  .dock-tabs .tab:not(:hover):not(:focus-within) .x { opacity: 0; }
+}
+.group.min .dock-tabs { flex-direction: inherit; }
+.dock-chooser { display: flex; flex-direction: column; flex: 0 0 38%; border-left: 1px solid var(--border); }
+.dock-chooser .group-h { justify-content: flex-end; }
+.chooser-list { display: grid; margin: auto; width: min(220px, 90%); gap: 4px; }
+.chooser-list h3 { margin: 0 12px 8px; }
+.chooser-list .btn { justify-content: flex-start; }
+@media (max-width: 760px) {
+  .pop .mi.open-beside { display: none; }
+  .dock .group-h { padding-inline: 6px; }
+  .group-h:not(.draft) .home-picker .trunc { display: none; }
+  .group-h.draft .home-picker { max-width: 52%; }
+  .dock .group-h.flat .strip { flex: 0 1 auto; }
+  .chat-search input { font-size: 16px; }
+}
+
+/* Keep workspace chrome out of the website widget and the host-managed panel. */
+.gc-window .gc-greet { align-items: center; text-align: center; padding: 0 16px; gap: 16px; }
+.gc-greet .home-picker { max-width: min(100%, 300px); }
+.gc-window .gc-thread { max-width: 800px; }
+.gc-window:not(.chatting) .gc-scroll { flex: 0 1 auto; margin-top: auto; }
+.gc-window:not(.chatting) .gc-thread { padding: 0; }
+.gc-window:not(.chatting) .gc-foot { margin-bottom: auto; padding: 26px 16px 8dvh; }
+.gc-tools { flex-wrap: wrap; }
+.gc-tools .gc-opt { border: 1px solid var(--border); }
+.gc-tools .faint { flex-basis: 100%; order: 1; }
+.gc-who .avatar { width: 22px; height: 22px; font-size: 10.5px; border-radius: 6px; }
+.gc-who { overflow-wrap: anywhere; }
+.gc-greet h1, .gc-greet p { overflow-wrap: anywhere; max-width: 100%; }
+.gc-widget .gc-composer { border-radius: 16px; }
+.gc-widget .gc-head > .btn { flex: none; }
+.gc-widget .avatar { background: var(--accent-soft); color: var(--accent-text); }
+.gc-widget .gc-greet { align-items: flex-start; text-align: left; padding: 22px 16px 4px; gap: 8px; }
+.gc-widget .gc-greet h1 { font-size: 19px; }
+.gc-widget .gc-greet .avatar.l { width: 40px; height: 40px; border-radius: 11px; }
+.gc-widget:not(.chatting) .gc-scroll, .gc-panel:not(.chatting) .gc-scroll { flex: 1; margin-top: 0; }
+.gc-widget:not(.chatting) .gc-foot, .gc-panel:not(.chatting) .gc-foot { margin-bottom: 0; padding: 6px 12px 10px; }
+@container gc (max-width: 599px) {
+  .gc-window .gc-greet h1 { font-size: 23px; }
+  .gc-window .gc-note { font-size: 11px; }
+  .gc-tools .gc-opt { max-width: 110px; }
+}
+
+.gc-inline-input { overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gc-quote { color: var(--info); }
+.gc-quote > .lucide { vertical-align: middle; margin-right: 3px; }
+.gc-composer .gc-quote { display: inline-flex; align-items: center; max-width: min(100%, 340px); vertical-align: middle; }
+.gc-quote button { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.gc-quote button {
+  background: none; border: 0; border-radius: 5px; cursor: pointer; padding: 3px 4px;
+  color: inherit; text-align: left;
+}
+.gc-quote button:hover { background: var(--surface-3); }
+.gc-quote .gc-remove-quote { color: var(--text-3); flex: none; }
+.gc-quote button .lucide { height: 14px; width: 14px; }
+.gc-quote-actions {
+  position: absolute; z-index: 6; display: flex; padding: 4px; max-width: calc(100% - 12px);
+  width: max-content; left: clamp(125px, var(--selection-center), 100% - 125px); transform: translateX(-50%);
+  background: var(--surface); border: 1px solid var(--border-2); border-radius: 12px; box-shadow: var(--pop-shadow);
+}
+.gc-quote-actions .lucide { color: var(--info); }
+@container gc (max-width: 260px) {
+  .gc-quote-actions { left: 50%; }
+  .gc-quote-actions .lucide { display: none; }
+}
+
+.gc-file-ref {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  max-width: min(100%, 260px);
+  gap: 4px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--info);
+}
+.gc-file-ref .lucide { flex: none; width: 15px; height: 15px; }

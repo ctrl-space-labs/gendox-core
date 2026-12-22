@@ -5,6 +5,7 @@ import { Provider } from 'react-redux'
 import 'src/styles/themes.css'
 import 'src/styles/base.css'
 import 'src/styles/app.css'
+import 'src/styles/chat-workspace.css'
 
 import { store } from 'src/store'
 import RouteHandler from 'src/authentication/components/RouteHandler'

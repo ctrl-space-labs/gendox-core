@@ -9,13 +9,29 @@ const otherServer = () => {
   return api.hostname === window.location.hostname ? null : api.host
 }
 
-const Topbar = ({ title, crumb, onMenuClick, onSearchClick }) => {
+export const ServerBadge = () => {
   const server = otherServer()
 
   return (
+    server && (
+      <span className='badge warn trunc' title={`This page talks to the Gendox server at ${server}`}>
+        <Server className='lucide' />
+        <span className='hide-sm'>Server:</span> {server}
+      </span>
+    )
+  )
+}
+
+const Topbar = ({ title, crumb, onMenuClick, onSearchClick }) => {
+  return (
     <header className='topbar' data-tauri-drag-region='deep'>
       {/* shows the sidebar: the drawer on narrow screens, the hidden sidebar on wide ones */}
-      <button className='btn ghost icon menu-btn' aria-label='Show sidebar' title='Show sidebar (⌘B)' onClick={onMenuClick}>
+      <button
+        className='btn ghost icon menu-btn'
+        aria-label='Show sidebar'
+        title='Show sidebar (⌘B)'
+        onClick={onMenuClick}
+      >
         <PanelLeft className='lucide' />
       </button>
       {/* a page can put its own button here, see TopbarSlot */}
@@ -32,12 +48,7 @@ const Topbar = ({ title, crumb, onMenuClick, onSearchClick }) => {
         <b>{title}</b>
       </div>
       <span className='sp' />
-      {server && (
-        <span className='badge warn' title={`This page talks to the Gendox server at ${server}`}>
-          <Server className='lucide' />
-          <span className='hide-sm'>Server:</span> {server}
-        </span>
-      )}
+      <ServerBadge />
       {/* a page's own controls before Search, see TopbarSlot at='end' */}
       <span id='topbar-end' style={{ display: 'contents' }} />
       <button className='search-btn' onClick={onSearchClick}>
