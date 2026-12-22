@@ -67,7 +67,7 @@ export function ReplyShortcuts({ answer, draft, change, ready }) {
   )
 }
 
-const questionTitle = message => {
+const messageTitle = message => {
   const { text, quotes } = readQuotes(message || '')
   return (withoutQuotes(text).trim() || quotes[0] || 'Attachment').slice(0, 100)
 }
@@ -79,7 +79,7 @@ export function WorkspaceTools({ scope, turns, draft, change, content }) {
   const [notice, setNotice] = useState('')
   const key = 'gendox.templates.' + scope
   useEffect(() => {
-    if (dialog !== 'Prompt templates') return
+    if (dialog !== 'Workflows') return
     try {
       setSaved(JSON.parse(localStorage.getItem(key) || '[]'))
     } catch {
@@ -117,44 +117,50 @@ export function WorkspaceTools({ scope, turns, draft, change, content }) {
           data-close-menu
           onClick={() => {
             setNotice('')
-            setDialog('Prompt templates')
+            setDialog('Workflows')
           }}
         >
-          <Bookmark className='lucide' /> Prompt templates
+          <Bookmark className='lucide' /> Workflows
         </button>
         {turns.length > 1 && (
-          <button type='button' className='mi' data-close-menu onClick={() => setDialog('Jump to a question')}>
-            <List className='lucide' /> Jump to a question
+          <button type='button' className='mi' data-close-menu onClick={() => setDialog('Jump to a message')}>
+            <List className='lucide' /> Jump to a message
           </button>
         )}
       </Menu>
       <Dialog open={!!dialog} title={dialog} onClose={() => setDialog('')}>
-        {dialog === 'Jump to a question' ? (
+        {dialog === 'Jump to a message' ? (
           turns.map((turn, index) => (
             <button
               key={turn.key}
-              className='mi'
+              className='gc-message-link'
               onClick={() => {
                 content.current?.querySelectorAll('.gc-turn')[index]?.scrollIntoView({ block: 'start' })
                 setDialog('')
               }}
             >
-              {index + 1}. {questionTitle(turn.question?.message)}
+              <span className='faint'>{index + 1}</span>
+              <span>{messageTitle(turn.question?.message)}</span>
             </button>
           ))
         ) : (
           <div className='gc-templates'>
             <p className='muted sm'>
-              Save a draft for this agent on this device. Quotes and files are excluded.
+              Save instructions for this agent on this device. Insert a workflow to review it before sending. Quotes and
+              files are excluded.
             </p>
             <button
               className='btn primary'
               disabled={!template || saved.includes(template)}
               onClick={() => save([template, ...saved])}
             >
-              Save current draft
+              Save as workflow
             </button>
-            {notice && <p className='muted sm' role='status'>{notice}</p>}
+            {notice && (
+              <p className='muted sm' role='status'>
+                {notice}
+              </p>
+            )}
             {saved.map((text, index) => (
               <div key={index} className='gc-template'>
                 <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{text}</p>

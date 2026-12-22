@@ -1,3 +1,4 @@
+import { AgentSwitcher } from './Sidebar'
 import { ChevronRight, CircleHelp, PanelLeft, Search, Server } from 'lucide-react'
 import commonConfig from 'src/configs/common.config'
 
@@ -34,6 +35,9 @@ const Topbar = ({ title, crumb, onMenuClick, onSearchClick }) => {
       >
         <PanelLeft className='lucide' />
       </button>
+      <div className='home-picker'>
+        <AgentSwitcher />
+      </div>
       {/* a page can put its own button here, see TopbarSlot */}
       <span id='topbar-slot' style={{ display: 'contents' }} />
       <div className='crumbs'>

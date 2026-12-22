@@ -72,6 +72,10 @@ test('the sidebar marks the focused chat; New chat opens one tab per click', asy
     await expect(navigation.getByRole('link', { name: 'Agent settings' })).toHaveAttribute('href', /agent-behavior/);
     await page.getByRole('navigation').getByRole('link', { name: 'Tasks', exact: true }).click();
     await expect(selected).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Settled', exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder('Search chats')).toBeVisible();
+    await page.getByRole('link', { name: 'New chat', exact: true }).click();
+    await expect(page).toHaveURL(/agent-home.*#\/chat\/new/);
 });
 
 test('a mentioned task and document are sent as links with their ids', async ({ page, api, workspace: w }) => {
@@ -146,6 +150,17 @@ test('active and pinned order survives reload, settle and reopen', async ({ page
     };
     const [a, b, c] = ids;
     await check(ids);
+    // Drop beyond the rows, where a user naturally releases at either end.
+    const top = page.getByRole('button', { name: 'Unsettled', exact: true });
+    const pane = page.locator('.open-chats');
+    await row(c).dragTo(top);
+    await check([c, a, b]);
+    await page.reload();
+    await check([c, a, b]);
+    await row(c).dragTo(pane, { targetPosition: { x: 60, y: (await pane.boundingBox()).height - 10 } });
+    await check(ids);
+    await page.reload();
+    await check(ids);
     await choose(c, 'Move up');
     await check([a, c, b]);
     await page.reload();
@@ -158,23 +173,42 @@ test('active and pinned order survives reload, settle and reopen', async ({ page
     await expectOk(await response);
     await page.reload();
     await check([b, a, c]);
-    await choose(c, 'Settle');
+    const currentUrl = page.url();
+    const settle = row(c).getByRole('button', { name: 'Settle conversation' });
+    await row(c).hover();
+    await expect(settle).toBeVisible({ timeout: 2000 });
+    await settle.hover();
+    await settle.click();
     await check([b, a]);
-    await page.getByRole('link', { name: 'All conversations' }).click();
-    const table = page.locator('tbody');
-    await expect(table.locator('tr')).toHaveCount(2);
-    // The mock model assigns the same title to each chat. Check its actual link.
-    await table.locator('tr').first().getByTitle('Conversation options').click();
-    const open = page.getByRole('link', { name: 'Open', exact: true });
-    await expect(open).toHaveAttribute('href', new RegExp(b + '$'));
-    await page.keyboard.press('Escape');
-    await page.getByLabel('Conversation status').selectOption('done');
-    await expect(table.locator('tr')).toHaveCount(1);
-    await table.getByTitle('Conversation options').click();
-    await page.getByRole('button', { name: 'Reopen', exact: true }).click();
-    await expect(table.locator('tr')).toHaveCount(0);
+    await expect(page).toHaveURL(currentUrl);
     await page.reload();
-    await expect(table.locator('tr')).toHaveCount(3);
+    await check([b, a]);
+    const section = name => page.getByRole('button', { name, exact: true });
+    for (const name of ['Pinned', 'Unsettled', 'Settled']) {
+        await expect(section(name)).toHaveCSS('border-top-width', '0px');
+        await expect(section(name)).toHaveCSS('appearance', 'none');
+    }
+    await expect(section('Settled')).toHaveAttribute('aria-expanded', 'false');
+    const search = page.getByPlaceholder('Search chats');
+    await search.fill('MOCK GEMINI');
+    await check([b, a, c]);
+    await search.clear();
+    await check([b, a]);
+    await section('Pinned').click();
+    await check([]);
+    await section('Pinned').click();
+    await section('Settled').click();
+    await check([b, a, c]);
+    await expect(settle).toHaveCount(0);
+    await choose(c, 'Reopen');
+    await choose(c, 'Settle');
+    await expect(row(c).getByRole('button', { name: 'Settle conversation' })).toHaveCount(0);
+    await choose(c, 'Reopen');
+    await section('Settled').click();
+    await page.reload();
+    await check([b, a, c]);
+    await section('Unsettled').click();
+    await check([b, a]);
 });
 
 test('two chats keep independent drafts while hiding, restoring and resizing the dock', async ({ page, workspace: w }) => {
@@ -330,8 +364,9 @@ for (const side of [false, true]) {
             await expect(target.locator('.bubble .gc-quote')).toContainText('Second line');
             await expect(target.locator('.gc-turn')).toHaveCount(2);
             await target.getByTitle('More chat tools').click();
-            await page.getByRole('button', { name: 'Jump to a question', exact: true }).click();
+            await page.getByRole('button', { name: 'Jump to a message', exact: true }).click();
             await expect(page.getByRole('dialog')).toContainText('Source conversation');
+            await expect(page.locator('.gc-message-link').first()).toHaveCSS('appearance', 'none');
             await expect.poll(async () => (await messages(api, w, thread.threadId)).some(
                 m => m.value === 'Original <q>Edited passage\nSecond line</q> here draft'
             )).toBe(true);
@@ -339,17 +374,17 @@ for (const side of [false, true]) {
     });
 }
 
-test('prompt templates live in the composer menu and insert without sending', async ({ page, workspace: w }) => {
+test('workflows live in the composer menu and insert without sending', async ({ page, workspace: w }) => {
     await openChat(page, w);
     const input = page.getByRole('textbox', { name: 'Message', exact: true });
     const tools = page.getByTitle('More chat tools');
-    const templates = page.getByRole('button', { name: 'Prompt templates', exact: true });
+    const templates = page.getByRole('button', { name: 'Workflows', exact: true });
     await expect(templates).toHaveCount(0);
     await input.fill('Summarize in a table');
     await tools.click();
-    await expect(page.getByRole('button', { name: 'Jump to a question', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Jump to a message', exact: true })).toHaveCount(0);
     await templates.click();
-    await page.getByRole('button', { name: 'Save current draft' }).click();
+    await page.getByRole('button', { name: 'Save as workflow' }).click();
     const dialog = page.getByRole('dialog');
     for (const name of ['Insert', 'Copy']) {
         const action = dialog.getByRole('button', { name, exact: true });

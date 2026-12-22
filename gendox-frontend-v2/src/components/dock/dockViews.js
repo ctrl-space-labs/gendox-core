@@ -141,7 +141,7 @@ export const DockChat = ({ chatKey, threadId }) => {
       prefill={typeof prefill === 'string' ? prefill : undefined}
       initialQuote={prefill?.quote}
       onAskSeparately={actions.askInSideChat}
-      agentPicker={<div className='home-picker'><AgentSwitcher compact /></div>}
+      agentPicker={<div className='home-picker'><AgentSwitcher /></div>}
       draftId={threadId || chatKey}
       onOpenSources={(threadId, answer) => actions.open(sourcesUrlOf(threadId, answer.messageId))}
       onOpenArtifact={(threadId, ref) => actions.open(artifactUrlOf(threadId, ref.artifactId))}

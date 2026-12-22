@@ -238,7 +238,7 @@ const AgentHomePage = () => {
             <button className='btn ghost icon menu-btn' aria-label='Show sidebar' title='Show sidebar (⌘B)' onClick={onMenuClick}>
               <PanelLeft className='lucide' />
             </button>
-            <div className='home-picker'><AgentSwitcher compact /></div>
+            <div className='home-picker'><AgentSwitcher /></div>
           </>
         }
         end={

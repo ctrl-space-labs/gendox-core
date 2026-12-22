@@ -1,18 +1,20 @@
 import useConversationList from 'src/components/chat/useConversationList'
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useDispatch, useSelector } from 'react-redux'
+import { fetchThreads } from 'src/store/chat/gendoxChat'
+import { localStorageConstants } from 'src/utils/generalConstants'
 import {
   Bot,
   Check,
   ChevronDown,
-  ChevronsUpDown,
   ListFilter,
   Search,
   Layers,
   LayoutGrid,
   Library,
   ListChecks,
-  MessagesSquare,
+  ChevronRight,
   PanelLeft,
   Plus,
   Settings,
@@ -31,11 +33,11 @@ const agentNavigation = [
   { id: 'tasks', title: 'Tasks', icon: ListChecks, path: '/gendox/tasks' },
   { id: 'knowledge', title: 'Knowledge', icon: Library, path: '/gendox/knowledge' },
   { id: 'artifacts', title: 'Artifacts', icon: Layers, path: '/gendox/artifacts' },
-  { id: 'agents', title: 'Settings', icon: Settings, path: '/gendox/agent-behavior' }
+  { id: 'agents', title: 'Agent settings', icon: Settings, path: '/gendox/agent-behavior' }
 ]
 
-/** The sidebar's top: which agent, and a new chat in its workspace */
-export const AgentSwitcher = ({ compact = false }) => {
+/** Shared agent picker for the dock and page header. */
+export const AgentSwitcher = () => {
   const { projects, project, href } = useActiveScope()
 
   return (
@@ -64,11 +66,11 @@ export const AgentSwitcher = ({ compact = false }) => {
                 </span>
               </>
             )}
-            {compact ? <ChevronDown className='lucide' /> : <ChevronsUpDown className='lucide' />}
+            <ChevronDown className='lucide' />
           </button>
         )}
       >
-        {compact && project && (
+        {project && (
           <Link className='mi' href={href('/gendox/agent-behavior')}>
             <Settings className='lucide' /> Agent settings
           </Link>
@@ -95,12 +97,6 @@ export const AgentSwitcher = ({ compact = false }) => {
           New agent
         </Link>
       </Menu>
-      {!compact && (
-        <Link className='newchat' href={`${href('/gendox/agent-home')}#/chat/new`}>
-          <SquarePen className='lucide' />
-          New chat
-        </Link>
-      )}
     </>
   )
 }
@@ -119,7 +115,15 @@ const RecentChats = ({ focusedTab, workspace, onNewChat, onOpenBeside }) => {
   const threads = useChatThreads(organizationId)
   const [query, setQuery] = useState('')
   const [currentOnly, setCurrentOnly] = useState(false)
-  const { rows, prefs, pending, menu, drag } = useConversationList(threads)
+  const dispatch = useDispatch()
+  const nextPage = useSelector(state => state.gendoxChat.nextThreadPage)
+  const loading = useSelector(state => state.gendoxChat.isLoadingAgentsAndThreads)
+  const [collapsed, setCollapsed] = useState({ Settled: true })
+  const [searchCollapsed, setSearchCollapsed] = useState({})
+  const searching = Boolean(query.trim())
+  const folded = searching ? searchCollapsed : collapsed
+  const setFolded = searching ? setSearchCollapsed : setCollapsed
+  const { rows, prefs, pending, menu, drag, dropZone } = useConversationList(threads, 'all')
   const groups = useMemo(() => {
     const search = query.trim().toLowerCase()
     const matches = rows.filter(
@@ -133,88 +137,135 @@ const RecentChats = ({ focusedTab, workspace, onNewChat, onOpenBeside }) => {
     return {
       'Needs you': matches.filter(t => pending.has(t.threadId)),
       Pinned: recent.filter(t => prefs[t.threadId] === 'pinned'),
-      Chats: recent.filter(t => prefs[t.threadId] !== 'pinned').slice(0, 40)
+      Unsettled: recent.filter(t => !prefs[t.threadId]),
+      Settled: recent.filter(t => prefs[t.threadId] === 'done')
     }
   }, [rows, prefs, pending, query, currentOnly, projectId])
 
-  const hasSections = groups.Pinned.length > 0 || groups['Needs you'].length > 0
+  const loadMore = nextPage != null && (
+    <button
+      className='btn ghost s'
+      disabled={loading}
+      onClick={() => {
+        const token = window.localStorage.getItem(localStorageConstants.accessTokenKey)
+        dispatch(fetchThreads({ organizationId, token, page: nextPage }))
+      }}
+    >
+      {loading ? 'Loading…' : 'Load more conversations'}
+    </button>
+  )
+
+  function section(label) {
+    const list = groups[label]
+    if ((searching || label === 'Needs you') && !list.length) return null
+    const open = !folded[label]
+    const Chevron = open ? ChevronDown : ChevronRight
+    return (
+      <section
+        className={label === 'Settled' ? 'settled-chats' : undefined}
+        {...(open && dropZone(list))}
+      >
+        <button
+          className='chat-section'
+          aria-expanded={open}
+          onClick={() => setFolded(previous => ({ ...previous, [label]: open }))}
+        >
+          <Chevron className='lucide' />
+          {label}
+          {list.length > 0 && <span aria-hidden='true'>{list.length}</span>}
+        </button>
+        {open &&
+          list.map(thread => (
+            <div className='recent-chat' key={thread.threadId} {...drag(thread)}>
+              <Link
+                draggable={false}
+                className={`trunc ${focusedTab === `/chat/${thread.threadId}` ? 'active' : ''}`}
+                aria-current={focusedTab === `/chat/${thread.threadId}` ? 'page' : undefined}
+                href={`${href('/gendox/agent-home', { projectId: thread.agent?.projectId })}#/chat/${thread.threadId}`}
+                title={thread.threadName}
+              >
+                <span className='recent-meta'>
+                  <Avatar name={thread.agent?.fullName || 'Agent'} seed={thread.agent?.projectId} />
+                  <span className='trunc'>{thread.agent?.fullName || 'Agent'}</span>
+                  <time>{chatTime(thread.latestMessageCreatedAt || thread.threadCreatedAt)}</time>
+                </span>
+                {thread.threadName || 'Untitled chat'}
+              </Link>
+              <div className='recent-menu'>
+                {(label === 'Pinned' || label === 'Unsettled') && (
+                  <button
+                    type='button'
+                    className='btn ghost s icon settle-chat'
+                    title='Settle'
+                    aria-label='Settle conversation'
+                    onClick={() => menu(thread).onMark('done')}
+                  >
+                    <Check className='lucide' />
+                  </button>
+                )}
+                <ThreadMenu
+                  thread={thread}
+                  {...menu(thread)}
+                  onOpenBeside={
+                    workspace && thread.agent?.projectId === projectId ? () => onOpenBeside(thread.threadId) : null
+                  }
+                />
+              </div>
+            </div>
+          ))}
+        {open && label === 'Settled' && !list.length && nextPage == null && (
+          <p className='faint sm'>No settled chats</p>
+        )}
+        {open && label === 'Settled' && loadMore}
+      </section>
+    )
+  }
 
   return (
     <>
-      {workspace && (
-        <div className='chat-search'>
-          <label>
-            <Search className='lucide' />
-            <input
-              type='search'
-              aria-label='Search chats'
-              placeholder='Search chats'
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-            />
-          </label>
-          <button
-            className='btn ghost icon s'
-            title='Only this agent'
-            aria-pressed={currentOnly}
-            onClick={() => setCurrentOnly(!currentOnly)}
-          >
-            <ListFilter className='lucide' />
-          </button>
-          <a className='btn ghost icon s' href='#/chat/new' onClick={onNewChat} aria-label='New chat' title='New chat'>
-            <SquarePen className='lucide' />
-          </a>
-        </div>
-      )}
+      <div className='chat-search'>
+        <label>
+          <Search className='lucide' />
+          <input
+            type='search'
+            aria-label='Search chats'
+            placeholder='Search chats'
+            value={query}
+            onChange={e => {
+              setQuery(e.target.value)
+              setSearchCollapsed({})
+            }}
+          />
+        </label>
+        <button
+          className='btn ghost icon s'
+          title='Only this agent'
+          aria-pressed={currentOnly}
+          onClick={() => setCurrentOnly(!currentOnly)}
+        >
+          <ListFilter className='lucide' />
+        </button>
+        <a
+          className='btn ghost icon s'
+          href={workspace ? '#/chat/new' : href('/gendox/agent-home') + '#/chat/new'}
+          onClick={onNewChat}
+          aria-label='New chat'
+          title='New chat'
+        >
+          <SquarePen className='lucide' />
+        </a>
+      </div>
       <div className='recents'>
-        {workspace && !Object.values(groups).some(list => list.length) && (query || currentOnly) && (
-          <p className='faint sm'>No matching chats</p>
-        )}
-        {Object.entries(groups).map(([label, list]) =>
-          list.length ? (
-            <div key={label}>
-              {(!workspace || hasSections) && <div className='nav-label'>{label}</div>}
-              {list.map(thread => (
-                <div className='recent-chat' key={thread.threadId} {...drag(thread)}>
-                  <Link
-                    draggable={false}
-                    className={`trunc ${focusedTab === `/chat/${thread.threadId}` ? 'active' : ''}`}
-                    aria-current={focusedTab === `/chat/${thread.threadId}` ? 'page' : undefined}
-                    href={`${href('/gendox/agent-home', { projectId: thread.agent?.projectId })}#/chat/${
-                      thread.threadId
-                    }`}
-                    title={thread.threadName}
-                  >
-                    {workspace ? (
-                      <span className='recent-meta'>
-                        <Avatar name={thread.agent?.fullName || 'Agent'} seed={thread.agent?.projectId} />
-                        <span className='trunc'>{thread.agent?.fullName || 'Agent'}</span>
-                        <time>{chatTime(thread.latestMessageCreatedAt || thread.threadCreatedAt)}</time>
-                      </span>
-                    ) : thread.agent?.projectId !== projectId ? (
-                      (thread.agent?.fullName || 'Agent') + ' · '
-                    ) : (
-                      ''
-                    )}
-                    {thread.threadName || 'Untitled chat'}
-                  </Link>
-                  <ThreadMenu
-                    thread={thread}
-                    {...menu(thread)}
-                    className='recent-menu'
-                    onOpenBeside={
-                      workspace && thread.agent?.projectId === projectId ? () => onOpenBeside(thread.threadId) : null
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-          ) : null
-        )}
-        <Link href={href('/gendox/conversations')} className='more'>
-          <MessagesSquare className='lucide' />
-          All conversations
-        </Link>
+        <div className='open-chats'>
+          {section('Needs you')}
+          {section('Pinned')}
+          {section('Unsettled')}
+          {(searching || currentOnly) && !Object.values(groups).some(list => list.length) && (
+            <p className='faint sm'>No matching chats</p>
+          )}
+          {(folded.Settled || (searching && !groups.Settled.length)) && loadMore}
+        </div>
+        {section('Settled')}
       </div>
     </>
   )
@@ -247,15 +298,13 @@ const Sidebar = ({ page, focusedTab, onToggle, onNavigate, onNewChat, onOpenBesi
             Gendox
           </Link>
         </div>
-        {!workspace && <AgentSwitcher />}
       </div>
       <div className='side-nav'>
-        {!workspace && <div className='nav-label'>Agent</div>}
         <nav className='nav' aria-label='Agent'>
           {agentNavigation.map(({ id, title, icon: Icon, path }) => (
             <Link key={id} href={href(path)} className={id === page ? 'active' : ''}>
               <Icon className='lucide' />
-              {workspace && id === 'agents' ? 'Agent settings' : title}
+              {title}
             </Link>
           ))}
         </nav>

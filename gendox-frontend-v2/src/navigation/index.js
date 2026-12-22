@@ -1,13 +1,4 @@
-import {
-  AppWindow,
-  Bot,
-  Cable,
-  House,
-  KeyRound,
-  Library,
-  ListChecks,
-  MessagesSquare
-} from 'lucide-react'
+import { AppWindow, Bot, Cable, House, KeyRound, Library, ListChecks } from 'lucide-react'
 import WordPressIcon from 'src/components/ui/WordPressIcon'
 
 /**
@@ -16,9 +7,7 @@ import WordPressIcon from 'src/components/ui/WordPressIcon'
  */
 const navigation = [
   {
-    items: [
-      { id: 'home', title: 'Home', icon: House, path: '/gendox/agent-home' }
-    ]
+    items: [{ id: 'home', title: 'Home', icon: House, path: '/gendox/agent-home' }]
   },
   {
     label: 'Build',
@@ -36,10 +25,6 @@ const navigation = [
       { id: 'wordpress', title: 'WordPress', icon: WordPressIcon, path: '/gendox/wordpress' },
       { id: 'api', title: 'API keys', icon: KeyRound, path: '/gendox/api-keys' }
     ]
-  },
-  {
-    label: 'Monitor',
-    items: [{ id: 'conversations', title: 'Conversations', icon: MessagesSquare, path: '/gendox/conversations' }]
   }
 ]
 

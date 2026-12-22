@@ -429,5 +429,3 @@ fieldset.lock:disabled .btn { opacity: .5; pointer-events: none; }
 @media (hover: hover) {
   .recent-chat:not(:hover):not(:focus-within) .recent-menu { opacity: 0; }
 }
-[data-insert='before'] { box-shadow: inset 0 2px var(--accent); }
-[data-insert='after'] { box-shadow: inset 0 -2px var(--accent); }

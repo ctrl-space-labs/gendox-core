@@ -38,7 +38,7 @@ export default function useConversationList(threads, view = 'active') {
     return save(thread, status, status === 'SETTLED' ? null : moveRank(null, first))
   }
 
-  // The sidebar and the table use the same neighbors, even when the sidebar is truncated.
+  // Keep the original neighbors when a search hides some chats.
   const neighbors = useMemo(() => {
     const result = new Map()
     const previous = new Map()
@@ -72,39 +72,64 @@ export default function useConversationList(threads, view = 'active') {
     }
   }
 
+  function clearDrag() {
+    setDragged(null)
+    setTarget(null)
+  }
+
   function drag(thread) {
-    const clear = () => {
-      setDragged(null)
-      setTarget(null)
-    }
-    const accepts = dragged && dragged !== thread && dragged.status === thread.status && !saving && neighbors.has(thread)
-    const after = event => {
-      const rect = event.currentTarget.getBoundingClientRect()
-      return event.clientY >= rect.top + rect.height / 2
-    }
     return {
       draggable: !saving && neighbors.has(thread),
-      'data-insert': target?.thread === thread ? target.edge : undefined,
+      'data-thread-id': thread.threadId,
+      'data-insert': target?.id === thread.threadId ? target.edge : undefined,
       onDragStart: event => {
         event.dataTransfer.effectAllowed = 'move'
         event.dataTransfer.setData('application/x-gendox-thread', thread.threadId)
-        setDragged(thread)
+        setDragged(thread.threadId)
       },
+      onDragEnd: clearDrag
+    }
+  }
+
+  // Resolve the same insertion point for the indicator and the drop, including
+  // the heading, gaps between rows and empty space below the last chat.
+  function dropZone(list) {
+    const source = list.find(thread => thread.threadId === dragged)
+    if (!source || saving) return {}
+
+    function position(event) {
+      const row = event.target.closest('[data-thread-id]')
+      const rect = row?.getBoundingClientRect()
+      if (row && row.parentElement === event.currentTarget) {
+        const thread = list.find(item => item.threadId === row.dataset.threadId)
+        return { thread, after: event.clientY >= rect.top + rect.height / 2 }
+      }
+      const next = Array.from(event.currentTarget.querySelectorAll('[data-thread-id]')).findIndex(
+        item => item.getBoundingClientRect().top > event.clientY
+      )
+      return next < 0 ? { thread: list.at(-1), after: true } : { thread: list[next], after: false }
+    }
+
+    return {
       onDragOver: event => {
-        if (!accepts) return
         event.preventDefault()
-        const edge = after(event) ? 'after' : 'before'
-        if (target?.thread !== thread || target.edge !== edge) setTarget({ thread, edge })
+        event.dataTransfer.dropEffect = 'move'
+        const { thread, after } = position(event)
+        const edge = after ? 'after' : 'before'
+        if (thread === source) setTarget(null)
+        else if (target?.id !== thread.threadId || target.edge !== edge) setTarget({ id: thread.threadId, edge })
       },
-      onDragEnd: clear,
+      onDragLeave: event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setTarget(null)
+      },
       onDrop: event => {
-        if (!accepts) return
         event.preventDefault()
-        move(dragged, thread, after(event))
-        clear()
+        const { thread, after } = position(event)
+        move(source, thread, after)
+        clearDrag()
       }
     }
   }
 
-  return { rows, pending, prefs, menu, drag }
+  return { rows, pending, prefs, menu, drag, dropZone }
 }
