@@ -1,5 +1,5 @@
 import { useDispatch, useSelector } from 'react-redux'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Cpu, ShieldCheck } from 'lucide-react'
 import Menu from 'src/components/ui/Menu'
 import MenuList from 'src/components/ui/MenuList'
 import useModels from 'src/components/agent/useModels'
@@ -34,12 +34,19 @@ const AgentOptions = ({ agent, organizationId }) => {
         align='right'
         width={340}
         trigger={({ onClick }) => (
-          <button type='button' className='btn ghost s gc-opt' title='The model this agent answers with' onClick={onClick}>
+          <button
+            type='button'
+            className='btn ghost s gc-opt'
+            title='The model this agent answers with'
+            onClick={onClick}
+          >
+            <Cpu className='lucide' />
             <span className='trunc'>{model?.model || modelName || 'Model'}</span>
             <ChevronDown className='lucide' />
           </button>
         )}
       >
+        <div className='h'>Model</div>
         <MenuList
           items={models}
           currentId={model?.id}
@@ -48,11 +55,18 @@ const AgentOptions = ({ agent, organizationId }) => {
           maxHeight={320}
         >
           {item => (
-            <button key={item.id} type='button' className='mi' data-close-menu onClick={() => choose({ model: item.name })}>
-              <span className='mono trunc' style={{ flex: 1 }}>
-                {item.model || item.name}
+            <button
+              key={item.id}
+              type='button'
+              className='mi tall'
+              data-close-menu
+              onClick={() => choose({ model: item.name })}
+            >
+              <span className='gc-option-copy'>
+                <span className='trunc'>{item.model || item.name}</span>
+                <span className='faint sm'>{providerLabel(item.aiModelProvider?.name)}</span>
               </span>
-              {item.name === agent.completionModelName && <span className='faint sm'>agent’s</span>}
+              {item.name === agent.completionModelName && <span className='faint sm'>Default</span>}
               {item.name === modelName && <Check className='lucide' />}
             </button>
           )}
@@ -66,22 +80,32 @@ const AgentOptions = ({ agent, organizationId }) => {
           align='right'
           width={340}
           trigger={({ onClick }) => (
-            <button type='button' className='btn ghost s gc-opt' title='How this agent’s commands are approved' onClick={onClick}>
+            <button
+              type='button'
+              className='btn ghost s gc-opt'
+              title='How this agent’s commands are approved'
+              onClick={onClick}
+            >
+              <ShieldCheck className='lucide' />
               <span className='trunc'>{MODES[mode].split(' — ')[0]}</span>
               <ChevronDown className='lucide' />
             </button>
           )}
         >
+          <div className='h'>Command approvals</div>
           {listedModes(folders).map(value => (
             <button
               key={value}
               type='button'
-              className='mi'
+              className='mi tall'
               disabled={modeDisabled(value, folders)}
               data-close-menu
               onClick={() => choose({ mode: value })}
             >
-              <span style={{ flex: 1 }}>{MODES[value]}</span>
+              <span className='gc-option-copy'>
+                <span>{MODES[value].split(' — ')[0]}</span>
+                <span className='faint sm'>{MODES[value].split(' — ')[1]}</span>
+              </span>
               {value === mode && <Check className='lucide' />}
             </button>
           ))}

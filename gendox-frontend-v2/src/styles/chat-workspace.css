@@ -94,7 +94,19 @@
 .gc-window:not(.chatting) .gc-thread { padding: 0; }
 .gc-window:not(.chatting) .gc-foot { margin-bottom: auto; padding: 26px 16px 8dvh; }
 .gc-tools { flex-wrap: wrap; }
-.gc-tools .gc-opt { border: 1px solid var(--border); }
+.gc-tools .gc-opt { max-width: 250px; border: 0; gap: 6px; padding-inline: 7px; color: var(--text-2); }
+.gc-opt .lucide:last-child { width: 13px; height: 13px; color: var(--text-3); }
+.gc-option-copy { display: grid; flex: 1; min-width: 0; gap: 2px; white-space: normal; }
+.gc-command {
+  display: inline-flex; align-items: center; padding-left: 9px;
+  color: var(--accent-text); background: var(--accent-soft); border-radius: var(--radius-sm);
+}
+.gc-composer .gc-command textarea[readonly] {
+  width: 8ch; padding: 0; min-height: 0;
+  color: inherit; font: 500 14px/28px var(--font-mono); overflow: hidden;
+}
+.gc-command .btn { color: inherit; }
+.gc-command .lucide { height: 14px; width: 14px; }
 .gc-tools .faint { flex-basis: 100%; order: 1; }
 .gc-who .avatar { width: 22px; height: 22px; font-size: 10.5px; border-radius: 6px; }
 .gc-who { overflow-wrap: anywhere; }
@@ -110,7 +122,12 @@
 @container gc (max-width: 599px) {
   .gc-window .gc-greet h1 { font-size: 23px; }
   .gc-window .gc-note { font-size: 11px; }
-  .gc-tools .gc-opt { max-width: 110px; }
+  .gc-tools .gc-opt { max-width: 140px; padding-inline: 4px; gap: 4px; }
+  .gc-mentions .mi.gc-command-option { height: auto; padding-block: 8px; flex-wrap: wrap; gap: 6px; }
+}
+@container gc (max-width: 460px) {
+  .gc-tools .gc-opt { max-width: 108px; }
+  .gc-tools .gc-opt .lucide:first-child { display: none; }
 }
 
 .gc-inline-input { overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

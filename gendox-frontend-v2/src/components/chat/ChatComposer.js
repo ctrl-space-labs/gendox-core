@@ -1,6 +1,6 @@
 import { InlineInput } from './ChatQuotes'
 import { inlineParts } from './workspace'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, AtSign, Paperclip, Search, X } from 'lucide-react'
 import { displayFileName, formatBytes } from 'src/components/chat/chatUtils'
 import FileTile from 'src/components/ui/FileTile'
@@ -8,7 +8,7 @@ import { useMentions } from 'src/components/chat/mentions'
 
 const CONTEXT_LIMIT = 1_000_000
 
-const ContextMeter = ({ lastReply, onCompact }) => {
+const ContextMeter = ({ lastReply }) => {
   // The summarization call measured the old context. Wait for the next turn to measure the new one.
   const compacted = lastReply.toolName === 'context_summary'
   const tokens = compacted ? null : lastReply.inputTokens
@@ -21,9 +21,8 @@ const ContextMeter = ({ lastReply, onCompact }) => {
     <button
       type='button'
       className='btn ghost s icon gc-meter'
-      aria-label={`Context usage · ${label} · ${detail}${onCompact ? ' · Insert /compact' : ''}`}
-      aria-disabled={!onCompact}
-      onClick={onCompact}
+      aria-label={`Context usage · ${label} · ${detail}`}
+      onClick={event => event.currentTarget.focus()}
     >
       <svg width='18' height='18' viewBox='0 0 20 20' fill='none' strokeWidth='3' aria-hidden='true'>
         <circle cx='10' cy='10' r='8' stroke='var(--border-2)' />
@@ -61,7 +60,8 @@ const AttachmentTile = ({ attachment, onRetry, onRemove }) => {
       )}
       <span style={{ minWidth: 0 }}>
         <span className='trunc' style={{ display: 'block' }}>
-          {attachment.isImage && attachment.number ? 'image' + attachment.number + ' · ' : ''}{name}
+          {attachment.isImage && attachment.number ? 'image' + attachment.number + ' · ' : ''}
+          {name}
         </span>
         <span className='faint sm'>
           {attachment.status === 'failed'
@@ -113,7 +113,18 @@ const ChatComposer = ({
   options = null
 }) => {
   const fileInputRef = useRef(null)
-  const mention = useMentions({ enabled: mentions, inputRef, value, onChange })
+  const [selected, setSelected] = useState(null)
+  const command = selected && selected === value
+  const selectCommand = label => {
+    setSelected(label || null)
+    onChange(label)
+    inputRef.current?.focus()
+  }
+  const mention = useMentions({ enabled: mentions, inputRef, value, onChange, canCompact, selectCommand })
+
+  useEffect(() => {
+    if (selected && value !== selected) setSelected(null)
+  }, [value, selected])
 
   // grow with the text, up to the CSS max-height
   useEffect(() => {
@@ -121,11 +132,20 @@ const ChatComposer = ({
     if (!textarea?.style) return
     textarea.style.height = 'auto'
     textarea.style.height = value ? Math.min(textarea.scrollHeight, 200) + 'px' : ''
-  }, [value, inputRef])
+  }, [value, inputRef, command])
 
   const submit = e => {
     e.preventDefault()
-    if (!disabled) onSend(inlineParts(value).map((part, i) => i % 2 ? part : mention.toMessage(part)).join(''))
+    if (!disabled && !command && value.trim() === '/compact') {
+      mention.close()
+      return selectCommand('/compact')
+    }
+    if (!disabled)
+      onSend(
+        inlineParts(value)
+          .map((part, i) => (i % 2 ? part : mention.toMessage(part)))
+          .join('')
+      )
   }
 
   const quoted = (inlineQuotes || attachments?.length) && inlineParts(value).length > 1
@@ -151,33 +171,52 @@ const ChatComposer = ({
           ))}
         </div>
       )}
-      <Input
-        ref={inputRef}
-        rows={quoted ? undefined : 1}
-        placeholder={placeholder}
-        aria-label='Message'
-        value={value}
-        onChange={e => {
-          onChange(e.target.value)
-          rememberCaret()
-          mention.track()
-        }}
-        onSelect={() => {
-          rememberCaret()
-          mention.track()
-        }}
-        onKeyUp={rememberCaret}
-        onPointerUp={rememberCaret}
-        onBlur={mention.close}
-        onPaste={onPaste}
-        onKeyDown={e => {
-          if (e.nativeEvent.isComposing) return
-          if (mention.onKeyDown(e)) return
-          if (e.key === 'Enter' && !e.shiftKey) submit(e)
-        }}
-      />
+      <div className={command ? 'gc-command' : undefined}>
+        <Input
+          readOnly={Boolean(command)}
+          ref={inputRef}
+          rows={quoted ? undefined : 1}
+          placeholder={placeholder}
+          aria-label='Message'
+          value={value}
+          onChange={e => {
+            onChange(e.target.value)
+            rememberCaret()
+            mention.track()
+          }}
+          onSelect={() => {
+            rememberCaret()
+            mention.track()
+          }}
+          onKeyUp={rememberCaret}
+          onPointerUp={rememberCaret}
+          onBlur={mention.close}
+          onPaste={onPaste}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing) return
+            if (command && ['Escape', 'Backspace', 'Delete'].includes(e.key)) {
+              e.preventDefault()
+              selectCommand('')
+              return
+            }
+            if (mention.onKeyDown(e)) return
+            if (e.key === 'Enter' && !e.shiftKey) submit(e)
+          }}
+        />
+        {command && (
+          <button
+            type='button'
+            className='btn ghost s icon'
+            aria-label='Remove command'
+            title='Remove command'
+            onClick={() => selectCommand('')}
+          >
+            <X className='lucide' />
+          </button>
+        )}
+      </div>
       <div className='gc-tools'>
-        {mentions && (
+        {mentions && !command && (
           <button
             type='button'
             className='btn ghost s icon'
@@ -187,7 +226,7 @@ const ChatComposer = ({
             <AtSign className='lucide' />
           </button>
         )}
-        {onPickFiles && (
+        {onPickFiles && !command && (
           <>
             <input
               ref={fileInputRef}
@@ -216,29 +255,17 @@ const ChatComposer = ({
           </button>
         )}
         {tools}
-        {options}
         <span className='sp' />
+        {options}
         {replacesWaitingTurn && (
           <span className='faint sm'>Sending starts a new turn and cancels pending tool calls.</span>
         )}
-        {replacesRunningTurn && (
-          <span className='faint sm'>Sending stops this answer and starts a new one.</span>
-        )}
-        {lastReply && (
-          <ContextMeter
-            lastReply={lastReply}
-            onCompact={
-              canCompact && !value
-                ? () => {
-                    onChange('/compact')
-                    inputRef.current?.focus()
-                  }
-                : undefined
-            }
-          />
-        )}
+        {replacesRunningTurn && <span className='faint sm'>Sending stops this answer and starts a new one.</span>}
+        {lastReply && <ContextMeter lastReply={lastReply} />}
         {replacesRunningTurn || replacesWaitingTurn ? (
-          <button className='btn primary s' disabled={disabled}>Stop and send</button>
+          <button className='btn primary s' disabled={disabled}>
+            Stop and send
+          </button>
         ) : (
           <button className='btn primary s icon gc-send' aria-label='Send' disabled={disabled}>
             <ArrowUp className='lucide' />

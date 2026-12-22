@@ -51,6 +51,15 @@ test('desktop settings select approval modes and folders through the frontend', 
   await expect(page.getByLabel('Working folder')).toHaveValue('/additional');
   await page.reload();
   await expect(page.getByLabel('Approval mode')).toHaveValue('auto');
+  await page.goto(inProject(w, 'agent-home'));
+  const approval = page.getByTitle('How this agent’s commands are approved');
+  await expect(approval).toHaveText('Auto');
+  await approval.click();
+  await page.getByRole('button', { name: /Plan.*no local commands/ }).click();
+  await expect(approval).toHaveText('Plan');
+  await page.getByTitle('The model this agent answers with').click();
+  await expect(page.locator('.pop .gc-option-copy').first()).toBeVisible();
+  await page.goto(inProject(w, 'user-profile'));
   await page.getByLabel('Approval mode').selectOption('plan');
   await expect(page.getByLabel('Approval mode')).toHaveValue('plan');
   await expect(page.getByRole('checkbox', { name: 'Launch Gendox at login' })).not.toBeChecked();

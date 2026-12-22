@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Minimize2 } from 'lucide-react'
 import useActiveScope from 'src/hooks/useActiveScope'
 import { getToken } from 'src/components/agent/useAgent'
 import documentService from 'src/gendox-sdk/documentService'
@@ -15,13 +16,27 @@ import { fileNameOf, tileTypeOf } from 'src/components/knowledge/documentUtils'
  * and the question shows the mention as a link that opens it. Editing a mention's text makes it plain text again.
  */
 
+// The chat API accepts commands only as a complete message.
+const commands = [
+  {
+    key: 'compact',
+    label: '/compact',
+    description: 'Summarize the conversation to free up context',
+    tile: <Minimize2 className='lucide' />
+  }
+]
+
 const SIZE = 6
 // "@" at the start or after a space, then the name typed so far
 const QUERY = /(?:^|\s)@([^@\n]{0,60})$/
 // a sent mention: only links to the app's own pages
 const LINK = /\[(@[^\]\n]+)\]\((\/gendox\/[^\s)]+)\)/g
 
-const labelOf = title => `@${String(title || 'Untitled').replace(/[[\]\n]+/g, ' ').replace(/\s+/g, ' ').trim()}`
+const labelOf = title =>
+  `@${String(title || 'Untitled')
+    .replace(/[[\]\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()}`
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const search = async (organizationId, projectId, query) => {
@@ -62,14 +77,19 @@ const search = async (organizationId, projectId, query) => {
  *   toMessage(text)  the text to send, mentions as links
  *   popup      the picker, shown above the box
  */
-export const useMentions = ({ enabled, inputRef, value, onChange }) => {
+export const useMentions = ({ enabled, inputRef, value, onChange, canCompact, selectCommand }) => {
   const { organizationId, projectId } = useActiveScope()
   const [query, setQuery] = useState(null) // { start, end, text }
   const [found, setFound] = useState(null) // { text, items, error }
   const [active, setActive] = useState(0)
   const picked = useRef([])
   const dismissed = useRef(null)
-  const items = query && found?.text === query.text ? found.items : []
+  const slash = query?.slash
+  const items = slash
+    ? commands.filter(item => item.label.startsWith(query.text))
+    : query && found?.text === query.text
+    ? found.items
+    : []
 
   // a sent or cleared message forgets its mentions
   useEffect(() => {
@@ -80,9 +100,9 @@ export const useMentions = ({ enabled, inputRef, value, onChange }) => {
   }, [value])
 
   useEffect(() => {
-    if (!query || !projectId) return
-    let current = true
     setActive(0)
+    if (!query || slash || !projectId) return
+    let current = true
     const timer = setTimeout(() => {
       search(organizationId, projectId, query.text)
         .then(items => current && setFound({ text: query.text, items }))
@@ -93,13 +113,18 @@ export const useMentions = ({ enabled, inputRef, value, onChange }) => {
       current = false
       clearTimeout(timer)
     }
-  }, [query?.text, organizationId, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [query?.text, slash, organizationId, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const track = () => {
     const input = inputRef.current
-    if (!enabled || !input || input.selectionStart !== input.selectionEnd || dismissed.current === input.value) {
+    if (input?.value !== dismissed.current) dismissed.current = null
+    if (!input || input.readOnly || input.selectionStart !== input.selectionEnd || dismissed.current === input.value) {
       return setQuery(null)
     }
+    if (/^\/[a-z]*$/.test(input.value) && commands.some(item => item.label.startsWith(input.value))) {
+      return setQuery({ slash: true, text: input.value })
+    }
+    if (!enabled) return setQuery(null)
     const before = input.value.slice(0, input.selectionStart)
     const match = before.match(QUERY)
     const start = match ? before.length - match[1].length - 1 : -1
@@ -109,6 +134,13 @@ export const useMentions = ({ enabled, inputRef, value, onChange }) => {
   }
 
   const pick = item => {
+    if (slash) {
+      if (canCompact) {
+        setQuery(null)
+        selectCommand(item.label)
+      }
+      return
+    }
     const label = item.label + ' '
     const next = value.slice(0, query.start) + label + value.slice(query.end)
     const caret = query.start + label.length
@@ -122,7 +154,7 @@ export const useMentions = ({ enabled, inputRef, value, onChange }) => {
   }
 
   const onKeyDown = e => {
-    if (!query || e.nativeEvent.isComposing) return false
+    if (!query || e.nativeEvent.isComposing || (slash && !canCompact && e.key !== 'Escape')) return false
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (items.length) setActive(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length)
     } else if (e.key === 'Escape') {
@@ -157,29 +189,38 @@ export const useMentions = ({ enabled, inputRef, value, onChange }) => {
     if (!mentions.length) return text
     const href = Object.fromEntries(mentions.map(m => [m.label, m.href]))
 
-    return text.replace(new RegExp(mentions.map(m => escape(m.label)).join('|'), 'g'), label => `[${label}](${href[label]})`)
+    return text.replace(
+      new RegExp(mentions.map(m => escape(m.label)).join('|'), 'g'),
+      label => `[${label}](${href[label]})`
+    )
   }
 
   const popup = query && (
-    <div className='pop gc-mentions' role='listbox' aria-label='Tasks and documents'>
-      <div className='h'>Mention a task or document</div>
+    <div className='pop gc-mentions' role='listbox' aria-label={slash ? 'Commands' : 'Tasks and documents'}>
+      <div className='h'>{slash ? 'Commands' : 'Mention a task or document'}</div>
       {items.map((item, index) => (
         <button
           key={item.key}
           type='button'
           role='option'
+          disabled={slash && !canCompact}
           aria-selected={index === active}
-          className={`mi ${index === active ? 'on' : ''}`}
+          className={`mi ${slash ? 'gc-command-option' : ''} ${index === active ? 'on' : ''}`}
           onMouseEnter={() => setActive(index)}
           onMouseDown={e => e.preventDefault()} // keep the caret in the message box
           onClick={() => pick(item)}
         >
           {item.tile}
-          <span className='trunc'>{item.label.slice(1)}</span>
+          <span className='trunc'>{slash ? item.label : item.label.slice(1)}</span>
+          {slash && <span className='muted sm'>{item.description}</span>}
         </button>
       ))}
       <div className='h' role='status'>
-        {found?.text !== query.text
+        {slash
+          ? canCompact
+            ? 'Enter or Tab to select · Esc to close'
+            : 'Requires a completed reply and no attachments'
+          : found?.text !== query.text
           ? 'Searching…'
           : found.error
           ? 'Couldn’t search tasks and documents.'
