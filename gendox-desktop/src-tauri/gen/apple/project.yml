@@ -44,6 +44,8 @@ targets:
         buildPhase: resources
         type: folder
       - path: LaunchScreen.storyboard
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: gendox-desktop_iOS/Info.plist
       properties:
@@ -64,6 +66,8 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         CFBundleShortVersionString: 1.1.0
         CFBundleVersion: "1.1.0"
+        # Only HTTPS and the sign-in's standard hashing, both through Apple's system.
+        ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: Take a photo to attach it to a chat.
         NSMicrophoneUsageDescription: Record a video with sound to attach it to a chat.
     scheme:

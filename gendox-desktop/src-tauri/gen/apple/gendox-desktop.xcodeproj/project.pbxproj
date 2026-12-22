@@ -10,6 +10,7 @@
 		04F2F0DA0FC2697B65F2BDEA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4319E80086986032F10BAD89 /* Assets.xcassets */; };
 		27AC1D4E0D619946DDA06F12 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 338FA1924586A0FECD595ED7 /* QuartzCore.framework */; };
 		33396219453416B7F5340BBE /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B7EF30D095AA5BE480088B96 /* LaunchScreen.storyboard */; };
+		5C1E7A0B94D34F2E8A6B1C02 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5C1E7A0B94D34F2E8A6B1C01 /* PrivacyInfo.xcprivacy */; };
 		77A70BF3B3533C99D7E20D97 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 77D6B43FAFDC785518EE232E /* Security.framework */; };
 		8381DBCBD3B4310F68562805 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 34930EBAFA25661C8B8F9E6D /* libapp.a */; };
 		A4CD711AED63F8BF96A61392 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = 0261B6E39E00FB7A18AD2124 /* main.mm */; };
@@ -48,6 +49,7 @@
 		A92797B400B3337C262D9B1B /* lib.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = lib.rs; sourceTree = "<group>"; };
 		AE3879659706FEC1DBCE021A /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
 		B0BA07FF18CAD992481FFB96 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		5C1E7A0B94D34F2E8A6B1C01 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B7EF30D095AA5BE480088B96 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		BB1FCBEDED2698C1ED7215B3 /* downloads.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = downloads.rs; sourceTree = "<group>"; };
 		BE3297067A76756E98428A6B /* unix.rs */ = {isa = PBXFileReference; lastKnownFileType = text; path = unix.rs; sourceTree = "<group>"; };
@@ -93,6 +95,7 @@
 				8BC97F7BE820202AE7A925DB /* assets */,
 				4319E80086986032F10BAD89 /* Assets.xcassets */,
 				B7EF30D095AA5BE480088B96 /* LaunchScreen.storyboard */,
+				5C1E7A0B94D34F2E8A6B1C01 /* PrivacyInfo.xcprivacy */,
 				3589C3C4FA0FB4590FA9C3B9 /* Externals */,
 				EA564987062E9E18A5734857 /* gendox-desktop_iOS */,
 				921D55463325AC63A4BAE0C1 /* Sources */,
@@ -260,6 +263,7 @@
 			files = (
 				04F2F0DA0FC2697B65F2BDEA /* Assets.xcassets in Resources */,
 				33396219453416B7F5340BBE /* LaunchScreen.storyboard in Resources */,
+				5C1E7A0B94D34F2E8A6B1C02 /* PrivacyInfo.xcprivacy in Resources */,
 				E6F1336AEB4111443A6F83A7 /* assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
