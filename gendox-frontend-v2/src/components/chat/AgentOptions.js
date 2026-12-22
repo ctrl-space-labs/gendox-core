@@ -67,7 +67,7 @@ const AgentOptions = ({ agent, organizationId }) => {
           width={340}
           trigger={({ onClick }) => (
             <button type='button' className='btn ghost s gc-opt' title='How this agent’s commands are approved' onClick={onClick}>
-              {MODES[mode].split(' — ')[0]}
+              <span className='trunc'>{MODES[mode].split(' — ')[0]}</span>
               <ChevronDown className='lucide' />
             </button>
           )}

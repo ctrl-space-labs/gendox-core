@@ -113,7 +113,7 @@ const chatAttachmentsSlice = createSlice({
         const list = listOf(state, keyOf(action))
         list.isUploading = true
         list.items.forEach(i => {
-          if (i.status === 'queued') i.status = 'uploading'
+          if (action.meta.arg.items.some(item => item.id === i.id)) i.status = 'uploading'
         })
       })
       .addCase(uploadQueuedAttachments.fulfilled, (state, action) => {
@@ -129,13 +129,13 @@ const chatAttachmentsSlice = createSlice({
       })
       .addCase(uploadQueuedAttachments.rejected, (state, action) => {
         const list = listOf(state, keyOf(action))
-        list.isUploading = false
         list.items.forEach(i => {
-          if (i.status === 'uploading' || i.status === 'queued') {
+          if (action.meta.arg.items.some(item => item.id === i.id)) {
             i.status = 'failed'
             i.error = action.payload || 'Upload failed'
           }
         })
+        list.isUploading = list.items.some(i => i.status === 'uploading')
       })
       .addCase(deleteUploadedAttachment.pending, (state, action) => {
         const list = listOf(state, keyOf(action))

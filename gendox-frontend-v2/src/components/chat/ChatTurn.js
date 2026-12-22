@@ -18,7 +18,8 @@ import { copyToClipboard } from 'src/utils/copyToClipboard'
 import { toolTitle } from 'src/utils/clientTools/approvalAnswers'
 import Avatar from 'src/components/ui/Avatar'
 import Markdown from 'src/components/chat/Markdown'
-import { MentionText } from 'src/components/chat/mentions'
+import { SentText } from './ChatQuotes'
+import { readQuotes } from './workspace'
 import ChatAttachments from 'src/components/chat/ChatAttachments'
 import ToolCallDetails, { parseToolValue } from 'src/components/tools/ToolCallDetails'
 import ArtifactCard from 'src/components/artifacts/ArtifactCard'
@@ -314,6 +315,12 @@ const ChatTurn = ({
   children
 }) => {
   const { question, items } = turn
+  const { quotes, text } = readQuotes(question?.message || '')
+  const questionContent = (
+    <>
+      <SentText legacy={quotes} text={text} />
+    </>
+  )
   const sentAt = question?.createdAt ? new Date(question.createdAt).toLocaleString() : undefined
   // A turn that ended without an answer: it failed now, or it stopped before (seen after a reload)
   const hasAnswer = items.some(item => item.type === 'answer' && !item.beforeTools && item.message.message?.trim())
@@ -330,7 +337,12 @@ const ChatTurn = ({
           <ChatAttachments attachments={question.attachments} threadId={threadId} token={token} />
           {question.message && question.message.trim() && (
             <div className='bubble' title={sentAt} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-              <MentionText text={question.message} />
+              {question.message.length > 1500 ? (
+                <details>
+                  <summary>Long message · {question.message.length.toLocaleString()} characters</summary>
+                  {questionContent}
+                </details>
+              ) : questionContent}
             </div>
           )}
         </div>

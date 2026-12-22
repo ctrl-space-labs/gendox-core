@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { QuoteActions, ReplyShortcuts, WorkspaceTools } from './WorkspaceTools'
+import { fileReference, inlineQuote, removeReferences } from './workspace'
+import useChatDraft from './useChatDraft'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/router'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
 import { ArrowLeft, ChevronDown, FileUp, History, Plus, SquarePen, X } from 'lucide-react'
@@ -128,6 +131,10 @@ const Chat = ({
   chatSettings,
   placeholder,
   prefill,
+  initialQuote,
+  onAskSeparately,
+  draftId,
+  agentPicker,
   onNewThread,
   onOpenThread,
   onClose,
@@ -157,16 +164,19 @@ const Chat = ({
     shallowEqual
   )
 
-  const [message, setMessage] = useState('')
+
   const [sourcesMessageId, setSourcesMessageId] = useState(null)
   const [openArtifact, setOpenArtifact] = useState(null) // { artifactId, version } in the sheet
   const [artifactTitle, setArtifactTitle] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerSearch, setDrawerSearch] = useState('')
   const [isDragging, setIsDragging] = useState(false)
 
   const scrollRef = useRef(null)
   const visibilityRef = useRef(null)
   const inputRef = useRef(null)
+  // Selecting an answer can reset the browser's textarea selection before Quote is clicked.
+  const lastCaret = useRef(null)
   const dragDepth = useRef(0)
   const attachmentsRef = useRef([])
 
@@ -195,8 +205,14 @@ const Chat = ({
   const isChatting = turns.length > 0 || isBusy
   // Sending while the agent works stops its turn and starts a new one
   const canCompact = Boolean(lastReply) && !isBusy && !followsTurnByPolling && !attachments.length
+  const workspace = Boolean(onAskSeparately && auth.user?.id && organizationId && projectId)
+  const scope = workspace ? [auth.user.id, organizationId, projectId].join('.') : null
+  const draftPrefix = 'gendox.draft.' + scope + '.'
+  const draftKey = workspace ? draftPrefix + (threadId || draftId) : null
+  const { message, setMessage } = useChatDraft(draftKey, draftPrefix + chatKey, initialQuote, attachments)
+  const working = isBusy || followsTurnByPolling
   const canSend =
-    Boolean(agent) && !isDeepThinking && !isUploading && !isDeleting &&
+    Boolean(agent) && !attachments.some(a => a.status === 'failed') && !isDeepThinking && !isUploading && !isDeleting &&
     (message.trim() === '/compact' ? canCompact : message.trim() !== '' || uploadedDocs.length > 0)
 
   // a different thread starts clean
@@ -212,13 +228,17 @@ const Chat = ({
   }, [attachments])
 
   useEffect(() => {
+    if (initialQuote) {
+      requestAnimationFrame(() => inputRef.current?.focus())
+      return
+    }
     if (!prefill) return
-    setMessage(prefill)
+    setMessage(previous => (workspace && previous) || prefill)
     const input = inputRef.current
     if (!input) return
     input.focus()
     input.setSelectionRange(prefill.length, prefill.length)
-  }, [prefill])
+  }, [prefill, initialQuote])
 
   useEffect(() => {
     return () => {
@@ -311,7 +331,7 @@ const Chat = ({
     state => state.toolApprovals.pending.filter(request => request.threadId === threadId).length
   )
   useEffect(() => {
-    if (approvalsWaiting > 0) scrollToEnd()
+    if (approvalsWaiting > 0 && followRef.current) scrollToEnd()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [approvalsWaiting])
 
@@ -328,10 +348,10 @@ const Chat = ({
     return () => observer.disconnect()
   }, [isLoadingMessages, threadId])
 
-  const send = (text, docs) => {
+  function send(text, docs) {
     if (!agent || isDeepThinking) return
     scrollToEnd()
-    dispatch(
+    return dispatch(
       sendMessage({
         user: auth.user,
         currentThread,
@@ -348,38 +368,73 @@ const Chat = ({
   // the composer sends the text with its mentions as links
   const handleSend = (text = message) => {
     if (!canSend) return
-    send(text, uploadedDocs)
+    send(text, uploadedDocs)?.then(result => {
+      if (workspace && sendMessage.rejected.match(result)) {
+        setMessage(current => current || removeReferences(text, attachments.map(item => item.reference)))
+      }
+    })
     setMessage('')
     dispatch(clearAll(chatKey))
   }
 
+  // Restore the selection before another keystroke or file selection can arrive.
+  const pendingCaret = useRef(null)
+  useLayoutEffect(() => {
+    const offset = pendingCaret.current
+    if (offset == null) return
+    pendingCaret.current = null
+    inputRef.current?.focus()
+    inputRef.current?.setSelectionRange(offset, offset)
+    lastCaret.current = { value: message, offset }
+  }, [message])
+
+  const insertInline = text => {
+    const at = lastCaret.current?.value === message ? lastCaret.current.offset : message.length
+    pendingCaret.current = at + text.length
+    setMessage(message.slice(0, at) + text + message.slice(at))
+  }
+
   const addFiles = fileList => {
-    const files = Array.from(fileList || []).map(withUniqueFileName)
+    const files = Array.from(fileList || [])
     if (!files.length || !currentThread) return
 
-    const newItems = files.map(file => {
+    const counts = { image: 0, document: 0 }
+    for (const item of attachments) {
+      const kind = item.isImage ? 'image' : 'document'
+      counts[kind] = Math.max(counts[kind], item.number || 0)
+    }
+    const newItems = files.map(original => {
+      const file = withUniqueFileName(original)
       const isImage = file.type?.startsWith('image/')
+      const number = ++counts[isImage ? 'image' : 'document']
 
       return {
         id: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(16).slice(2)}`,
         file,
         isImage,
+        number,
+        reference: fileReference(original, isImage, number),
         previewUrl: isImage ? URL.createObjectURL(file) : null,
         status: 'queued',
         error: null,
         uploadedDoc: null
       }
     })
+    insertInline(newItems.map(item => item.reference).join(' '))
     dispatch(enqueueFiles({ chatKey, items: newItems }))
-    dispatch(uploadQueuedAttachments({ items: newItems, threadId, organizationId, projectId, token, chatKey }))
+    newItems.forEach(upload)
   }
 
-  const removeAttachment = attachmentId => {
+  const upload = item => {
+    dispatch(uploadQueuedAttachments({ items: [item], threadId, organizationId, projectId, token, chatKey }))
+  }
+
+  const removeAttachment = async attachmentId => {
     const item = attachments.find(a => a.id === attachmentId)
     if (!item) return
 
     if (item.uploadedDoc?.documentId) {
-      dispatch(
+      const result = await dispatch(
         deleteUploadedAttachment({
           attachmentId,
           documentId: item.uploadedDoc.documentId,
@@ -389,9 +444,11 @@ const Chat = ({
           chatKey
         })
       )
+      if (deleteUploadedAttachment.rejected.match(result)) return
     } else {
       dispatch(removeLocalOnly({ chatKey, id: attachmentId }))
     }
+    setMessage(current => removeReferences(current, [item.reference]))
   }
 
   const handlePaste = e => {
@@ -491,8 +548,14 @@ const Chat = ({
   // the drawer belongs to one agent's widget: the organization's other agents keep their conversations to themselves
   const drawerProjectId = currentThread?.projectId || projectId
   const groupedThreads = useMemo(
-    () => groupThreadsByDate((threads || []).filter(thread => !drawerProjectId || thread.agent?.projectId === drawerProjectId)),
-    [threads, drawerProjectId]
+    () => {
+      const query = drawerSearch.trim().toLowerCase()
+      return groupThreadsByDate((threads || []).filter(thread =>
+        (!drawerProjectId || thread.agent?.projectId === drawerProjectId) &&
+        (!query || [thread.threadName, thread.latestMessageValue].some(text => text?.toLowerCase().includes(query)))
+      ))
+    },
+    [threads, drawerProjectId, drawerSearch]
   )
   const lastTurnIndex = turns.length - 1
   const turnActive = isBusy || ACTIVE_COMPLETION_STATUSES.includes(completionStatus)
@@ -502,6 +565,7 @@ const Chat = ({
   const look = chatSettings !== undefined ? chatSettings : agent?.chatSettings
   const agentBranding = look?.branding
   const suggestions = (look?.suggestedQuestions || []).filter(Boolean)
+  const firstName = auth.user?.firstName || auth.user?.name?.trim().split(/\s+/)[0]
   const note = look?.disclaimer || footnote
   const powered = poweredBy && agentBranding !== 'NONE' ? (agentBranding === 'SMALL' ? 'small' : poweredBy) : false
   const { theme, style } = variant === 'widget' ? widgetLook(look) : {}
@@ -527,10 +591,8 @@ const Chat = ({
   ) : isSendingMessage && !streamingAnswer ? (
     <div className='row faint sm'>
       {completionStatus === 'WAITING_FOR_TOOLS'
-        ? 'Waiting for tool results'
-        : agentName
-          ? `Searching ${agentName}’s knowledge`
-          : 'Searching'}
+        ? approvalsWaiting ? 'Needs your approval' : 'Waiting for tool results'
+        : isStreaming || followsTurnByPolling ? 'Working…' : 'Connecting…'}
       <span className='typing'>
         <i />
         <i />
@@ -555,7 +617,7 @@ const Chat = ({
             <b className='trunc' style={{ display: 'block' }}>
               {agentName}
             </b>
-            {agent?.description && (
+            {variant !== 'widget' && agent?.description && (
               <span className='faint sm trunc' style={{ display: 'block' }}>
                 {agent.description}
               </span>
@@ -566,7 +628,10 @@ const Chat = ({
             <button
               className='btn ghost s icon'
               title='Your conversations'
-              onClick={() => setDrawerOpen(open => !open)}
+              onClick={() => {
+                setDrawerSearch('')
+                setDrawerOpen(open => !open)
+              }}
             >
               <History className='lucide' />
             </button>
@@ -600,7 +665,7 @@ const Chat = ({
         <div className='gc-scroll' ref={scrollRef} onScroll={onScroll}>
           {greeting && (
             <div className='gc-greet'>
-              <Avatar name={agentName} seed={agent?.projectId} size='l' />
+              {workspace && agentPicker ? agentPicker : <Avatar name={agentName} seed={agent?.projectId} size='l' />}
               <h1>
                 {look?.welcomeMessage
                   ? look.welcomeMessage
@@ -608,14 +673,22 @@ const Chat = ({
                   ? agentName
                     ? `Hi, I’m ${agentName}`
                     : 'Hi'
-                  : `Good ${greetingTime()}${auth.user?.firstName ? `, ${auth.user.firstName}` : ''}`}
+                  : `Good ${greetingTime()}${firstName ? `, ${firstName}` : ''}`}
               </h1>
-              <p className='muted'>
+              {!agentPicker && <p className='muted'>
                 {variant === 'widget'
                   ? `${agent?.description ? `${agent.description} ` : ''}Ask me anything. I’ll show you where each answer comes from.`
                   : `Ask ${agentName || 'the agent'} anything. It answers from its documents and shows where each answer comes from.`}
-              </p>
+              </p>}
             </div>
+          )}
+          {workspace && (
+            <QuoteActions
+              scroll={scrollRef}
+              content={threadContentRef}
+              ask={onAskSeparately}
+              quote={text => insertInline(inlineQuote(text))}
+            />
           )}
           <div className='gc-thread' ref={threadContentRef}>
             {turns.map((turn, index) => (
@@ -631,7 +704,7 @@ const Chat = ({
                 onOpenArtifact={threadId ? showArtifact : null}
                 latestWidget={latestWidget}
                 onAskArtifactFix={askForChange}
-                onAskAgain={isBusy ? null : text => send(text, [])}
+                onAskAgain={working ? null : text => send(text, [])}
                 onFeedback={handleFeedback}
                 active={index === lastTurnIndex && turnActive}
                 unfinished={index === lastTurnIndex && Boolean(completionStatus) && !turnActive}
@@ -656,7 +729,17 @@ const Chat = ({
             ))}
           </div>
         )}
+        {workspace && (
+          <ReplyShortcuts
+            answer={lastReply}
+            ready={!working && turns.at(-1)?.items.at(-1)?.message === lastReply}
+            draft={message}
+            change={setMessage}
+          />
+        )}
+        {workspace && approvalsWaiting > 0 && <button className='btn s' onClick={scrollToEnd}>Review pending approval</button>}
         <ChatComposer
+          onRetry={upload}
           inputRef={inputRef}
           value={message}
           onChange={setMessage}
@@ -670,7 +753,12 @@ const Chat = ({
           onRemoveAttachment={removeAttachment}
           onFind={isChatting ? () => findRef.current?.open() : null}
           replacesWaitingTurn={completionStatus === 'WAITING_FOR_TOOLS' && canSend}
-          replacesRunningTurn={isBusy && completionStatus !== 'WAITING_FOR_TOOLS' && canSend}
+          replacesRunningTurn={working && completionStatus !== 'WAITING_FOR_TOOLS' && canSend}
+          inlineQuotes={workspace}
+          lastCaret={lastCaret}
+          tools={workspace && (
+            <WorkspaceTools scope={scope} turns={turns} content={threadContentRef} draft={message} change={setMessage} />
+          )}
           options={agentOptions && agent && <AgentOptions agent={agent} organizationId={organizationId} />}
           lastReply={agentOptions && lastReply}
           canCompact={canCompact}
@@ -750,6 +838,17 @@ const Chat = ({
               <Plus className='lucide' />
               New conversation
             </button>
+            <input
+              type='search'
+              className='input'
+              placeholder='Search chats'
+              aria-label='Search chats'
+              value={drawerSearch}
+              onChange={event => setDrawerSearch(event.target.value)}
+            />
+            {drawerSearch && !Object.values(groupedThreads).some(group => group.length) && (
+              <p className='faint sm'>No matching chats</p>
+            )}
             {Object.entries(groupedThreads).map(([label, items]) =>
               items.length === 0 ? null : (
                 <div key={label}>

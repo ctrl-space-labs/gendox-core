@@ -166,6 +166,11 @@ public class CompletionRuntimeContextResolver {
         List<AiTools> availableTools = List.of();
         if (!compact) {
             Channel channel = channelOf(message);
+            if ((channel == Channel.APP || channel == Channel.DESKTOP) && !hasSystemPromptOverride(overrides)) {
+                agentRole += "\n\nWhen asking the user to choose, you may end with a question ending in ? "
+                        + "followed by 2 to 5 short numbered options, one per line (80 characters each at most). "
+                        + "The chat can offer these as editable replies. Never use them for tool approvals.";
+            }
             availableTools = resolveAvailableTools(agent, overrides, agentSkills, clientToolNames(message, overrides));
             availableTools = withWebTools(availableTools, agent, channel, organizationId);
             availableTools = withArtifactToolsIfPlanAllows(availableTools, organizationId);

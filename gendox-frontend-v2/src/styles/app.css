@@ -64,7 +64,7 @@
 
 /* Keep the viewport at its current scale when the phone's text fields take focus. */
 @media (pointer: coarse) {
-  .gc-composer textarea, .gc-find input, .native-server-picker .input { font-size: 16px; }
+  .gc-composer :is(textarea, .gc-inline-input), .gc-find input, .native-server-picker .input { font-size: 16px; }
   .btn.gc-find-open { display: inline-flex; }
 }
 @media (max-width: 900px) {
@@ -80,7 +80,6 @@
     overflow: clip;
   }
   .chat-workspace > .main { min-height: 0; }
-  .chat-workspace .topbar { flex: none; }
   .chat-workspace .sidebar { height: var(--chat-viewport-height, 100dvh); }
   .chat-workspace .dock { flex: 1; height: auto; }
   .chat-workspace .group-b:has(.gc) { overflow: clip; }
@@ -394,3 +393,41 @@ fieldset.lock:disabled .btn { opacity: .5; pointer-events: none; }
 .client-terminal .client-cwd { display: block; color: #8a93a6; }
 .client-path { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .client-pending { position: fixed; inset-inline-end: var(--space-4); inset-block-end: var(--space-4); z-index: 100; width: min(32rem, calc(100vw - 2rem)); max-height: 80vh; overflow: auto; background: var(--surface); box-shadow: var(--pop-shadow); }
+
+.gc-shortcuts, .gc-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.gc-shortcuts {
+  max-height: 25dvh;
+  overflow-y: auto;
+  padding-block: 4px;
+}
+.gc-shortcuts .btn {
+  max-width: 100%;
+  min-height: 36px;
+  height: auto;
+  padding: 8px 14px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gc-templates, .gc-template { display: grid; gap: var(--space-3); min-width: 0; }
+.gc-templates > .btn { justify-self: start; }
+.gc-template { border-top: 1px solid var(--border); padding-top: var(--space-4); }
+.gc-template-actions .ghost { margin-left: auto; }
+@media (pointer: coarse) {
+  .gc-shortcuts .btn, .gc-templates .btn { min-height: 44px; }
+}
+.gc-user details summary { cursor: pointer; }
+
+.recent-chat { display: flex; align-items: center; }
+.recent-chat a { flex: 1; min-width: 0; }
+.recent-chat .recent-menu { flex: none; }
+@media (hover: hover) {
+  .recent-chat:not(:hover):not(:focus-within) .recent-menu { opacity: 0; }
+}
+[data-insert='before'] { box-shadow: inset 0 2px var(--accent); }
+[data-insert='after'] { box-shadow: inset 0 -2px var(--accent); }

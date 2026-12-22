@@ -1,3 +1,5 @@
+import { InlineInput } from './ChatQuotes'
+import { inlineParts } from './workspace'
 import { useEffect, useRef } from 'react'
 import { ArrowUp, AtSign, Paperclip, Search, X } from 'lucide-react'
 import { displayFileName, formatBytes } from 'src/components/chat/chatUtils'
@@ -26,8 +28,16 @@ const ContextMeter = ({ lastReply, onCompact }) => {
       <svg width='18' height='18' viewBox='0 0 20 20' fill='none' strokeWidth='3' aria-hidden='true'>
         <circle cx='10' cy='10' r='8' stroke='var(--border-2)' />
         {percent > 0 && (
-          <circle cx='10' cy='10' r='8' stroke='var(--accent)' strokeLinecap='round' pathLength='100'
-            strokeDasharray={`${Math.min(percent, 100)} 100`} transform='rotate(-90 10 10)' />
+          <circle
+            cx='10'
+            cy='10'
+            r='8'
+            stroke='var(--accent)'
+            strokeLinecap='round'
+            pathLength='100'
+            strokeDasharray={`${Math.min(percent, 100)} 100`}
+            transform='rotate(-90 10 10)'
+          />
         )}
       </svg>
       <span role='tooltip'>
@@ -38,7 +48,7 @@ const ContextMeter = ({ lastReply, onCompact }) => {
   )
 }
 
-const AttachmentTile = ({ attachment, onRemove }) => {
+const AttachmentTile = ({ attachment, onRetry, onRemove }) => {
   const busy = ['queued', 'uploading', 'deleting'].includes(attachment.status)
   const name = displayFileName(attachment.uploadedDoc?.title || attachment.file?.name || 'attachment')
 
@@ -51,7 +61,7 @@ const AttachmentTile = ({ attachment, onRemove }) => {
       )}
       <span style={{ minWidth: 0 }}>
         <span className='trunc' style={{ display: 'block' }}>
-          {name}
+          {attachment.isImage && attachment.number ? 'image' + attachment.number + ' · ' : ''}{name}
         </span>
         <span className='faint sm'>
           {attachment.status === 'failed'
@@ -63,6 +73,11 @@ const AttachmentTile = ({ attachment, onRemove }) => {
             : formatBytes(attachment.file?.size)}
         </span>
       </span>
+      {attachment.status === 'failed' && (
+        <button type='button' className='btn s' onClick={() => onRetry(attachment)}>
+          Retry
+        </button>
+      )}
       <button type='button' className='x' title='Remove' onClick={() => onRemove(attachment.id)}>
         <X className='lucide' />
       </button>
@@ -84,6 +99,7 @@ const ChatComposer = ({
   attachments,
   onPickFiles,
   onRemoveAttachment,
+  onRetry,
   onFind = null,
   replacesWaitingTurn,
   replacesRunningTurn,
@@ -91,6 +107,9 @@ const ChatComposer = ({
   mentions = false,
   lastReply,
   canCompact,
+  inlineQuotes,
+  lastCaret,
+  tools,
   options = null
 }) => {
   const fileInputRef = useRef(null)
@@ -99,14 +118,22 @@ const ChatComposer = ({
   // grow with the text, up to the CSS max-height
   useEffect(() => {
     const textarea = inputRef.current
-    if (!textarea) return
+    if (!textarea?.style) return
     textarea.style.height = 'auto'
     textarea.style.height = value ? Math.min(textarea.scrollHeight, 200) + 'px' : ''
   }, [value, inputRef])
 
   const submit = e => {
     e.preventDefault()
-    if (!disabled) onSend(mention.toMessage(value))
+    if (!disabled) onSend(inlineParts(value).map((part, i) => i % 2 ? part : mention.toMessage(part)).join(''))
+  }
+
+  const quoted = (inlineQuotes || attachments?.length) && inlineParts(value).length > 1
+  const Input = quoted ? InlineInput : 'textarea'
+  const rememberCaret = () => {
+    const input = inputRef.current
+    if (!input || !window.getSelection()?.isCollapsed) return
+    lastCaret.current = { value: input.value, offset: input.selectionStart }
   }
 
   return (
@@ -115,31 +142,48 @@ const ChatComposer = ({
       {attachments && attachments.length > 0 && (
         <div className='gc-files'>
           {attachments.map(attachment => (
-            <AttachmentTile key={attachment.id} attachment={attachment} onRemove={onRemoveAttachment} />
+            <AttachmentTile
+              key={attachment.id}
+              attachment={attachment}
+              onRetry={onRetry}
+              onRemove={onRemoveAttachment}
+            />
           ))}
         </div>
       )}
-      <textarea
+      <Input
         ref={inputRef}
-        rows={1}
+        rows={quoted ? undefined : 1}
         placeholder={placeholder}
         aria-label='Message'
         value={value}
         onChange={e => {
           onChange(e.target.value)
+          rememberCaret()
           mention.track()
         }}
-        onSelect={mention.track}
+        onSelect={() => {
+          rememberCaret()
+          mention.track()
+        }}
+        onKeyUp={rememberCaret}
+        onPointerUp={rememberCaret}
         onBlur={mention.close}
         onPaste={onPaste}
         onKeyDown={e => {
+          if (e.nativeEvent.isComposing) return
           if (mention.onKeyDown(e)) return
           if (e.key === 'Enter' && !e.shiftKey) submit(e)
         }}
       />
       <div className='gc-tools'>
         {mentions && (
-          <button type='button' className='btn ghost s icon' title='Mention a task or document (@)' onClick={mention.start}>
+          <button
+            type='button'
+            className='btn ghost s icon'
+            title='Mention a task or document (@)'
+            onClick={mention.start}
+          >
             <AtSign className='lucide' />
           </button>
         )}
@@ -171,22 +215,35 @@ const ChatComposer = ({
             <Search className='lucide' />
           </button>
         )}
-        <span className='sp' />
-        {replacesWaitingTurn && <span className='faint sm'>Sending starts a new turn and cancels pending tool calls.</span>}
-        {replacesRunningTurn && <span className='faint sm'>Sending stops this answer and starts a new one.</span>}
+        {tools}
         {options}
+        <span className='sp' />
+        {replacesWaitingTurn && (
+          <span className='faint sm'>Sending starts a new turn and cancels pending tool calls.</span>
+        )}
+        {replacesRunningTurn && (
+          <span className='faint sm'>Sending stops this answer and starts a new one.</span>
+        )}
         {lastReply && (
           <ContextMeter
             lastReply={lastReply}
-            onCompact={canCompact && !value ? () => {
-              onChange('/compact')
-              inputRef.current?.focus()
-            } : undefined}
+            onCompact={
+              canCompact && !value
+                ? () => {
+                    onChange('/compact')
+                    inputRef.current?.focus()
+                  }
+                : undefined
+            }
           />
         )}
-        <button className='btn primary s icon gc-send' aria-label='Send' disabled={disabled}>
-          <ArrowUp className='lucide' />
-        </button>
+        {replacesRunningTurn || replacesWaitingTurn ? (
+          <button className='btn primary s' disabled={disabled}>Stop and send</button>
+        ) : (
+          <button className='btn primary s icon gc-send' aria-label='Send' disabled={disabled}>
+            <ArrowUp className='lucide' />
+          </button>
+        )}
       </div>
     </form>
   )

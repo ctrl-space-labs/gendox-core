@@ -538,7 +538,7 @@ pre.code .k { color: var(--accent-text); } pre.code .s { color: var(--warn); }
 .gc-mentions .ftype { width: 22px; height: 22px; border-radius: 6px; }
 .gc-mention { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
 .gc-composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--border-2)); }
-.gc-composer textarea { display: block; width: 100%; min-height: 30px; max-height: 200px; resize: none; border: 0; outline: 0; background: none; font: inherit; font-size: 15px; line-height: 1.5; padding: 4px 4px 2px; color: var(--text); }
+.gc-composer :is(textarea, .gc-inline-input) { display: block; width: 100%; min-height: 30px; max-height: 200px; resize: none; border: 0; outline: 0; background: none; font: inherit; font-size: 15px; line-height: 1.5; padding: 4px 4px 2px; color: var(--text); }
 .gc-composer textarea::placeholder { color: var(--text-3); }
 .gc-tools { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
 .gc-meter { position: relative; flex: none; }
@@ -661,7 +661,7 @@ pre.code .k { color: var(--accent-text); } pre.code .s { color: var(--warn); }
   .gc:not(.chatting) .gc-scroll { flex: 0 1 auto; margin-top: auto; }
   .gc:not(.chatting) .gc-foot { margin-bottom: auto; padding-bottom: 7vh; }
   .gc:not(.chatting) .gc-composer { padding: 14px 10px 10px 14px; }
-  .gc:not(.chatting) .gc-composer textarea { min-height: 52px; }
+  .gc:not(.chatting) .gc-composer :is(textarea, .gc-inline-input) { min-height: 52px; }
   .gc-suggest { order: 3; } .gc-note { order: 4; }
 }
 /* narrow containers (widget, panels): greeting reads like the agent's first message, suggestions sit above the composer */
@@ -672,7 +672,7 @@ pre.code .k { color: var(--accent-text); } pre.code .s { color: var(--warn); }
   .gc-thread { padding: 16px 14px 10px; gap: 24px; }
   .gc-foot { padding: 6px 12px 10px; gap: 8px; }
   .gc-suggest { justify-content: flex-start; }
-  .gc-composer textarea { font-size: 14.5px; }
+  .gc-composer :is(textarea, .gc-inline-input) { font-size: 14.5px; }
   .gc .bubble { max-width: 92%; }
   .gc-sheet-h [data-act=unsheet]:first-child { display: grid; }
   .gc-sheet-h [data-act=unsheet]:last-child { display: none; }

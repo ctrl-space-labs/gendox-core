@@ -43,7 +43,7 @@ test('navigation preserves the thread, shows generating status and recovers the 
   await chat.getByRole('textbox', { name: 'Message', exact: true }).press('Enter')
   await page.waitForURL('**/test-host?resumed=1')
   const resumed = page.frameLocator('#gendox-chat-iframe-id')
-  await expect(resumed.getByText(/Searching|Waiting for your page/).first()).toBeVisible()
+  await expect(resumed.getByText(/Working…|Waiting for tool results/).first()).toBeVisible()
   await expect(resumed.getByText('Answer recovered after navigation.', { exact: true })).toBeVisible({ timeout: 15000 })
   const state = await (await request.get('/__state')).json()
   expect(state.requests).toHaveLength(1)

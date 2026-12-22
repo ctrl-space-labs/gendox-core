@@ -72,6 +72,7 @@ test.describe('V2 conversation regression', { tag: '@p1' }, () => {
         const uploaded = apiResponse(page, 'POST', /\/documents\/upload-single$/);
         await page.locator('form').filter({ has: page.getByRole('textbox', { name: 'Message', exact: true }) }).locator('input[type=file]').setInputFiles(textFile);
         await expectOk(await uploaded);
+        await expect(page.locator('form .gc-file:not(.loading)').filter({ hasText: 'least-squares' })).toBeVisible();
         await send(page, 'Read the attached text', 2);
         await page.reload();
         const attachment = page.getByRole('button', { name: /least-squares/ }).first();
@@ -102,12 +103,24 @@ test.describe('V2 conversation regression', { tag: '@p1' }, () => {
         await openChat(page, w, answer.threadId);
         await expect(mockAnswer(page)).toBeVisible();
         const picker = page.locator('form').filter({ has: page.getByRole('textbox', { name: 'Message', exact: true }) }).locator('input[type=file]');
+        const input = page.getByRole('textbox', { name: 'Message', exact: true });
+        await input.fill('Compare  please');
+        await input.press('Home');
+        await input.press('End');
+        for (let i = 0; i < 7; i++) await input.press('ArrowLeft');
         for (const file of [textFile, { name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') }]) {
             const uploaded = apiResponse(page, 'POST', /\/documents\/upload-single$/);
             await picker.setInputFiles(file);
             await expectOk(await uploaded);
         }
-        await send(page, 'Look at both files', 2);
+        const refs = input.locator('.gc-file-ref');
+        await expect(refs).toHaveText([/least-squares/, 'image1']);
+        await expect(refs.first()).toHaveAttribute('contenteditable', 'false');
+        await expect(input).toHaveText(/Compare .*image1 please/);
+        await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+        await input.press('Enter');
+        await expect(mockAnswer(page)).toHaveCount(2);
+        await expect(page.locator('.bubble .gc-file-ref')).toHaveCount(2);
         const image = page.getByRole('main').getByRole('img', { name: /dot/ });
         await page.reload();
         await expect(image).toBeVisible();
