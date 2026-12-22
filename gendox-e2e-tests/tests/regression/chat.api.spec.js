@@ -141,3 +141,30 @@ test.describe('Chat uploads', { tag: '@p1' }, () => {
         expect((await other.json()).errorCode).toBe('DOCUMENT_NOT_IN_PROJECT');
     });
 });
+
+test('conversation order uses exact decimals and the signed-in membership before pagination', async ({ api, workspace: w }) => {
+    const first = await complete(api, w, 'A conversation to pin');
+    const second = await complete(api, w, 'A newer conversation');
+    const path = id => `/threads/${id}/preference`;
+    const list = async () => (await json(await call(api, w, 'get',
+        `/threads?projectIdIn=${w.projectId}&size=1&sort=conversationOrder,desc`))).content[0];
+    const put = async (id, status, sortRank) => json(await call(api, w, 'put', path(id), { status, sortRank }));
+    const rank = '9.5000000000000000000000000000000000000001';
+    await put(first.threadId, 'ACTIVE', rank);
+    await put(second.threadId, 'ACTIVE', '9.5');
+    const top = await list();
+    expect(top.id).toBe(first.threadId);
+    expect(top.preference).toEqual({ status: 'ACTIVE', sortRank: rank });
+    for (const member of top.chatThreadMembers) {
+        expect(member).not.toHaveProperty('sortRank');
+        expect(member).not.toHaveProperty('conversationStatus');
+    }
+    await put(second.threadId, 'PINNED', '1');
+    expect((await list()).id).toBe(second.threadId);
+    await put(second.threadId, 'SETTLED', null);
+    expect((await list()).id).toBe(first.threadId);
+    const outsider = await tokenFor(api, 'outsider');
+    const denied = await call(api, w, 'put', path(first.threadId), { status: 'SETTLED' }, outsider);
+    expect([403, 404]).toContain(denied.status());
+    expect((await list()).preference.sortRank).toBe(rank);
+});

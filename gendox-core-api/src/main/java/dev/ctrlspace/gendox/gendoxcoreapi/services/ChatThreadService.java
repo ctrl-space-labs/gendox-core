@@ -18,6 +18,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
+import java.math.BigDecimal;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.ConversationPreference;
 import java.util.UUID;
 
 @Service
@@ -57,11 +59,19 @@ public class ChatThreadService {
                 .orElseThrow(() -> new GendoxException("CHAT_THREAD_NOT_FOUND", "Chat Thread not found with id: " + id, HttpStatus.NOT_FOUND));
     }
 
-    public Page<ChatThreadLastMessageDTO> getAllChatThreads(ChatThreadCriteria criteria, Pageable pageable) throws GendoxException {
+    public Page<ChatThreadLastMessageDTO> getAllChatThreads(ChatThreadCriteria criteria, Pageable pageable, UUID viewerId) throws GendoxException {
         if (pageable == null) {
             throw new GendoxException("Pageable cannot be null", "pageable.null", HttpStatus.BAD_REQUEST);
         }
-        return chatThreadRepository.findAllThreads(ChatThreadPredicates.build(criteria), pageable);
+        return chatThreadRepository.findAllThreads(ChatThreadPredicates.build(criteria), pageable, viewerId);
+    }
+
+    @Transactional
+    public ConversationPreference organize(UUID threadId, UUID userId, ConversationPreference preference) throws GendoxException {
+        var member = chatThreadMemberRepository.findByChatThread_IdAndUserId(threadId, userId)
+                .orElseThrow(() -> new GendoxException("CHAT_THREAD_NOT_FOUND", "Conversation not found", HttpStatus.NOT_FOUND));
+        member.organize(preference.status(), preference.sortRank() == null ? null : new BigDecimal(preference.sortRank()));
+        return ConversationPreference.of(member.getConversationStatus(), member.getSortRank());
 
     }
 

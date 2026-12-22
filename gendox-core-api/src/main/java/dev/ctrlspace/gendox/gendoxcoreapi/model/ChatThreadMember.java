@@ -9,7 +9,8 @@ import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-import java.sql.Timestamp;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -18,6 +19,26 @@ import java.util.UUID;
 @EntityListeners(AuditingEntityListener.class)
 @Table(name = "chat_thread_member", schema = "gendox_core")
 public class ChatThreadMember {
+    public enum ConversationStatus { ACTIVE, PINNED, SETTLED }
+
+    // Member lists are shared. Only expose these through the caller's preference DTO.
+    @JsonIgnore
+    @Enumerated(EnumType.STRING)
+    @Column(name = "conversation_status", nullable = false)
+    private ConversationStatus conversationStatus = ConversationStatus.ACTIVE;
+
+    @JsonIgnore
+    @Column(name = "sort_rank", columnDefinition = "numeric")
+    private BigDecimal sortRank;
+
+    public ConversationStatus getConversationStatus() { return conversationStatus; }
+    public BigDecimal getSortRank() { return sortRank; }
+
+    public void organize(ConversationStatus status, BigDecimal rank) {
+        conversationStatus = status;
+        sortRank = status == ConversationStatus.SETTLED ? null : rank;
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id")

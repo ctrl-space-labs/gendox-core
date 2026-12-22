@@ -8,7 +8,11 @@ import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.PathBuilder;
-import com.querydsl.jpa.JPAExpressions;
+import com.querydsl.core.types.dsl.CaseBuilder;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.QChatThreadMember;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.ChatThreadMember.ConversationStatus;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.ConversationPreference;
+import java.math.BigDecimal;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.ChatThread;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Message;
@@ -55,28 +59,59 @@ public class ChatThreadRepositoryCustomImpl implements ChatThreadRepositoryCusto
      * @return
      */
     @Override
-    public Page<ChatThreadLastMessageDTO> findAllThreads(Predicate criteriaPredicate, Pageable pageable) {
+    public Page<ChatThreadLastMessageDTO> findAllThreads(Predicate criteriaPredicate, Pageable pageable, UUID viewerId) {
         QChatThread qChatThread = QChatThread.chatThread;
         QMessage qMessage = QMessage.message;
 
-        // Step 1: Fetch thread IDs with pagination and sorting
-        List<UUID> threadIds = queryFactory
-                .select(qChatThread.id)
-                .from(qChatThread)
+        // Apply the viewer's order before taking a page, including pins older than the newest 100 chats.
+        var member = new QChatThreadMember("viewer");
+        var query = queryFactory.from(qChatThread)
                 .leftJoin(qMessage).on(qMessage.threadId.eq(qChatThread.id))
                 .where(criteriaPredicate)
                 .groupBy(qChatThread.id)
-                .orderBy(buildOrderSpecifiers(pageable, qChatThread, qMessage))
                 .offset(pageable.getOffset())
-                .limit(pageable.getPageSize())
-                .fetch();
+                .limit(pageable.getPageSize());
+
+        var preferences = new java.util.HashMap<UUID, ConversationPreference>();
+        List<UUID> threadIds;
+        boolean ordered = pageable.getSort().getOrderFor("conversationOrder") != null;
+        if (viewerId != null) {
+            query.join(qChatThread.chatThreadMembers, member).on(member.userId.eq(viewerId))
+                    .groupBy(member.conversationStatus, member.sortRank);
+        }
+        if (ordered && viewerId != null) {
+            var section = new CaseBuilder()
+                    .when(member.conversationStatus.eq(ConversationStatus.PINNED)).then(0)
+                    .when(member.conversationStatus.eq(ConversationStatus.SETTLED)).then(2)
+                    .otherwise(1);
+            var position = Expressions.numberTemplate(BigDecimal.class,
+                    "coalesce({0}, cast(extract(epoch from max({1})) as bigdecimal) * 1000)",
+                    member.sortRank, qMessage.createdAt);
+            query.orderBy(section.asc(), position.desc(), qChatThread.id.desc());
+        } else if (ordered) {
+            query.orderBy(qMessage.createdAt.max().desc());
+        } else {
+            query.orderBy(buildOrderSpecifiers(pageable, qChatThread, qMessage));
+        }
+
+        if (viewerId == null) {
+            threadIds = query.select(qChatThread.id).fetch();
+        } else {
+            var page = query.select(qChatThread.id, member.conversationStatus, member.sortRank).fetch();
+            threadIds = page.stream().map(row -> row.get(qChatThread.id)).toList();
+            for (var row : page) {
+                preferences.put(row.get(qChatThread.id), ConversationPreference.of(
+                        row.get(member.conversationStatus), row.get(member.sortRank)));
+            }
+        }
 
         if (threadIds.isEmpty()) {
             return new PageImpl<>(List.of(), pageable, 0);
         }
 
         // Step 2: Fetch full thread details with members using EntityGraph
-        List<ChatThread> threads = chatThreadRepository.findByIdIn(threadIds);
+        Map<UUID, ChatThread> threads = chatThreadRepository.findByIdIn(threadIds).stream()
+                .collect(Collectors.toMap(ChatThread::getId, thread -> thread));
 
         // Step 3: Fetch the latest message for each thread
         List<Message> latestMessages = messageRepository.findLatestMessagesForThreads(threadIds);
@@ -88,7 +123,7 @@ public class ChatThreadRepositoryCustomImpl implements ChatThreadRepositoryCusto
                 .collect(Collectors.toMap(message -> message.getThreadId(), message -> message));
 
         // Step 4: Combine data into DTOs
-        List<ChatThreadLastMessageDTO> dtos = threads.stream().map(thread -> {
+        List<ChatThreadLastMessageDTO> dtos = threadIds.stream().map(threads::get).filter(java.util.Objects::nonNull).map(thread -> {
             Message latestMessage = latestMessageMap.get(thread.getId());
             return new ChatThreadLastMessageDTO(
                     thread.getId(),
@@ -102,7 +137,8 @@ public class ChatThreadRepositoryCustomImpl implements ChatThreadRepositoryCusto
                     thread.getChatThreadMembers(),
                     thread.getPublicThread(),
                     latestMessage != null ? latestMessage.getValue() : null,
-                    latestMessage != null ? latestMessage.getCreatedAt() : null
+                    latestMessage != null ? latestMessage.getCreatedAt() : null,
+                    preferences.get(thread.getId())
             );
         }).collect(Collectors.toList());
 

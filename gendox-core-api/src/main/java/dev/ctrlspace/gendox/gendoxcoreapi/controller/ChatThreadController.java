@@ -78,7 +78,15 @@ public class ChatThreadController {
         if (pageable.getPageSize() > 100) {
             throw new GendoxException("MAX_PAGE_SIZE_EXCEED", "Page size can't be more than 100", HttpStatus.BAD_REQUEST);
         }
-        return chatThreadService.getAllChatThreads(criteria, pageable);
+        UUID viewerId = authentication instanceof GendoxAuthenticationToken ? securityUtils.getUserId() : null;
+        return chatThreadService.getAllChatThreads(criteria, pageable, viewerId);
+    }
+
+    @PreAuthorize("isAuthenticated() && @securityUtils.hasAuthority('OP_READ_DOCUMENT', 'getRequestedThreadIdFromPathVariable') && @securityUtils.hasThreadMemberAccess(#threadId)")
+    @PutMapping("threads/{threadId}/preference")
+    public ConversationPreference organize(@PathVariable UUID threadId,
+                                             @Valid @RequestBody ConversationPreference preference) throws GendoxException {
+        return chatThreadService.organize(threadId, securityUtils.getUserId(), preference);
     }
 
     @PreAuthorize("(@securityUtils.hasAuthority('OP_READ_DOCUMENT', 'getRequestedThreadIdFromPathVariable') && @securityUtils.hasThreadMemberAccess(#threadId)) " +

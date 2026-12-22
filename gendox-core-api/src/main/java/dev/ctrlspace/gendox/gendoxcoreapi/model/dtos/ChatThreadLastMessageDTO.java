@@ -28,5 +28,6 @@ public class ChatThreadLastMessageDTO {
         private Boolean publicThread;
         private String latestMessageValue;
         private Instant latestMessageCreatedAt;
+        private ConversationPreference preference;
 
 }
