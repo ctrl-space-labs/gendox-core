@@ -64,7 +64,7 @@ export default {
   postSearchModel: (projectId, size, page) => `${url}messages/search?projectId=${projectId}&page=${page}&size=${size}`,
 
   getThreadsByCriteria: (projectIdIn, threadIdIn) => {
-    let urlWithParams = `${url}threads?size=100&sort=latestMessage,desc&minMessages=2`
+    let urlWithParams = `${url}threads?size=100&sort=conversationOrder,desc&minMessages=2`
 
     if (projectIdIn?.length > 0) {
       const projectIds = projectIdIn.join(',')
@@ -78,6 +78,8 @@ export default {
 
     return urlWithParams
   },
+
+  threadPreference: id => `${url}threads/${id}/preference`,
 
   getThreadMessagesByCriteria: (threadId, page = 0, size = 10, sort = 'createdAt,desc') =>
     `${url}threads/${threadId}/messages?page=${page}&size=${size}&sort=${sort}`,

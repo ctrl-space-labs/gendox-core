@@ -54,6 +54,7 @@ const EMPTY_SESSION = Object.freeze(emptySession())
 // the threads and agents are shared by every chat
 const initialChatState = {
   threads: null,
+  nextThreadPage: null,
   agents: null,
   isLoadingAgentsAndThreads: null,
   // the organization the threads are loading for, and the latest request's id: only its answer is kept
@@ -123,7 +124,7 @@ export const fetchAgents = createAsyncThunk(
  */
 export const fetchThreads = createAsyncThunk(
   'gendoxChat/fetchThreads',
-  async ({ organizationId, token }, { getState, dispatch, rejectWithValue }) => {
+  async ({ organizationId, token, page = 0 }, { getState, dispatch, rejectWithValue }) => {
     try {
       // 1. Get the organization's agents from the Redux state, or load them. The ones just loaded are used as
       // returned: the store may meanwhile hold another organization's, from an answer that arrived late.
@@ -137,7 +138,7 @@ export const fetchThreads = createAsyncThunk(
       const projectIds = agents.map(agent => agent.projectId)
       if (projectIds.length === 0) {
         // No projects means no threads to fetch.
-        return []
+        return { entries: [], nextPage: null }
       }
 
       // 3. For unauthenticated users, check for local thread IDs.
@@ -148,16 +149,10 @@ export const fetchThreads = createAsyncThunk(
       }
 
       // 4. Fetch threads based on the project IDs.
-      const threadsResponse = await chatThreadService.getThreadsByCriteria(projectIds, localThreadIds, token)
-      const threads = threadsResponse.data.content
-
-      // 5. Transform threads into UI-friendly thread entries using the agents.
-      const threadEntries = threads.map(thread => chatConverter.gendoxThreadToThreadEntry(thread, agents))
-
-      // 6. Sort the thread entries (for example, by last message time descending).
-      threadEntries.sort((a, b) => new Date(b.latestMessageCreatedAt) - new Date(a.latestMessageCreatedAt))
-
-      return threadEntries
+      const { data } = await chatThreadService.getThreadsByCriteria(projectIds, localThreadIds, token, page)
+      const entries = data.content.map(thread => chatConverter.gendoxThreadToThreadEntry(thread, agents))
+      const totalPages = data.totalPages ?? data.page?.totalPages ?? 1
+      return { entries, nextPage: page + 1 < totalPages ? page + 1 : null }
     } catch (error) {
       console.error('Failed to fetch threads:', error)
       return rejectWithValue(error.message)
@@ -169,6 +164,14 @@ export const fetchThreads = createAsyncThunk(
   {
     condition: ({ organizationId, force }, { getState }) =>
       force || getState().gendoxChat.loadingThreadsFor !== organizationId
+  }
+)
+
+export const saveConversationPreference = createAsyncThunk(
+  'gendoxChat/saveConversationPreference',
+  async ({ threadId, preference, token }) => {
+    const response = await chatThreadService.savePreference(threadId, preference, token)
+    return response.data
   }
 )
 
@@ -661,9 +664,20 @@ const gendoxChatSlice = createSlice({
       state.agents = action.payload
       state.agentsFor = action.meta.arg.organizationId
     })
+    builder.addCase(saveConversationPreference.fulfilled, (state, action) => {
+      const row = state.threads?.find(t => t.threadId === action.meta.arg.threadId)
+      if (row) Object.assign(row, action.payload)
+    })
     builder.addCase(fetchThreads.fulfilled, (state, action) => {
       if (action.meta.requestId !== state.latestThreadsRequest) return
-      state.threads = action.payload
+      const { entries, nextPage } = action.payload
+      if (action.meta.arg.page && state.threads) {
+        const known = new Set(state.threads.map(t => t.threadId))
+        state.threads.push(...entries.filter(t => !known.has(t.threadId)))
+      } else {
+        state.threads = entries
+      }
+      state.nextThreadPage = nextPage
       state.isLoadingAgentsAndThreads = false
       state.loadingThreadsFor = null
     })

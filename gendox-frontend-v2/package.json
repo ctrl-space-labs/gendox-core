@@ -30,6 +30,7 @@
     "@monaco-editor/react": "4.7.0",
     "@reduxjs/toolkit": "^2.5.0",
     "axios": "^1.7.9",
+    "bignumber.js": "^9.0.0",
     "date-fns": "^4.1.0",
     "diff": "8.0.3",
     "html2canvas": "1.4.1",

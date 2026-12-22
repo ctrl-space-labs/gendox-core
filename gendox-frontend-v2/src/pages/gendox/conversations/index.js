@@ -1,3 +1,4 @@
+import useConversationList from 'src/components/chat/useConversationList'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -25,14 +26,14 @@ const formatWhen = value => {
     : date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-// The user's own conversations with every agent of the organization, newest first.
+// The user's own conversations with every agent of the organization.
 const ConversationsPage = () => {
   const dispatch = useDispatch()
   const router = useRouter()
   const { user } = useAuth()
   const { organization, organizationId, href } = useActiveScope()
 
-  const { agents, threads, isLoadingAgentsAndThreads } = useSelector(state => state.gendoxChat)
+  const { agents, threads, nextThreadPage, isLoadingAgentsAndThreads } = useSelector(state => state.gendoxChat)
   const [filter, setFilter] = useState('')
   const [agentFilter, setAgentFilter] = useState('')
 
@@ -42,20 +43,22 @@ const ConversationsPage = () => {
     dispatch(fetchThreads({ organizationId, token }))
   }, [dispatch, organizationId, user])
 
+  const [view, setView] = useState('active')
+  const { rows: ordered, pending, prefs, menu, drag } = useConversationList(threads, view)
   const rows = useMemo(() => {
     const query = filter.trim().toLowerCase()
 
-    return (threads || []).filter(
+    return ordered.filter(
       thread =>
         `${thread.threadName || ''} ${thread.latestMessageValue || ''}`.toLowerCase().includes(query) &&
         (!agentFilter || thread.agent?.projectId === agentFilter)
     )
-  }, [threads, filter, agentFilter])
+  }, [ordered, filter, agentFilter])
 
   const threadHref = thread =>
     `${href('/gendox/agent-home', { projectId: thread.agent?.projectId })}#/chat/${thread.threadId}`
 
-  const isFiltering = Boolean(filter.trim() || agentFilter)
+  const isFiltering = Boolean(filter.trim() || agentFilter || view !== 'active')
   const isLoading = !threads && isLoadingAgentsAndThreads !== false
 
   return (
@@ -63,7 +66,10 @@ const ConversationsPage = () => {
       <div className='page-h'>
         <div>
           <h1>Conversations</h1>
-          <p>Your chats with every agent{organization ? ` in ${organization.name}` : ''}, newest first.</p>
+          <p>
+            Your chats with every agent{organization ? ` in ${organization.name}` : ''}. Drag to reorder within pinned
+            or active chats.
+          </p>
         </div>
         <div className='actions'>
           <Link className='btn primary' href={`${href('/gendox/agent-home')}#/chat/new`}>
@@ -75,6 +81,18 @@ const ConversationsPage = () => {
 
       <div className='card'>
         <div className='toolbar'>
+          <select
+            className='input'
+            aria-label='Conversation status'
+            style={{ width: 160 }}
+            value={view}
+            onChange={e => setView(e.target.value)}
+          >
+            <option value='active'>Active</option>
+            <option value='needs'>Needs you ({(threads || []).filter(t => pending.has(t.threadId)).length})</option>
+            <option value='done'>Settled</option>
+            <option value='all'>All chats</option>
+          </select>
           <label className='search' style={{ flex: 1 }}>
             <Search className='lucide' />
             <input
@@ -119,9 +137,7 @@ const ConversationsPage = () => {
             icon={<MessagesSquare className='lucide' />}
             title='No conversations'
             text={
-              isFiltering
-                ? 'Nothing matches this filter.'
-                : 'Start a chat with any agent and it will show up here.'
+              isFiltering ? 'Nothing matches this filter.' : 'Start a chat with any agent and it will show up here.'
             }
             action={
               <Link className='btn primary' href={`${href('/gendox/agent-home')}#/chat/new`}>
@@ -142,10 +158,15 @@ const ConversationsPage = () => {
               </thead>
               <tbody>
                 {rows.map(thread => (
-                  <tr key={thread.threadId} onClick={() => router.push(threadHref(thread))}>
+                  <tr {...drag(thread)} key={thread.threadId} onClick={() => router.push(threadHref(thread))}>
                     <td>
                       <div style={{ maxWidth: 420, minWidth: 0 }}>
                         <div className='trunc' style={{ fontWeight: 500 }}>
+                          {pending.has(thread.threadId)
+                            ? 'Needs approval · '
+                            : prefs[thread.threadId] === 'pinned'
+                            ? 'Pinned · '
+                            : ''}
                           {thread.threadName}
                         </div>
                         <div className='faint sm trunc'>{toPlainPreview(thread.latestMessageValue)}</div>
@@ -160,14 +181,30 @@ const ConversationsPage = () => {
                       )}
                     </td>
                     <td className='muted sm'>{formatWhen(thread.latestMessageCreatedAt)}</td>
-                    <td style={{ textAlign: 'right' }} onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
-                      <ThreadMenu thread={thread} openHref={threadHref(thread)} className='' />
+                    <td
+                      style={{ textAlign: 'right' }}
+                      onClick={e => e.stopPropagation()}
+                      onKeyDown={e => e.stopPropagation()}
+                    >
+                      <ThreadMenu thread={thread} {...menu(thread)} openHref={threadHref(thread)} className='' />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+        {nextThreadPage != null && (
+          <button
+            className='btn ghost'
+            disabled={isLoadingAgentsAndThreads}
+            onClick={() => {
+              const token = window.localStorage.getItem(localStorageConstants.accessTokenKey)
+              dispatch(fetchThreads({ organizationId, token, page: nextThreadPage }))
+            }}
+          >
+            {isLoadingAgentsAndThreads ? 'Loading…' : 'Load more conversations'}
+          </button>
         )}
       </div>
     </main>

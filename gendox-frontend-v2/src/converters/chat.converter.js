@@ -53,6 +53,8 @@ const gendoxThreadToThreadEntry = (thread, agents) => {
     id: thread.id,
     threadId: thread.id,
     threadName: thread.name,
+    status: thread.preference?.status || 'ACTIVE',
+    sortRank: thread.preference?.sortRank,
     threadCreatedAt: thread.createdAt,
     latestMessageValue: thread.latestMessageValue,
     latestMessageCreatedAt: thread.latestMessageCreatedAt

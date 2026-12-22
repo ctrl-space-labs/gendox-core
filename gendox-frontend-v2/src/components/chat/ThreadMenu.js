@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { useDispatch } from 'react-redux'
 import toast from 'react-hot-toast'
-import { Ellipsis, MessageSquareText, Pencil, Trash2 } from 'lucide-react'
+import { Ellipsis, MessageSquare, PanelRight, Pencil, Trash2 } from 'lucide-react'
 import chatThreadService from 'src/gendox-sdk/chatThreadService'
 import { fetchThreads } from 'src/store/chat/gendoxChat'
 import { getErrorMessage } from 'src/utils/errorHandler'
@@ -17,7 +17,17 @@ import ConfirmDialog from 'src/components/ui/ConfirmDialog'
  * @param openHref - when given, the menu starts with "Open"
  * @param onDeleted - called after the conversation is deleted
  */
-const ThreadMenu = ({ thread, openHref, onDeleted, className = 'menu-x' }) => {
+const ThreadMenu = ({
+  thread,
+  status,
+  onMark,
+  onUp,
+  onDown,
+  openHref,
+  onOpenBeside,
+  onDeleted,
+  className = 'menu-x'
+}) => {
   const dispatch = useDispatch()
   const router = useRouter()
   const { organizationId } = router.query
@@ -71,7 +81,7 @@ const ThreadMenu = ({ thread, openHref, onDeleted, className = 'menu-x' }) => {
         trigger={({ onClick }) => (
           <button
             className={`btn ghost s icon ${className}`}
-            title='Rename or delete'
+            title='Conversation options'
             onClick={e => {
               e.preventDefault()
               e.stopPropagation()
@@ -82,9 +92,34 @@ const ThreadMenu = ({ thread, openHref, onDeleted, className = 'menu-x' }) => {
           </button>
         )}
       >
+        {onOpenBeside && (
+          <button className='mi open-beside' data-close-menu onClick={onOpenBeside}>
+            <PanelRight className='lucide' /> Open on the right
+          </button>
+        )}
+        {onMark && (
+          <>
+            <button className='mi' data-close-menu onClick={() => onMark(status === 'pinned' ? null : 'pinned')}>
+              {status === 'pinned' ? 'Unpin' : 'Pin'}
+            </button>
+            <button className='mi' data-close-menu onClick={() => onMark(status === 'done' ? null : 'done')}>
+              {status === 'done' ? 'Reopen' : 'Settle'}
+            </button>
+          </>
+        )}
+        {onUp && (
+          <button className='mi' data-close-menu onClick={onUp}>
+            Move up
+          </button>
+        )}
+        {onDown && (
+          <button className='mi' data-close-menu onClick={onDown}>
+            Move down
+          </button>
+        )}
         {openHref && (
           <Link className='mi' href={openHref}>
-            <MessageSquareText className='lucide' />
+            <MessageSquare className='lucide' />
             Open
           </Link>
         )}
@@ -133,7 +168,9 @@ const ThreadMenu = ({ thread, openHref, onDeleted, className = 'menu-x' }) => {
         onClose={() => setDeleteOpen(false)}
         onConfirm={handleDelete}
         title='Delete this conversation?'
-        text={`“${thread.threadName || 'This conversation'}” and its messages will be deleted for you. This can’t be undone.`}
+        text={`“${
+          thread.threadName || 'This conversation'
+        }” and its messages will be deleted for you. This can’t be undone.`}
       />
     </>
   )

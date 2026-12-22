@@ -11,14 +11,18 @@ const getThreadMessagesByCriteria = async (chatThreadId, token) => {
   return axios.get(apiRequests.getThreadMessagesByCriteria(chatThreadId, 0, 100), { headers })
 }
 
-const getThreadsByCriteria = async (projectIdIn, threadIdIn, token) => {
+const getThreadsByCriteria = async (projectIdIn, threadIdIn, token, page = 0) => {
   let headers = {
     'Content-Type': 'application/json'
   }
   if (token) {
     headers.Authorization = 'Bearer ' + token
   }
-  return axios.get(apiRequests.getThreadsByCriteria(projectIdIn, threadIdIn), { headers })
+  return axios.get(apiRequests.getThreadsByCriteria(projectIdIn, threadIdIn), { headers, params: { page } })
+}
+
+const savePreference = (threadId, preference, token) => {
+  return axios.put(apiRequests.threadPreference(threadId), preference, { headers: { Authorization: 'Bearer ' + token } })
 }
 
 /**
@@ -114,5 +118,6 @@ export default {
   updateMessage,
   getMessageAttachmentsBatch,
   updateChatThread,
+  savePreference,
   deleteChatThread
 }
