@@ -5,8 +5,9 @@
 - **By hand, for a branch:** unsigned test builds of the desktop app and the CLI for every platform in
   `targets.json`, kept for five days. Actions > Desktop and CLI builds > Run workflow, or
   `gh workflow run desktop-build.yml --ref <branch>`.
-- **By a version tag:** the platforms marked `release` in `targets.json`, on a draft GitHub release. The Mac app
-  and CLI are signed and notarized. Windows joins when its signing is ready (#587).
+- **By a version tag:** the platforms marked `release` in `targets.json`, on a draft GitHub release. Only the Mac
+  is marked for now: its app and CLI are signed and notarized. Linux joins when the Mac release works, Windows when
+  its signing is ready (#587). To add one, set its `release` to `true`.
 
 ## Releasing
 

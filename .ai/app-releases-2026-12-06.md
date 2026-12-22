@@ -3,10 +3,10 @@
 Decided on 2026-12-05; revised on 2026-12-06 to add tag protection and a verified CLI install, and on 2026-12-22 for the
 first release.
 
-**Status (2026-12-22):** the first step is written, not run on GitHub yet. A version tag builds the Mac and Linux desktop
-apps and the CLI for both, signs and notarizes the Mac files, and drafts the GitHub release with `SHA256SUMS` and
+**Status (2026-12-22):** the first step is written, not run on GitHub yet. A version tag builds the Mac desktop app
+and CLI, signs and notarizes them, and drafts the GitHub release with `SHA256SUMS` and
 attestations. `gendox-desktop/ci/README.md` says how to release. The first version is `v1.1.0-alpha.1`. **Not built
-yet:** Windows (waits for signing), the updater and `latest.json`, `gendox update`, the install scripts,
+yet:** Linux (written, switched on when the Mac release works), Windows (waits for signing), the updater and `latest.json`, `gendox update`, the install scripts,
 `dl.gendox.dev` and the package managers. Testers of the first alpha install the next version by hand.
 
 This replaces the [plan as first written](app-releases-2026-12-05.md), which is kept unchanged. Ticket: #614 (CLIENT-2j),
@@ -28,8 +28,8 @@ app version apart from the server's, and "a public download location".
 - **GitHub Releases of this repository hold the files.** `dl.gendox.dev` only redirects to them. No other storage, no
   Worker, no version file to maintain.
 - **One ticket for every OS** (#614); the per-OS tickets keep signing and testing.
-- **The first alpha covers macOS and Linux, for the desktop app and the CLI;** Windows joins when its signing is ready
-  (changed on 2026-12-22). On Windows, local
+- **The first alpha covers macOS only, for the desktop app and the CLI,** until the release itself works; Linux is next,
+  and Windows joins when its signing is ready (changed on 2026-12-22). `gendox-desktop/ci/targets.json` says which are on. On Windows, local
   commands run in Ask, Full access and Plan; Auto, which limits writes to the allowed folders, waits for a Windows
   write policy (#613).
 - **Alpha and beta are GitHub prereleases**, named by the tag (see below).
