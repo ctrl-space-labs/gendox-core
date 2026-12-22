@@ -19,9 +19,10 @@ use std::{borrow::Cow, collections::HashMap, fs, path::PathBuf, time::Duration};
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(desktop)]
 use std::sync::Mutex;
+use std::sync::{RwLock, RwLockReadGuard};
 
 use diagnostics::Event;
-use server::{Saved, Server, ServerConfig};
+use server::{Active, Saved, Server, ServerConfig};
 #[cfg(desktop)]
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
 use tauri::utils::config::{Csp, CspDirectiveSources};
@@ -55,6 +56,10 @@ struct ServerPage {
     requested: AtomicBool,
     /// A navigation before the first page has loaded can be replaced by it (Android launch).
     first_page_loaded: AtomicBool,
+}
+
+fn active_server(app: &AppHandle) -> RwLockReadGuard<'_, Active> {
+    app.state::<RwLock<Active>>().inner().read().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(desktop)]
@@ -139,10 +144,10 @@ async fn fetch_config(address: &str) -> Result<ServerConfig, String> {
 /// Checks a server while the user types its address, without saving it: the picker shows a tick or the reason.
 #[tauri::command]
 async fn check_server(address: String) -> Result<(), String> {
-    fetch_config(&server::normalize_address(&address)).await.map(|_| ())
+    fetch_config(&address).await.map(|_| ())
 }
 
-/// Switches to a server, preset or new, after reading its configuration; the app restarts on it.
+/// Switches to a server, preset or new, after reading its configuration, and starts over on it.
 #[tauri::command]
 async fn set_server(app: AppHandle, name: Option<String>, address: String) -> Result<(), String> {
     let address = server::normalize_address(&address);
@@ -160,26 +165,29 @@ async fn set_server(app: AppHandle, name: Option<String>, address: String) -> Re
     saved.choose(Server { name, address, config: Some(config) }, &server::presets());
     store_saved(&app, &saved)?;
     diagnostics::record(&app, Event::ServerSelected);
-    restart(&app)
+    start_over(&app, &saved)
 }
 
-/// Forgets a server the user added; the app restarts with the updated list.
+/// Forgets a server the user added, and starts over with the updated list.
 #[tauri::command]
 fn remove_server(app: AppHandle, address: String) -> Result<(), String> {
     let mut saved = load_saved(&app);
     saved.remove(&address);
     store_saved(&app, &saved)?;
-    restart(&app)
+    start_over(&app, &saved)
 }
 
 #[cfg(desktop)]
-fn restart(app: &AppHandle) -> Result<(), String> {
+fn start_over(app: &AppHandle, _saved: &Saved) -> Result<(), String> {
     app.restart()
 }
 
-/// A phone app cannot start itself again: the saved choice applies the next time the app opens.
+/// A phone app cannot start itself again: the window moves to the server, and the Server page then
+/// opens the connecting page.
 #[cfg(mobile)]
-fn restart(_app: &AppHandle) -> Result<(), String> {
+fn start_over(app: &AppHandle, saved: &Saved) -> Result<(), String> {
+    let next = Active::new(saved);
+    *app.state::<RwLock<Active>>().write().unwrap_or_else(|e| e.into_inner()) = next;
     Ok(())
 }
 
@@ -353,33 +361,19 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let _ = diagnostics::initialize(app.handle());
     #[cfg(desktop)]
     desktop::setup(app.handle())?;
-    let presets = server::presets();
-    let saved = load_saved(app.handle());
-    let current = saved.current_or(&presets);
-    let origin = server::app_origin();
-    let runtime_env = server::runtime_env(&current, &presets, &saved, origin);
-    let script = server::init_script(&runtime_env);
-    let config = current.config.as_ref().expect("the server in use has a configuration");
-    let secure_saved_config = !server::REQUIRE_HTTPS
-        || (server::validate_address(&config.api_url).is_ok()
-            && server::validate_address(&config.oidc_authority).is_ok());
+    let current = Active::new(&load_saved(app.handle()));
+    let title = format!("Gendox — {}", current.server.name);
+    #[cfg(desktop)]
+    let script = server::init_script(&current.env);
+    #[cfg(desktop)]
+    app.manage(auth::AuthState::new(current.oidc_origin.clone()));
+    app.manage(RwLock::new(current));
 
+    let on_request = app.handle().clone();
     let on_navigation = app.handle().clone();
     let on_new_window = app.handle().clone();
-    let address = current.address.clone();
-    let api_origin = links::origin_of(&config.api_url).expect("valid API origin");
-    let oidc_origin = links::origin_of(&config.oidc_authority).expect("valid OIDC origin");
-    // Desktop: sign-in happens in the system browser (auth.rs); the window never shows the sign-in pages.
-    #[cfg(desktop)]
-    let allowed = vec![origin.to_string()];
-    #[cfg(desktop)]
-    app.manage(auth::AuthState::new(oidc_origin.clone()));
-    // Mobile, until the platform's sign-in session replaces it (CLIENT-3b): sign-in inside the window,
-    // as the web app does, returning to the app's own origin.
-    #[cfg(mobile)]
-    let allowed = vec![origin.to_string(), oidc_origin.clone()];
     let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(offline::CONNECTING.trim_start_matches('/').into()))
-        .title(format!("Gendox — {}", current.name));
+        .title(title);
     #[cfg(desktop)]
     let window = window
         .inner_size(1280.0, 832.0)
@@ -396,6 +390,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // Windows and Linux: no title bar at all; the page draws the window buttons.
     #[cfg(all(desktop, not(target_os = "macos")))]
     let window = window.decorations(false).initialization_script(WINDOW_CONTROLS_SCRIPT);
+    #[cfg(desktop)]
     let window = window.initialization_script(script);
     // The client-tool host: the terminal, folders and the browser sign-in. Desktop only.
     #[cfg(desktop)]
@@ -404,7 +399,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .on_download(downloads::handle);
     let window = window
         .on_web_resource_request(move |request, response| {
-            if let Some(script) = server::bundled_config_script(&request.uri().to_string(), &runtime_env) {
+            let current = active_server(&on_request);
+            if let Some(script) = server::bundled_config_script(&request.uri().to_string(), &current.env) {
                 *response.body_mut() = Cow::Owned(script.into_bytes());
                 response.headers_mut().insert("Content-Type", "application/javascript; charset=utf-8".parse().unwrap());
                 response.headers_mut().insert("Cache-Control", "no-store".parse().unwrap());
@@ -419,13 +415,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 if let Ok(policy) = header.to_str() {
                     let mut directives: HashMap<String, CspDirectiveSources> = Csp::Policy(policy.to_string()).into();
                     let connect = directives.entry("connect-src".into()).or_default();
-                    connect.push(&api_origin);
-                    connect.push(&oidc_origin);
+                    connect.push(&current.api_origin);
+                    connect.push(&current.oidc_origin);
                     *header = Csp::from(directives).to_string().parse().unwrap();
                 }
             }
         })
-        .on_page_load(move |window, payload| {
+        .on_page_load(|window, payload| {
             if payload.event() != PageLoadEvent::Finished {
                 return;
             }
@@ -437,9 +433,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
             if payload.url().path() == offline::CONNECTING {
-                let address = address.clone();
+                let (address, can_connect) = {
+                    let current = active_server(window.app_handle());
+                    (current.server.address.clone(), current.can_connect)
+                };
                 tauri::async_runtime::spawn(async move {
-                    let path = if secure_saved_config && fetch_config(&address).await.is_ok() {
+                    let path = if can_connect && fetch_config(&address).await.is_ok() {
                         diagnostics::record(window.app_handle(), Event::ServerConnected);
                         "/"
                     } else {
@@ -460,7 +459,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             }
         })
         .on_navigation(move |url| {
-            let stays = links::stays_in_app(url, &allowed);
+            let stays = links::stays_in_app(url, &active_server(&on_navigation).navigation_origins);
             if !stays {
                 open_in_system_browser(&on_navigation, url);
             }

@@ -17,7 +17,7 @@
 .sidebar .account small { overflow: hidden; text-overflow: ellipsis; }
 
 .sidebar .recent-chat { position: relative; margin-bottom: 3px; }
-.sidebar .recent-chat a { height: auto; line-height: 20px; padding: 9px 10px; }
+.sidebar .recent-chat a { line-height: 20px; padding: 9px 10px; }
 .recent-meta { gap: 6px; margin-bottom: 3px; font-size: 11.5px; color: var(--text-3); font-weight: 400; }
 .recent-meta .avatar { width: 18px; height: 18px; font-size: 9px; border-radius: 5px; }
 .recent-meta time { margin-left: auto; }
@@ -35,7 +35,7 @@
 /* Align every pane's tab strip to the same edge as its content. */
 .chat-workspace .dock { padding: 0; }
 @media (min-width: 901px) {
-  .chat-workspace .dock { height: 100dvh; }
+  .chat-workspace .dock { height: var(--safe-height); }
 }
 .dock .group { border: 0; border-radius: 0; box-shadow: none; background: var(--bg); }
 .dock.has-max .group.max { inset: 0; }
@@ -80,7 +80,7 @@
 @media (max-width: 760px) {
   .pop .mi.open-beside { display: none; }
   .dock .group-h { padding-inline: 6px; }
-  .group-h:not(.draft) .home-picker .trunc { display: none; }
+  .group-h:not(.draft) .home-picker .trunc, .topbar .home-picker .trunc { display: none; }
   .group-h.draft .home-picker { max-width: 52%; }
   .dock .group-h.flat .strip { flex: 0 1 auto; }
   .chat-search input { font-size: 16px; }
@@ -166,7 +166,7 @@
 }
 .gc-file-ref .lucide { flex: none; width: 15px; height: 15px; }
 
-.sidebar > .recents { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.sidebar > .recents { display: flex; flex-direction: column; overflow: hidden; }
 .open-chats, .settled-chats { overflow-y: auto; padding: 0 8px; }
 .open-chats { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .open-chats > section { flex: none; padding-bottom: 5px; }

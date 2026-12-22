@@ -6,7 +6,7 @@ description: Every setting of a Gendox agent - instructions, model, thinking eff
 
 # Configure the agent
 
-Open **Settings** in the sidebar. An agent's settings are in six tabs:
+Open **Agent settings** in the sidebar. An agent's settings are in six tabs:
 
 | Tab | What you set there |
 |---|---|

@@ -1,6 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.gendox_desktop" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <!-- until the app's page loads and sends the color of its own theme (MainActivity) -->
+        <item name="android:windowBackground">@color/window_background</item>
     </style>
 </resources>

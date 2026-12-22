@@ -6,7 +6,7 @@ const SEARCH_FROM = 8
 /**
  * A list of organizations or agents in a menu or a card. The current item comes first, the list scrolls,
  * and a long list gets a search box that filters it by name. In a menu the search box takes the focus, so
- * typing filters at once.
+ * typing filters at once; not on touch screens, where the keyboard would cover the list.
  *
  * @param items - [{ id, name, … }]
  * @param currentId - the item shown first
@@ -20,7 +20,9 @@ const MenuList = ({ items, currentId, noun, searchText = item => item.name, maxH
   const searchRef = useRef(null)
 
   useEffect(() => {
-    if (searchRef.current?.closest('.pop')) searchRef.current.focus({ preventScroll: true })
+    if (searchRef.current?.closest('.pop') && window.matchMedia('(pointer: fine)').matches) {
+      searchRef.current.focus({ preventScroll: true })
+    }
   }, [])
 
   const current = items.filter(item => item.id === currentId)

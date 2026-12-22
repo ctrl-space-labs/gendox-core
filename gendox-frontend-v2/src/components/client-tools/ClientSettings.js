@@ -36,38 +36,40 @@ const ClientSettings = () => {
 
   return (
     <>
-      <section className='sect'>
-        <header>
-          <h2>Notifications</h2>
-          <p>On this device, while Gendox is open. Message and command contents stay out of notifications.</p>
-        </header>
-        <div className='card card-b form'>
-          <label className='row'>
-            <input
-              type='checkbox'
-              checked={preferences.notifications && notificationPermission === 'granted'}
-              onChange={event => toggleNotifications(event.target.checked)}
-            />{' '}
-            Enable notifications
-          </label>
-          <label className='row'>
-            <input
-              type='checkbox'
-              checked={preferences.answerNotifications}
-              onChange={event => save({ answerNotifications: event.target.checked })}
-            />{' '}
-            An answer is ready in the background
-          </label>
-          <label className='row'>
-            <input
-              type='checkbox'
-              checked={preferences.approvalNotifications}
-              onChange={event => save({ approvalNotifications: event.target.checked })}
-            />{' '}
-            An action needs my approval
-          </label>
-        </div>
-      </section>
+      {notificationPermission !== 'unsupported' && (
+        <section className='sect'>
+          <header>
+            <h2>Notifications</h2>
+            <p>On this device, while Gendox is open. Message and command contents stay out of notifications.</p>
+          </header>
+          <div className='card card-b form'>
+            <label className='row'>
+              <input
+                type='checkbox'
+                checked={preferences.notifications && notificationPermission === 'granted'}
+                onChange={event => toggleNotifications(event.target.checked)}
+              />{' '}
+              Enable notifications
+            </label>
+            <label className='row'>
+              <input
+                type='checkbox'
+                checked={preferences.answerNotifications}
+                onChange={event => save({ answerNotifications: event.target.checked })}
+              />{' '}
+              An answer is ready in the background
+            </label>
+            <label className='row'>
+              <input
+                type='checkbox'
+                checked={preferences.approvalNotifications}
+                onChange={event => save({ approvalNotifications: event.target.checked })}
+              />{' '}
+              An action needs my approval
+            </label>
+          </div>
+        </section>
+      )}
 
       {folders && (
         <section className='sect'>

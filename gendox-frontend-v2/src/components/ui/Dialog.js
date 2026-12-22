@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import useDismiss from 'src/hooks/useDismiss'
 
 /**
  * A modal dialog.
@@ -11,27 +12,15 @@ import { X } from 'lucide-react'
 const Dialog = ({ open, onClose, title, subtitle, size = 'm', className = '', footer, busy = false, children }) => {
   const modalRef = useRef(null)
   const close = busy ? () => {} : onClose
-  // read by the key handler, so it needn't be added again on every render
-  const closeRef = useRef(close)
-  closeRef.current = close
+  useDismiss(open, close)
 
   useEffect(() => {
     if (!open) return
-    // a dialog opened from another one is on top: Escape closes it alone
-    const onKey = e => {
-      if (e.key !== 'Escape') return
-      const modals = document.querySelectorAll('.modal')
-      if (modals[modals.length - 1] === modalRef.current) closeRef.current()
-    }
-    document.addEventListener('keydown', onKey)
     const focusTimer = setTimeout(() => {
       modalRef.current?.querySelector('input:not([type=checkbox]):not([type=radio]),textarea')?.focus()
     }, 30)
 
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      clearTimeout(focusTimer)
-    }
+    return () => clearTimeout(focusTimer)
   }, [open])
 
   if (!open) return null

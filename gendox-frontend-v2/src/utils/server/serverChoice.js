@@ -14,17 +14,24 @@ export const webServers = info => {
 
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/
 
+// Only infer a scheme for typed addresses. The browser and native shell still enforce their own HTTP policies.
+export function serverAddress(input) {
+  const address = input.trim()
+  if (!address || address.includes('://')) return address
+  const local = /^(?:localhost|[\w.-]+\.localhost|127\.0\.0\.1|\[::1\]|10\.0\.2\.2)(?=[:/]|$)/i.test(address)
+
+  return `${local ? 'http' : 'https'}://${address}`
+}
+
 /** The API base of a server address, ending in a slash. The site's address means its /gendox/api/v1. */
 export function apiBaseOf(address) {
-  let text = String(address || '').trim()
-  if (!/^https?:\/\//i.test(text)) text = `${/^(localhost|127\.0\.0\.1)\b/.test(text) ? 'http' : 'https'}://${text}`
   let url
   try {
-    url = new URL(text)
+    url = new URL(serverAddress(address))
   } catch {
     throw new Error('This is not a valid address.')
   }
-  if (url.protocol !== 'https:' && !LOOPBACK.test(url.hostname)) throw new Error('Use an https:// address.')
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOOPBACK.test(url.hostname))) throw new Error('Use an https:// address.')
   const path = url.pathname.replace(/\/+$/, '')
 
   return `${url.origin}${path || '/gendox/api/v1'}/`

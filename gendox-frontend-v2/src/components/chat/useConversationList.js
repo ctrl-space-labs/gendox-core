@@ -5,14 +5,10 @@ import { saveConversationPreference } from 'src/store/chat/gendoxChat'
 import { localStorageConstants } from 'src/utils/generalConstants'
 import { moveRank, organize } from './workspace'
 
-const labels = { PINNED: 'pinned', SETTLED: 'done' }
-
-export default function useConversationList(threads, view = 'active') {
+export default function useConversationList(threads) {
   const dispatch = useDispatch()
   const requests = useSelector(state => state.toolApprovals.pending)
-  const pending = useMemo(() => new Set(requests.map(r => r.threadId)), [requests])
-  const prefs = useMemo(() => Object.fromEntries((threads || []).map(t => [t.threadId, labels[t.status]])), [threads])
-  const rows = useMemo(() => organize(threads || [], prefs, pending, view), [threads, prefs, pending, view])
+  const groups = useMemo(() => organize(threads || [], new Set(requests.map(r => r.threadId))), [threads, requests])
   const [dragged, setDragged] = useState(null)
   const [target, setTarget] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -32,25 +28,19 @@ export default function useConversationList(threads, view = 'active') {
     }
   }
 
-  function mark(thread, value) {
-    const status = value === 'pinned' ? 'PINNED' : value === 'done' ? 'SETTLED' : 'ACTIVE'
-    const first = rows.find(row => row.status === status && !pending.has(row.threadId))
+  function mark(thread, status) {
+    const first = groups[status][0]
     return save(thread, status, status === 'SETTLED' ? null : moveRank(null, first))
   }
 
-  // Keep the original neighbors when a search hides some chats.
+  // Search hides rows without changing the neighbors used for reordering.
   const neighbors = useMemo(() => {
     const result = new Map()
-    const previous = new Map()
-    for (const row of rows) {
-      if (row.status === 'SETTLED' || pending.has(row.threadId)) continue
-      const above = previous.get(row.status)
-      if (above) result.get(above).below = row
-      result.set(row, { above })
-      previous.set(row.status, row)
+    for (const rows of [groups.PINNED, groups.ACTIVE]) {
+      rows.forEach((row, i) => result.set(row, { above: rows[i - 1], below: rows[i + 1] }))
     }
     return result
-  }, [rows, pending])
+  }, [groups])
 
   // Both drop and the keyboard-accessible menu use the same insertion point.
   function move(thread, destination, after) {
@@ -65,8 +55,7 @@ export default function useConversationList(threads, view = 'active') {
   function menu(thread) {
     const { above, below } = neighbors.get(thread) || {}
     return {
-      status: prefs[thread.threadId],
-      onMark: value => mark(thread, value),
+      onMark: status => mark(thread, status),
       onUp: above ? () => move(thread, above, false) : undefined,
       onDown: below ? () => move(thread, below, true) : undefined
     }
@@ -131,5 +120,5 @@ export default function useConversationList(threads, view = 'active') {
     }
   }
 
-  return { rows, pending, prefs, menu, drag, dropZone }
+  return { groups, menu, drag, dropZone }
 }

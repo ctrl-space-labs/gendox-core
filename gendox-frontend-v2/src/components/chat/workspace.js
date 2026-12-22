@@ -31,21 +31,18 @@ export function moveRank(above, below) {
   return rank(above).plus(rank(below)).times('0.5').toFixed()
 }
 
-export function organize(rows, prefs, pending, view) {
-  const section = id => (pending.has(id) ? 0 : prefs[id] === 'pinned' ? 1 : 2)
-  return rows
-    .filter(({ threadId: id }) => {
-      if (view === 'needs') return pending.has(id)
-      if (view === 'all') return true
-      if (pending.has(id)) return view === 'active'
-      if (view === 'done') return prefs[id] === 'done'
-      return prefs[id] !== 'done'
-    })
-    .sort((a, b) => {
-      const sectionOrder = section(a.threadId) - section(b.threadId)
-      if (sectionOrder) return sectionOrder
-      return rank(b).comparedTo(rank(a)) || a.threadId.localeCompare(b.threadId)
-    })
+// A pending approval takes precedence over the saved status, even for a settled chat.
+export function organize(threads, pending) {
+  const groups = { pending: [], PINNED: [], ACTIVE: [], SETTLED: [] }
+  for (const thread of threads) {
+    const group = pending.has(thread.threadId) ? groups.pending : groups[thread.status] ?? groups.ACTIVE
+    group.push(thread)
+  }
+  for (const group of Object.values(groups)) {
+    group.sort((a, b) => rank(b).comparedTo(rank(a)) || b.threadId.localeCompare(a.threadId))
+  }
+
+  return groups
 }
 
 // Inline quotes use the standard Markdown inline HTML tag. Treat its contents as text only.

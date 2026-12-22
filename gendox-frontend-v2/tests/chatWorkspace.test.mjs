@@ -7,40 +7,34 @@ test('quotes and template inserts preserve a follow-up', () => {
   assert.equal(appendDraft('draft', 'question'), 'draft\n\nquestion')
   assert.equal(appendDraft('', 'question'), 'question')
 })
-test('pins sort first, decisions override settled chats', () => {
-  const rows = ['a', 'b', 'c', 'd'].map(threadId => ({ threadId }))
-  const prefs = { b: 'pinned', c: 'done', d: 'done' }
-  const pending = new Set(['c'])
-  assert.deepEqual(
-    organize(rows, prefs, pending, 'active').map(t => t.threadId),
-    ['c', 'b', 'a']
-  )
-  assert.deepEqual(organize(rows, prefs, pending, 'needs'), [rows[2]])
-  assert.deepEqual(organize(rows, prefs, pending, 'done'), [rows[3]])
+test('a pending decision moves a settled chat to Needs you without changing its saved status', () => {
+  const rows = ['ACTIVE', 'PINNED', 'SETTLED', 'SETTLED'].map((status, i) => ({ status, threadId: String(i) }))
+  const groups = organize(rows, new Set(['2']))
+  assert.deepEqual(groups, { pending: [rows[2]], PINNED: [rows[1]], ACTIVE: [rows[0]], SETTLED: [rows[3]] })
+  assert.equal(rows[2].status, 'SETTLED')
 })
+
 test('only trailing question lists become choices', () => {
   assert.deepEqual(choices('Which one?\n\n1. First\n2. Second'), ['First', 'Second'])
   assert.deepEqual(choices('Results\n- First\n- Second'), [])
 })
 
-test('sidebar and conversation list order active and pinned chats independently', async () => {
+test('the sidebar orders active and pinned chats independently', async () => {
   const { moveRank } = await import('../src/components/chat/workspace.js')
   const rows = ['a', 'b', 'c', 'd', 'e', 'f'].map((threadId, i) => ({
     threadId,
+    status: i < 3 ? 'ACTIVE' : 'PINNED',
     latestMessageCreatedAt: new Date(6000 - i * 1000).toISOString()
   }))
-  const prefs = { d: 'pinned', e: 'pinned', f: 'pinned' }
   for (const offset of [0, 3]) {
     const [first, second, last] = rows.slice(offset)
     last.sortRank = moveRank(first, second)
     assert.ok(new BigNumber(last.sortRank).gt(moveRank(second, null)))
   }
-  for (const view of ['active', 'all']) {
-    assert.deepEqual(
-      organize(rows, prefs, new Set(), view).map(t => t.threadId),
-      ['d', 'f', 'e', 'a', 'c', 'b']
-    )
-  }
+  const groups = organize(rows, new Set())
+  assert.deepEqual(groups.PINNED.map(t => t.threadId), ['d', 'f', 'e'])
+  assert.deepEqual(groups.ACTIVE.map(t => t.threadId), ['a', 'c', 'b'])
+  assert.deepEqual(rows.map(t => t.threadId), ['a', 'b', 'c', 'd', 'e', 'f'])
 })
 
 test('moving to either end and repeated midpoint inserts preserve precision', async () => {

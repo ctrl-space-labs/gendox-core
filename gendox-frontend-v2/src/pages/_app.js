@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import Head from 'next/head'
 import { Provider } from 'react-redux'
 
@@ -27,6 +28,11 @@ const App = props => {
   const theme = useAppTheme()
   const themeColor = theme && getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
 
+  // Keep Android's status and navigation icons readable over the app theme.
+  useEffect(() => {
+    if (themeColor) window.GendoxAndroid?.postMessage(themeColor)
+  }, [themeColor])
+
   const getLayout = Component.getLayout ?? (page => page)
   const pageConfig = Component.pageConfig ?? undefined
   const routeType = pageConfig?.routeType ?? 'private'
@@ -43,7 +49,7 @@ const App = props => {
     <Provider store={store}>
       <Head>
         <title>Gendox</title>
-        <meta name='viewport' content='initial-scale=1, width=device-width' />
+        <meta name='viewport' content='initial-scale=1, width=device-width, viewport-fit=cover' />
         {themeColor && <meta name='theme-color' content={themeColor} />}
       </Head>
 

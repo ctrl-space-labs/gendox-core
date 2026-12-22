@@ -2,21 +2,10 @@ import { useState } from 'react'
 import { ArrowLeft, Check, Plus, Server, Trash2 } from 'lucide-react'
 import { routeTypes } from 'src/authentication/components/RouteHandler'
 import { localStorageConstants } from 'src/utils/generalConstants'
-import { apiBaseOf, clientConfig, isAllowed, STORAGE_KEY, webServers } from 'src/utils/server/serverChoice'
-
-// Installed apps validate and save the choice in the native shell. Browsers use the site's allowlist.
-const nativeServerInfo = () => (typeof window !== 'undefined' && window.__GENDOX_ENV__?.GENDOX_DESKTOP) || null
-const web = () => (typeof window !== 'undefined' && window.__GENDOX_ENV__?.GENDOX_WEB) || null
+import { apiBaseOf, clientConfig, isAllowed, serverAddress, STORAGE_KEY, webServers } from 'src/utils/server/serverChoice'
 
 const invoke = (command, args) => window.__TAURI__.core.invoke(command, args)
-
-// Keeps the choice and starts over on that server, where the organization selected before does not exist
-const saveWeb = (custom, current) => {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ custom, current }))
-  window.localStorage.removeItem(localStorageConstants.selectedOrganizationId)
-  window.localStorage.removeItem(localStorageConstants.selectedProjectId)
-  window.location.assign('/')
-}
+const saveWeb = (custom, current) => window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ custom, current }))
 
 // Reads a server's configuration and checks it against the site's allowlist, without saving it
 async function webServer(info, { name, address }) {
@@ -35,24 +24,17 @@ async function webServer(info, { name, address }) {
   }
 }
 
-async function setWebServer(info, server) {
-  const checked = await webServer(info, server)
-  saveWeb([...info.custom.filter(s => s.address !== checked.address), checked], checked.address)
-}
-
 const truncate = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
 
 const ServerPage = () => {
-  const native = nativeServerInfo()
-  const browser = !native && web()
+  const { GENDOX_DESKTOP: native, GENDOX_WEB: browser } = (typeof window !== 'undefined' && window.__GENDOX_ENV__) || {}
   const info = native || (browser && webServers(browser))
   const [name, setName] = useState('')
   const [address, setAddress] = useState('')
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
   const [check, setCheck] = useState(null) // { address, checking, ok, message } of the address typed
-  const typed = address.trim()
+  const typed = serverAddress(address)
 
   if (!info || (native && !window.__TAURI__)) {
     return (
@@ -65,38 +47,44 @@ const ServerPage = () => {
     )
   }
 
-  const run = async (key, action) => {
+  // Room for the remove buttons, once there is a server to remove
+  const columns = info.servers.some(server => server.custom) ? 'minmax(0, 1fr) 34px' : 'minmax(0, 1fr)'
+
+  // The desktop shell restarts on a switch. On the web and phones, reload with the new configuration.
+  const run = async (key, action, switching = true) => {
     setBusy(key)
     setError('')
     try {
-      await action() // the app restarts, or the page reloads, on success
-      if (native?.mobile) {
-        setSaved(true)
-        setBusy(null)
-      }
+      await action()
+      if (!switching) return window.location.reload()
+      window.localStorage.removeItem(localStorageConstants.selectedOrganizationId)
+      window.localStorage.removeItem(localStorageConstants.selectedProjectId)
+      window.location.replace(native ? '/__desktop/connecting/' : '/')
     } catch (e) {
       setError(e?.message || String(e))
       setBusy(null)
     }
   }
 
-  const choose = server =>
-    run(server.address, () =>
-      native
-        ? invoke('set_server', { name: server.name, address: server.address })
-        : server.custom
-          ? setWebServer(browser, server)
-          : saveWeb(browser.custom, null)
-    )
-  const remove = server =>
-    run(`remove:${server.address}`, () =>
-      native
-        ? invoke('remove_server', { address: server.address })
-        : saveWeb(browser.custom.filter(s => s.address !== server.address), browser.current === server.address ? null : browser.current)
-    )
+  const choose = ({ name, address, custom }, key = address) =>
+    run(key, async () => {
+      if (native) return invoke('set_server', { name, address })
+      if (!custom) return saveWeb(browser.custom, null)
+      const checked = await webServer(browser, { name, address })
+      saveWeb([...browser.custom.filter(s => s.address !== address), checked], address)
+    })
+
+  const remove = ({ address }) => {
+    const current = address === info.current.address
+    return run(`remove:${address}`, () => {
+      if (native) return invoke('remove_server', { address })
+      saveWeb(browser.custom.filter(s => s.address !== address), current ? null : browser.current)
+    }, current)
+  }
+
   // Checks the address when the field loses focus, so it shows whether the app can connect
   const checkAddress = async () => {
-    if (!typed || saved || check?.address === typed) return
+    if (!typed || check?.address === typed) return
     setCheck({ address: typed, checking: true })
     let result
     try {
@@ -110,8 +98,7 @@ const ServerPage = () => {
 
   const add = e => {
     e.preventDefault()
-    const server = { name: name.trim() || null, address: address.trim() }
-    if (server.address) run('add', () => (native ? invoke('set_server', server) : setWebServer(browser, server)))
+    if (typed) choose({ name: name.trim() || null, address: typed, custom: true }, 'add')
   }
 
   return (
@@ -137,41 +124,37 @@ const ServerPage = () => {
           </p>
         </div>
 
-        {saved && info.mobile && (
-          <p className='sm' role='status'>Server saved. Close and reopen Gendox to apply the change.</p>
-        )}
-
         <div className='stack' style={{ gap: 6 }}>
           {info.servers.map(server => {
             const current = server.address === info.current.address
+            const Row = current ? 'div' : 'button' // the one in use is shown, not offered
             return (
-              <div key={server.address} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 34px', gap: 8 }}>
-                <button
+              <div key={server.address} style={{ display: 'grid', gridTemplateColumns: columns, gap: 8 }}>
+                <Row
                   className={current ? 'btn' : 'btn ghost'}
-                  style={{ minWidth: 0, justifyContent: 'flex-start' }}
+                  style={{ minWidth: 0, justifyContent: 'flex-start', cursor: current ? 'default' : undefined }}
                   title={`${server.name} · ${server.address}`}
-                  disabled={current || saved || busy !== null}
-                  onClick={() => choose(server)}
+                  {...(current
+                    ? { 'aria-current': 'true' }
+                    : { disabled: busy !== null, onClick: () => choose(server) })}
                 >
                   {current ? <Check className='lucide' /> : <Server className='lucide' />}
                   <span style={{ ...truncate, flexShrink: 0, maxWidth: '55%' }}>{server.name}</span>
                   <span className='faint sm mono' style={{ ...truncate, marginLeft: 'auto' }}>
-                    {busy === server.address ? 'Connecting…' : server.address}
+                    {busy === server.address ? 'Connecting…' : server.address.replace(/^https?:\/\//, '')}
                   </span>
-                </button>
+                </Row>
                 {server.custom ? (
                   <button
                     className='btn ghost icon danger'
                     title={`Remove ${server.name}`}
                     aria-label={`Remove ${server.name}`}
-                    disabled={saved || busy !== null}
+                    disabled={busy !== null}
                     onClick={() => remove(server)}
                   >
                     <Trash2 className='lucide' />
                   </button>
-                ) : (
-                  <span />
-                )}
+                ) : null}
               </div>
             )
           })}
@@ -182,8 +165,9 @@ const ServerPage = () => {
             <label htmlFor='server-address'>Add a server</label>
             <input
               id='server-address'
-              className={native?.mobile ? 'input' : 'input mono'}
+              className='input mono'
               inputMode='url'
+              autoCorrect='off'
               placeholder='https://gendox.example.com'
               autoCapitalize='none'
               autoComplete='off'
@@ -233,12 +217,11 @@ const ServerPage = () => {
               {error}
             </p>
           )}
-          <button className='btn primary' type='submit' disabled={!address.trim() || saved || busy !== null}>
+          <button className='btn primary' type='submit' disabled={!typed || busy !== null}>
             <Plus className='lucide' />
             {busy === 'add' ? 'Connecting…' : 'Add and switch'}
           </button>
         </form>
-        {native?.mobile && !saved && <a href='/'>Back to Gendox</a>}
       </div>
     </main>
   )

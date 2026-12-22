@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import useDismiss from 'src/hooks/useDismiss'
 
 /**
  * A popover menu. It renders on <body>, so a scrolling parent cannot clip it.
@@ -10,6 +11,7 @@ import { createPortal } from 'react-dom'
  * @param up - open above the trigger
  * @param width - minimum width in px
  *
+ * It keeps to the part of the window the phone's keyboard leaves free, and moves with its trigger when that changes.
  * A click on a `.mi` link or on `[data-close-menu]` closes the menu.
  */
 const Menu = ({ trigger, children, align = 'left', up = false, width = 272 }) => {
@@ -19,29 +21,43 @@ const Menu = ({ trigger, children, align = 'left', up = false, width = 272 }) =>
   const popRef = useRef(null)
 
   const close = () => setOpen(false)
+  useDismiss(open, close)
 
   useLayoutEffect(() => {
     if (!open || !anchorRef.current) return
-    // the wrapper is display: contents and has no box of its own; measure the trigger itself
+    const viewport = window.visualViewport
+    // The wrapper has display: contents. Measure the trigger itself.
     const trigger = anchorRef.current.firstElementChild ?? anchorRef.current
-    const r = trigger.getBoundingClientRect()
-    const w = Math.max(r.width, width)
-    const left = Math.max(8, Math.min(align === 'right' ? r.right - w : r.left, window.innerWidth - w - 8))
-    setPosition(
-      up ? { width: w, left, bottom: window.innerHeight - r.top + 6 } : { width: w, left, top: r.bottom + 6 }
-    )
-  }, [open, align, up, width])
-
-  // a menu that would run past the bottom of the window opens above its trigger, when there is more room there
-  useLayoutEffect(() => {
-    if (!open || up || !position || position.bottom !== undefined || !popRef.current) return
-    const trigger = anchorRef.current.firstElementChild ?? anchorRef.current
-    const r = trigger.getBoundingClientRect()
-    const height = popRef.current.offsetHeight
-    if (r.bottom + 6 + height > window.innerHeight - 8 && r.top > window.innerHeight - r.bottom) {
-      setPosition(p => ({ width: p.width, left: p.left, bottom: window.innerHeight - r.top + 6 }))
+    const place = () => {
+      const r = trigger.getBoundingClientRect()
+      const style = getComputedStyle(document.documentElement)
+      const inset = side => parseFloat(style.getPropertyValue(`--safe-${side}`)) || 0
+      const top = (viewport?.offsetTop ?? 0) + inset('top') + 8
+      const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - inset('bottom') - 8
+      const minLeft = inset('left') + 8
+      const right = window.innerWidth - inset('right') - 8
+      const above = Math.min(r.top - 6, bottom) - top
+      const below = bottom - Math.max(r.bottom + 6, top)
+      const opensUp = above > 0 && (up || (below < popRef.current.scrollHeight && above > below))
+      const w = Math.min(Math.max(r.width, width), right - minLeft)
+      const left = align === 'right' ? r.right - w : r.left
+      setPosition({
+        width: w,
+        left: Math.max(minLeft, Math.min(left, right - w)),
+        maxHeight: `min(80vh, ${opensUp ? above : below}px)`,
+        ...(opensUp ? { bottom: window.innerHeight - top - above } : { top: bottom - below })
+      })
     }
-  }, [open, up, position])
+    place()
+    const screen = viewport ?? window
+    screen.addEventListener('resize', place)
+    screen.addEventListener('scroll', place)
+
+    return () => {
+      screen.removeEventListener('resize', place)
+      screen.removeEventListener('scroll', place)
+    }
+  }, [open, align, up, width])
 
   useEffect(() => {
     if (!open) return
@@ -49,16 +65,9 @@ const Menu = ({ trigger, children, align = 'left', up = false, width = 272 }) =>
       if (popRef.current?.contains(e.target) || anchorRef.current?.contains(e.target)) return
       close()
     }
-    const onKey = e => e.key === 'Escape' && close()
     document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKey)
-    window.addEventListener('resize', close)
 
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKey)
-      window.removeEventListener('resize', close)
-    }
+    return () => document.removeEventListener('mousedown', onPointerDown)
   }, [open])
 
   const onPopClick = e => {
@@ -71,9 +80,8 @@ const Menu = ({ trigger, children, align = 'left', up = false, width = 272 }) =>
         {trigger({ onClick: () => setOpen(o => !o), open })}
       </span>
       {open &&
-        position &&
         createPortal(
-          <div className='pop' ref={popRef} style={position} onClick={onPopClick}>
+          <div className='pop' ref={popRef} style={position ?? { width, opacity: 0 }} onClick={onPopClick}>
             {typeof children === 'function' ? children(close) : children}
           </div>,
           document.body

@@ -117,40 +117,37 @@ const RecentChats = ({ focusedTab, workspace, onNewChat, onOpenBeside }) => {
   const [currentOnly, setCurrentOnly] = useState(false)
   const dispatch = useDispatch()
   const nextPage = useSelector(state => state.gendoxChat.nextThreadPage)
-  const loading = useSelector(state => state.gendoxChat.isLoadingAgentsAndThreads)
+  const loading = useSelector(state => state.gendoxChat.loadingThreadsFor === organizationId)
+  const failedPage = useSelector(state => state.gendoxChat.failedThreadPage)
   const [collapsed, setCollapsed] = useState({ Settled: true })
   const [searchCollapsed, setSearchCollapsed] = useState({})
   const searching = Boolean(query.trim())
   const folded = searching ? searchCollapsed : collapsed
   const setFolded = searching ? setSearchCollapsed : setCollapsed
-  const { rows, prefs, pending, menu, drag, dropZone } = useConversationList(threads, 'all')
+  const { groups: all, menu, drag, dropZone } = useConversationList(threads)
   const groups = useMemo(() => {
     const search = query.trim().toLowerCase()
-    const matches = rows.filter(
+    const matches = rows => rows.filter(
       t =>
         (!currentOnly || t.agent?.projectId === projectId) &&
         [t.threadName, t.agent?.fullName, t.latestMessageValue].some(
           value => !search || value?.toLowerCase().includes(search)
         )
     )
-    const recent = matches.filter(t => !pending.has(t.threadId))
     return {
-      'Needs you': matches.filter(t => pending.has(t.threadId)),
-      Pinned: recent.filter(t => prefs[t.threadId] === 'pinned'),
-      Unsettled: recent.filter(t => !prefs[t.threadId]),
-      Settled: recent.filter(t => prefs[t.threadId] === 'done')
+      'Needs you': matches(all.pending),
+      Pinned: matches(all.PINNED),
+      Unsettled: matches(all.ACTIVE),
+      Settled: matches(all.SETTLED)
     }
-  }, [rows, prefs, pending, query, currentOnly, projectId])
+  }, [all, query, currentOnly, projectId])
 
-  const loadMore = nextPage != null && (
-    <button
-      className='btn ghost s'
-      disabled={loading}
-      onClick={() => {
-        const token = window.localStorage.getItem(localStorageConstants.accessTokenKey)
-        dispatch(fetchThreads({ organizationId, token, page: nextPage }))
-      }}
-    >
+  const load = page => {
+    const token = window.localStorage.getItem(localStorageConstants.accessTokenKey)
+    dispatch(fetchThreads({ organizationId, token, page }))
+  }
+  const loadMore = nextPage != null && failedPage == null && (
+    <button className='btn ghost s' disabled={loading} onClick={() => load(nextPage)}>
       {loading ? 'Loading…' : 'Load more conversations'}
     </button>
   )
@@ -198,7 +195,7 @@ const RecentChats = ({ focusedTab, workspace, onNewChat, onOpenBeside }) => {
                     className='btn ghost s icon settle-chat'
                     title='Settle'
                     aria-label='Settle conversation'
-                    onClick={() => menu(thread).onMark('done')}
+                    onClick={() => menu(thread).onMark('SETTLED')}
                   >
                     <Check className='lucide' />
                   </button>
@@ -257,10 +254,18 @@ const RecentChats = ({ focusedTab, workspace, onNewChat, onOpenBeside }) => {
       </div>
       <div className='recents'>
         <div className='open-chats'>
+          {failedPage != null && (
+            <p className='muted sm' role='alert'>
+              Your chats could not be loaded.{' '}
+              <button className='linkbtn' onClick={() => load(failedPage)}>
+                Try again
+              </button>
+            </p>
+          )}
           {section('Needs you')}
           {section('Pinned')}
           {section('Unsettled')}
-          {(searching || currentOnly) && !Object.values(groups).some(list => list.length) && (
+          {failedPage == null && (searching || currentOnly) && !Object.values(groups).some(list => list.length) && (
             <p className='faint sm'>No matching chats</p>
           )}
           {(folded.Settled || (searching && !groups.Settled.length)) && loadMore}

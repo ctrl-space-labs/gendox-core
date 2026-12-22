@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
+import useDismiss from 'src/hooks/useDismiss'
 
 const MAX_MATCHES = 2000
 const MAX_VISIBLE_RECTS = 400
@@ -296,14 +297,13 @@ const ChatFindBar = ({ ref, containerRef, scrollRef, rootRef }) => {
         if (!rootRef?.current || rootRef.current.offsetParent === null) return
         e.preventDefault()
         show()
-      } else if (open && e.key === 'Escape') {
-        e.preventDefault()
-        close()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, close, show, rootRef])
+  }, [show, rootRef])
+
+  useDismiss(open, close, inputRef)
 
   useEffect(() => {
     if (!open) {
@@ -375,9 +375,6 @@ const ChatFindBar = ({ ref, containerRef, scrollRef, rootRef }) => {
           if (e.key === 'Enter') {
             e.preventDefault()
             step(e.shiftKey ? -1 : 1)
-          } else if (e.key === 'Escape') {
-            e.preventDefault()
-            close()
           }
         }}
         placeholder='Find in chat…'

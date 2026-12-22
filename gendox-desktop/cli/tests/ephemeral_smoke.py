@@ -28,29 +28,34 @@ def request(url, *, token=None, data=None, method=None, form=False):
     try:
         with urlopen(Request(url, data, headers, method=method), timeout=20) as response:
             body = response.read()
-            return json.loads(body) if body else None
+            return json.loads(body) if "json" in response.headers.get("Content-Type", "") else None
     except HTTPError as error:
         raise RuntimeError(f"{method or 'GET'} {url}: {error.code} {error.read(400).decode()}") from error
 
 
 def mock_project(api, token):
-    profile = request(f"{api}/profile", token=token)
-    org = profile["organizations"][0]["id"]
+    # The profile cache may not yet include a newly created organization or project.
+    def read_after_creation(url):
+        for attempt in range(6):
+            try:
+                return request(url, token=token)
+            except RuntimeError:
+                if attempt == 5:
+                    raise
+                request(f"{api}/profile/caches", token=token, method="DELETE")
+                time.sleep(1)
+
+    # an organization of its own: the plan limits the projects of one, and each run adds a project
+    name = f"CLI smoke {int(time.time())}"
+    org = request(f"{api}/organizations", token=token, method="POST", data={"name": name, "displayName": name})["id"]
+    read_after_creation(f"{api}/organizations/{org}")
     root = f"{api}/organizations/{org}/projects"
     project = request(root, token=token, method="POST", data={
-        "organizationId": org, "name": f"CLI smoke {int(time.time())}",
+        "organizationId": org, "name": name,
         "description": "Ephemeral mock CLI smoke test",
     })
     path = f"{root}/{project['id']}"
-    for attempt in range(6):
-        try:
-            models = request(f"{path}/ai-models", token=token)
-            break
-        except RuntimeError:
-            if attempt == 5:
-                raise
-            request(f"{api}/profile/caches", token=token, method="DELETE")
-            time.sleep(1)
+    models = read_after_creation(f"{path}/ai-models")
     by_name = {model["model"]: model for model in models}
     project["projectAgent"]["completionModel"] = by_name["mock-gemini-2.0-flash"]
     project["projectAgent"]["semanticSearchModel"] = by_name["mock-gemini-embedding"]
@@ -179,6 +184,37 @@ printf '%s\n' "$*" >> "$GENDOX_SMOKE_HERDR_LOG"
         process.wait()
         os.close(terminal)
     print("Terminal approval and Herdr status, resume arguments and release passed")
+
+
+def chat_commands(binary, env, api, token, project, thread):
+    """/compact, /pin, /settle, /reopen and /threads in a terminal, with the change saved on the server."""
+    if os.name == "nt":
+        return
+    import pty
+
+    # Only stdin needs a terminal. Capture plain output so the test doesn't depend on editor redraws.
+    def chat(*commands):
+        terminal, child = pty.openpty()
+        try:
+            os.write(terminal, ("\n".join((*commands, "/quit")) + "\n").encode())
+            return subprocess.run([binary, "chat", "--thread", thread], env=env, stdin=child,
+                                  stdout=subprocess.PIPE, text=True, timeout=30, check=True).stdout
+        finally:
+            os.close(child)
+            os.close(terminal)
+
+    chat("/compact")
+    messages = request(f"{api}/threads/{thread}/messages?size=100", token=token)["content"]
+    assert any(m.get("name") == "context_summary" for m in messages), messages[:3]
+
+    for command, expected in [("/pin", "PINNED"), ("/settle", "SETTLED"), ("/reopen", "ACTIVE")]:
+        output = chat(command, "/threads", "")  # Enter leaves the list
+        rows = request(f"{api}/threads?projectIdIn={project}&size=100&sort=conversationOrder", token=token)["content"]
+        saved = next(row["preference"]["status"] for row in rows if row["id"] == thread)
+        assert saved == expected, (command, saved, output)
+        if expected != "ACTIVE":
+            assert f"{expected.lower()} · " in output, output
+    print("Compact, pin, settle, reopen and the ordered chat list passed")
 
 
 def folder_grant(binary, env, thread, root):
@@ -322,7 +358,8 @@ def model_choice(binary, env, api, token, project):
     mock = settings["projectAgent"]["completionModel"]
     # the agent's own model has no key here: only the chosen one can answer, before and after the command
     other = next(m for m in request(f"{path}/ai-models", token=token)
-                 if m["aiModelType"]["name"] == "COMPLETION_MODEL" and "mock" not in m["model"])
+                 if m["aiModelType"]["name"] == "COMPLETION_MODEL" and "mock" not in m["model"]
+                 and m["modelTierType"] == mock["modelTierType"])  # one the plan allows
     settings["projectAgent"]["completionModel"] = other
     request(path, token=token, method="PUT", data=settings)
     try:
@@ -503,6 +540,7 @@ def main():
         messages = request(f"{api}/threads/{thread}/messages?size=100", token=token)["content"]
         assert any(message["role"] == "tool" for message in messages) and any(message["role"] == "assistant" for message in messages)
         print(f"Verified persisted tool results and assistant messages in thread {thread}")
+        chat_commands(binary, env, api, token, project, thread)
         folder_grant(binary, env, thread, root)
         web_search_and_artifacts(binary, env, api, token, project)
         server_tool_approval(binary, env, api, token, project)

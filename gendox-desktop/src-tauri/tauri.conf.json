@@ -4,6 +4,7 @@
   "version": "1.1.0",
   "identifier": "dev.gendox.desktop",
   "build": {
+    "beforeDevCommand": { "script": "npm run build:frontend", "wait": true },
     "beforeBuildCommand": "npm run build:frontend",
     "frontendDist": "../../gendox-frontend-v2/out"
   },

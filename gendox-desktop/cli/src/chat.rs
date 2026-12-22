@@ -63,9 +63,19 @@ struct Scope {
     project_name: String,
 }
 
+/// The message the server answers with a summary that takes the place of the earlier ones.
+const COMPACT: &str = "/compact";
+
 const HELP: &[(&str, &str)] = &[
     ("/new", "start a new chat"),
-    ("/threads", "open one of this agent's recent chats"),
+    (
+        "/threads",
+        "open one of this agent's chats, in the sidebar's order",
+    ),
+    ("/pin", "keep this chat at the top of the list"),
+    ("/settle", "move this chat to the settled ones"),
+    ("/reopen", "undo /pin or /settle"),
+    ("/compact", "summarize this chat to free up context"),
     (
         "/project",
         "switch to another agent (project) in this organization",
@@ -207,6 +217,11 @@ pub async fn run(
             "/help" => chat.help(),
             "/new" => chat.new_chat(),
             "/threads" => chat.pick_thread().await,
+            "/pin" => chat.organize("PINNED", "Pinned.").await,
+            "/settle" => chat.organize("SETTLED", "Settled.").await,
+            "/reopen" => chat.organize("ACTIVE", "Back among the open chats.").await,
+            COMPACT if chat.thread.is_none() => Err("This chat has nothing to compact yet".into()),
+            COMPACT => chat.turn(COMPACT).await,
             "/project" => chat.switch(false).await,
             "/org" => chat.switch(true).await,
             "/mode" => chat.set_mode(argument),
@@ -396,7 +411,7 @@ impl Chat<'_> {
                 &[
                     ("projectIdIn", &self.scope.project_id),
                     ("size", "50"),
-                    ("sort", "latestMessage,desc"),
+                    ("sort", "conversationOrder"),
                 ],
             )
             .await?;
@@ -428,11 +443,11 @@ impl Chat<'_> {
                     .chars()
                     .take(60)
                     .collect();
-                (name.to_owned(), format!("{when} · {preview}"))
+                let status = status_label(thread);
+                (name.to_owned(), format!("{status}{when} · {preview}"))
             })
             .collect();
-        let Some(index) = ui::choose(&self.view, &mut self.input, "Recent chats", &items).await?
-        else {
+        let Some(index) = ui::choose(&self.view, &mut self.input, "Chats", &items).await? else {
             return Ok(());
         };
         let thread = &page.content[index];
@@ -448,6 +463,21 @@ impl Chat<'_> {
         self.usable_mode()?;
         self.header()?;
         self.open_thread(&id).await
+    }
+
+    /// Where this chat stands in the list every Gendox app shows.
+    async fn organize(&mut self, status: &str, done: &str) -> Result<()> {
+        let thread = self
+            .thread
+            .as_deref()
+            .ok_or("Send a message first: a new chat is not in the list yet")?;
+        self.api
+            .put(
+                &format!("threads/{thread}/preference"),
+                &json!({ "status": status }),
+            )
+            .await?;
+        self.dim(done)
     }
 
     /// Another agent in this organization, or (`organization`) another organization first.
@@ -578,7 +608,11 @@ impl Chat<'_> {
             return Err("Enter a message".into());
         }
         self.report("working", None);
-        self.view.busy(Some("Thinking"));
+        self.view.busy(Some(if message == COMPACT {
+            "Compacting"
+        } else {
+            "Thinking"
+        }));
         self.turn_id = None;
         let folders = self.settings.folders()?;
         let commands = self.mode != Mode::Plan
@@ -1164,6 +1198,15 @@ async fn pick_scope(
     ))
 }
 
+/// How the list marks a chat that is pinned or settled.
+fn status_label(thread: &Value) -> &'static str {
+    match thread["preference"]["status"].as_str() {
+        Some("PINNED") => "pinned · ",
+        Some("SETTLED") => "settled · ",
+        _ => "",
+    }
+}
+
 /// Seconds since 1970 for an ISO 8601 time such as 2026-12-04T13:22:11.123Z (UTC, or with an offset).
 fn epoch(text: &str) -> Option<i64> {
     let (date, time) = text.split_once('T')?;
@@ -1211,6 +1254,15 @@ mod tests {
         assert_eq!(epoch("2026-12-04T13:22:11.123Z"), Some(1_796_390_531));
         assert_eq!(epoch("2026-12-04T15:22:11+02:00"), Some(1_796_390_531));
         assert_eq!(epoch("not a date"), None);
+    }
+
+    #[test]
+    fn the_list_marks_pinned_and_settled_chats() {
+        let thread = |status| json!({"preference":{"status":status}});
+        assert_eq!(status_label(&thread("PINNED")), "pinned · ");
+        assert_eq!(status_label(&thread("SETTLED")), "settled · ");
+        assert_eq!(status_label(&thread("ACTIVE")), "");
+        assert_eq!(status_label(&json!({})), "");
     }
 
     #[test]

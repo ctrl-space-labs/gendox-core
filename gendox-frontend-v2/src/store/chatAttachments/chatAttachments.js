@@ -3,32 +3,12 @@ import documentService from 'src/gendox-sdk/documentService'
 
 export const uploadQueuedAttachments = createAsyncThunk(
   'chatAttachments/uploadQueuedAttachments',
-  async ({ items, threadId, organizationId, projectId, token }, { rejectWithValue }) => {
+  async ({ items, organizationId, projectId, token }, { rejectWithValue }) => {
     try {
       const results = await Promise.all(
         items.map(async item => {
           const res = await documentService.uploadSingleDocument(organizationId, projectId, item.file, token, true)
           const doc = res.data
-
-          let previewUrl = null
-          const name = (doc.title || '').toLowerCase()
-          const ft = (doc.fileType?.name || '').toLowerCase()
-          const isImage =
-            ft.includes('image') ||
-            name.endsWith('.png') ||
-            name.endsWith('.jpg') ||
-            name.endsWith('.jpeg') ||
-            name.endsWith('.gif') ||
-            name.endsWith('.webp')
-
-          if (isImage && threadId) {
-            try {
-              const blobRes = await documentService.viewDocumentContent(threadId, doc.id, token)
-              previewUrl = URL.createObjectURL(blobRes.data)
-            } catch (e) {
-              console.error('preview fetch failed', e)
-            }
-          }
 
           return {
             id: item.id,
@@ -38,9 +18,7 @@ export const uploadQueuedAttachments = createAsyncThunk(
               remoteUrl: doc.remoteUrl,
               externalUrl: doc.externalUrl,
               fileSizeBytes: doc.fileSizeBytes,
-              fileType: doc.fileType,
-              previewUrl,
-              previewStatus: previewUrl ? 'ready' : 'idle'
+              fileType: doc.fileType
             }
           }
         })

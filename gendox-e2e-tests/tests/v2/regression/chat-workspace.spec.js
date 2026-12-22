@@ -42,6 +42,54 @@ test('dropping a file routes it to chat or Knowledge by panel', async ({ page, w
     await expect(page.getByText(/knowledge-drop/)).toBeVisible();
 });
 
+test('the mobile sidebar fills the screen while controls stay inside the safe area', async ({ page, workspace: w, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Safe area emulation uses the Chrome DevTools Protocol');
+    await page.setViewportSize({ width: 375, height: 812 });
+    const device = await page.context().newCDPSession(page);
+    await device.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 54, bottom: 34 } });
+    for (const route of ['agent-home', 'knowledge']) {
+        await page.goto(inProject(w, route));
+        const show = page.getByRole('button', { name: 'Show sidebar' });
+        await expect(show).toBeVisible();
+        expect((await show.boundingBox()).y).toBeGreaterThanOrEqual(54);
+        await show.click();
+        const drawer = page.locator('.sidebar');
+        await expect(drawer).toBeVisible();
+        expect(await drawer.boundingBox()).toMatchObject({ y: 0, height: 812 });
+        expect((await drawer.locator('.side-toggle').boundingBox()).y).toBeGreaterThanOrEqual(54);
+        const account = await drawer.locator('.account').boundingBox();
+        expect(account.y + account.height).toBeLessThanOrEqual(812 - 34);
+    }
+});
+
+test('Escape and Android Back dismiss the menu before the sidebar', async ({ page, workspace: w }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openChat(page, w);
+    const back = () => page.evaluate(() => !window.dispatchEvent(new Event('gendox:back', { cancelable: true })));
+    const account = page.locator('.sidebar .account');
+    for (const dismiss of [() => page.keyboard.press('Escape'), back]) {
+        await page.getByRole('button', { name: 'Show sidebar' }).click();
+        await account.click();
+        await expect(page.locator('.pop')).toBeVisible();
+        await dismiss();
+        await expect(page.locator('.pop')).toBeHidden();
+        await expect(account).toBeVisible();
+        await dismiss();
+        await expect(account).toBeHidden();
+    }
+    expect(await back()).toBe(false);
+});
+
+test('a failed chat list can be retried without reloading the workspace', async ({ page, api, workspace: w }) => {
+    const { threadId } = await complete(api, w, 'Retry the list');
+    await page.route('**/threads?**', route => route.fulfill({ status: 503 }), { times: 1 });
+    await openChat(page, w);
+    const alert = page.locator('.sidebar').getByRole('alert');
+    await alert.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator(`.recents a[href$="#/chat/${threadId}"]`)).toBeVisible();
+    await expect(alert).toBeHidden();
+});
+
 test('the sidebar marks the focused chat; New chat opens one tab per click', async ({ page, api, workspace: w }) => {
     const first = await complete(api, w, 'First saved conversation');
     const second = await complete(api, w, 'Second saved conversation');
@@ -411,7 +459,11 @@ test('a task mention can follow an inline quote', async ({ page, api, workspace:
     await answer.evaluate(node => window.getSelection().selectAllChildren(node));
     await page.getByRole('button', { name: 'Quote', exact: true }).click();
     await expect(input.locator('.gc-quote')).toHaveCount(1);
-    await input.pressSequentially(' with @T12');
+    await input.pressSequentially(' with @T1');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await input.press('Escape');
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await input.pressSequentially('2');
     await page.getByRole('option', { name: 'T12 b' }).click();
     await expect(input).toContainText('with @T12 b');
     const response = apiResponse(page, 'POST', /\/messages\/completions$/);

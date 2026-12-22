@@ -33,3 +33,11 @@ test('allowlist entries match exact origins, one subdomain label or a port', () 
   assert.equal(isAllowed('http://dev-app-2.gendox.dev', allowed), false)
   assert.equal(isAllowed('https://dev-app-2.gendox.dev', []), false)
 })
+
+test('bare server names default to HTTPS except for local addresses', () => {
+  assert.equal(apiBaseOf(' localhost:8102/ '), 'http://localhost:8102/gendox/api/v1/')
+  assert.equal(apiBaseOf('localhost.example.com'), 'https://localhost.example.com/gendox/api/v1/')
+  assert.equal(apiBaseOf('[::1]:8102'), 'http://[::1]:8102/gendox/api/v1/')
+  assert.equal(apiBaseOf('https://localhost:8102'), 'https://localhost:8102/gendox/api/v1/')
+  assert.throws(() => apiBaseOf('file:///etc'), /https|valid/)
+})

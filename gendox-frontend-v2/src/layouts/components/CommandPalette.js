@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 import { CornerDownLeft, FilePenLine, Library, Search, SquarePen, Upload, UserPlus } from 'lucide-react'
+import useDismiss from 'src/hooks/useDismiss'
 import navigation from 'src/navigation'
 import useActiveScope from 'src/hooks/useActiveScope'
 import useHasOrgRole from 'src/authentication/hooks/useHasOrgRole'
@@ -105,8 +106,9 @@ const CommandPalette = ({ open, onClose }) => {
     router.push(result.href)
   }
 
+  useDismiss(open, onClose)
+
   const onKeyDown = e => {
-    if (e.key === 'Escape') return onClose()
     if (results.length === 0) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()

@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: Chat with an agent
-description: Ask an agent questions, read its sources, attach files, use Deep thinking, give feedback, and find, rename or delete past conversations.
+description: Ask an agent questions, read its sources, attach files, use Deep thinking, give feedback, and find, pin, settle, rename or delete past conversations.
 ---
 
 # Chat with an agent
@@ -20,11 +20,11 @@ You can also open your conversations from a terminal with the [Gendox CLI](./ter
 
 ## Ask a question
 
-1. Click **New chat** in the sidebar (or the **Chat** button on any agent page).
+1. Click **New chat**, the pencil beside **Search chats** in the sidebar.
 2. Type your question in the message box. **Enter** sends it, **Shift+Enter** starts a new line.
 3. The answer appears as it is written. While the agent works you may see steps such as *Searching Support Assistant's knowledge*, *Read skill: …* or *Used advanced_search*. Click a step to see its details.
 
-The conversation gets a name from its first question, and appears in the sidebar under **Today**.
+The conversation gets a name from its first question, and appears in the sidebar under **Unsettled**.
 
 ### In the message box
 
@@ -57,11 +57,18 @@ Passages the agent found but did not use are listed separately, so you can see w
 
 ## Conversations
 
-- Your recent conversations are in the sidebar, grouped by date. Click one to continue it.
-- **All conversations** lists every conversation you had with every agent of the organization, newest first. Filter by name or last message, or by agent.
-- The **⋯** menu of a conversation lets you **rename** or **delete** it.
+The sidebar lists your conversations with every agent of the organization. Click one to continue it.
 
-![All conversations](./img/v2/conversations.jpg)
+| Group | What is in it |
+|---|---|
+| **Needs you** | Conversations that wait for your approval. Shown only when there are any. |
+| **Pinned** | The conversations you want to keep at the top. |
+| **Unsettled** | Everything still open. |
+| **Settled** | What you are done with. Nothing is deleted, and you can reopen it. |
+
+- **Search chats** filters the list. **Only this agent**, beside it, hides the conversations of other agents.
+- The **⋯** menu of a conversation lets you **pin**, **settle**, **rename** or **delete** it.
+- On a computer, drag conversations to change their order. On a phone, open the list with the sidebar button at the top left.
 
 ---
 

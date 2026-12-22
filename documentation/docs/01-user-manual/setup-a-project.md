@@ -68,7 +68,7 @@ See [Knowledge](./knowledge.md) for every way to add and manage documents.
 
 ## 4. Ask your first question
 
-Click **New chat** at the top of the sidebar, type a question and press **Enter**. The agent answers from its documents and lists its **Sources** under the answer.
+Click **New chat** in the sidebar, type a question and press **Enter**. The agent answers from its documents and lists its **Sources** under the answer.
 
 See [Chat with an agent](./chat.md).
 

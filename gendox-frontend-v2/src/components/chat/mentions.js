@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Minimize2 } from 'lucide-react'
+import useDismiss from 'src/hooks/useDismiss'
 import useActiveScope from 'src/hooks/useActiveScope'
 import { getToken } from 'src/components/agent/useAgent'
 import documentService from 'src/gendox-sdk/documentService'
@@ -84,6 +85,7 @@ export const useMentions = ({ enabled, inputRef, value, onChange, canCompact, se
   const [active, setActive] = useState(0)
   const picked = useRef([])
   const dismissed = useRef(null)
+  const popupRef = useRef(null)
   const slash = query?.slash
   const items = slash
     ? commands.filter(item => item.label.startsWith(query.text))
@@ -153,13 +155,15 @@ export const useMentions = ({ enabled, inputRef, value, onChange, canCompact, se
     })
   }
 
+  useDismiss(Boolean(query), () => {
+    dismissed.current = value
+    setQuery(null)
+  }, popupRef)
+
   const onKeyDown = e => {
-    if (!query || e.nativeEvent.isComposing || (slash && !canCompact && e.key !== 'Escape')) return false
+    if (!query || e.nativeEvent.isComposing || (slash && !canCompact)) return false
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (items.length) setActive(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length)
-    } else if (e.key === 'Escape') {
-      dismissed.current = value
-      setQuery(null)
     } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && items[active]) {
       pick(items[active])
     } else {
@@ -196,7 +200,7 @@ export const useMentions = ({ enabled, inputRef, value, onChange, canCompact, se
   }
 
   const popup = query && (
-    <div className='pop gc-mentions' role='listbox' aria-label={slash ? 'Commands' : 'Tasks and documents'}>
+    <div ref={popupRef} className='pop gc-mentions' role='listbox' aria-label={slash ? 'Commands' : 'Tasks and documents'}>
       <div className='h'>{slash ? 'Commands' : 'Mention a task or document'}</div>
       {items.map((item, index) => (
         <button
@@ -215,7 +219,7 @@ export const useMentions = ({ enabled, inputRef, value, onChange, canCompact, se
           {slash && <span className='muted sm'>{item.description}</span>}
         </button>
       ))}
-      <div className='h' role='status'>
+      <div className={items.length && (!slash || canCompact) ? 'h keys-hint' : 'h'} role='status'>
         {slash
           ? canCompact
             ? 'Enter or Tab to select · Esc to close'

@@ -1,12 +1,12 @@
 ---
 sidebar_position: 3
 title: The workspace
-description: A tour of the Gendox app - the sidebar, the agent switcher, the agent home with its windows, search (Cmd/Ctrl+K), the account menu, the Gendox assistant, and the light and dark themes.
+description: A tour of the Gendox app - the sidebar, the agent switcher, the agent home with its tabs and windows, search (Cmd/Ctrl+K), the account menu, the Gendox assistant, and the light and dark themes.
 ---
 
 # The workspace
 
-Gendox is organized around **agents**. You work with one agent at a time: the sidebar shows that agent's pages, and you switch agents from the top of the sidebar.
+Gendox is organized around **agents**. You work with one agent at a time: the sidebar shows that agent's pages, and you switch agents from its name in the top bar.
 
 ![The agent home: a chat window, the agent's tasks and its knowledge](./img/v2/agent-home.jpg)
 
@@ -14,12 +14,13 @@ Gendox is organized around **agents**. You work with one agent at a time: the si
 
 | Where | What it is | Page |
 |---|---|---|
-| Sidebar → agent switcher (top) | Choose the agent you work with, see **All agents** or create a **New agent** | [Agents](#agents) |
-| Sidebar → **New chat** | Start a conversation with the current agent | [Chat](./chat.md) |
+| Top bar → agent switcher | Choose the agent you work with, see **All agents** or create a **New agent** | [Agents](#agents) |
+| Sidebar → **New chat** (the pencil) | Start a conversation with the current agent | [Chat](./chat.md) |
 | Sidebar → **Tasks** | Batch work on many documents: Document insights, Digitization, Earth observation | [Tasks](./tasks.md) |
 | Sidebar → **Knowledge** | The documents the agent reads and cites | [Knowledge](./knowledge.md) |
-| Sidebar → **Settings** | Behavior, Tools, Skills, Deploy, Members, General | [Configure the agent](./configure-the-agent.md) |
-| Sidebar → recent chats, **All conversations** | Your past conversations | [Chat](./chat.md#conversations) |
+| Sidebar → **Artifacts** | What the agent made for you, such as documents and mini apps | |
+| Sidebar → **Agent settings** | Behavior, Tools, Skills, Deploy, Members, General | [Configure the agent](./configure-the-agent.md) |
+| Sidebar → **Pinned**, **Unsettled**, **Settled** | Your conversations with every agent | [Chat](./chat.md#conversations) |
 | Sidebar → account menu (bottom) | Organizations, organization settings, members, integrations, plan, theme, profile, sign out | [Organization and account](./organization-and-account.md) |
 | Top bar → **Search** (⌘K / Ctrl+K) | Jump to any page or agent, and search inside documents | [Search](#search) |
 | Bottom-right Gendox icon | The Gendox assistant, available on every page | [Gendox assistant](#gendox-assistant) |
@@ -28,20 +29,20 @@ Gendox is organized around **agents**. You work with one agent at a time: the si
 
 ## Agent home
 
-Clicking the Gendox logo, or an agent's **Chat** button, opens the agent home. It is a set of **windows** side by side: a chat, the agent's **Tasks** and its **Knowledge**.
+Clicking the Gendox logo, or an agent's **Chat** button, opens the agent home: a new chat, with a **tab** for everything else you open.
 
-Each window has controls in its title bar:
+- **+** (**New tab**) opens another chat, or the agent's tasks and knowledge, in the same window.
+- The **Layout** button at the top right opens something beside the chat, in a second window. You can also drag a tab to the side.
+- **Minimize**, **Maximize** and **Close window** arrange the windows.
+- **⋮** (**More**) opens the tab as a full page or copies a link to it.
 
-- **+** opens another tab in the same window, for example a second chat.
-- **Open as a full page** (↗) opens the window's content as its own page.
-- **Minimize**, **Maximize** and **Close** arrange the windows.
-- The **Layout** button in the top bar lists the **Windows** you can show: **New chat**, **Tasks** and **Knowledge**.
+On a phone there is one window, and the arrow beside the tab lists the others.
 
 ---
 
 ## Agents
 
-Open the agent switcher at the top of the sidebar to change agent. **All agents** lists every agent of the organization you have access to, with its visibility (**Public** or **Private**), its model and its number of tools.
+Click the agent's name in the top bar to change agent. **All agents** lists every agent of the organization you have access to, with its visibility (**Public** or **Private**), its model and its number of tools.
 
 ![The Agents page](./img/v2/agents.jpg)
 

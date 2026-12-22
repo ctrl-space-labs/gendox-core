@@ -18,10 +18,10 @@ h1 { font-size: 28px; } h2 { font-size: 19px; } h3 { font-size: 14px; letter-spa
 /* ---------- shell ---------- */
 .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
 .sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 12px 12px 0; background: var(--side-bg); border-right: 1px solid var(--border); overflow: hidden; }
-/* the brand, switcher and nav stay put; recent chats scroll; the account button is always visible */
+/* the brand and nav stay put; the chats scroll (chat-workspace.css); the account button is always visible */
 .side-head { flex: none; display: flex; flex-direction: column; }
 .side-nav { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin-inline: -12px; padding-inline: 12px; }
-.sidebar > .recents { flex: 1 1 0; min-height: 0; overflow-y: auto; margin-inline: -12px; padding: 0 12px 12px; }
+.sidebar > .recents { flex: 1 1 0; min-height: 0; margin-inline: -12px; }
 .main { min-width: 0; display: flex; flex-direction: column; }
 .topbar { position: sticky; top: 0; z-index: 10; height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 24px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: blur(12px); }
 .content { width: 100%; max-width: 1280px; margin: 0 auto; padding: 32px 32px 96px; display: flex; flex-direction: column; gap: 20px; }
@@ -60,7 +60,6 @@ h1 { font-size: 28px; } h2 { font-size: 19px; } h3 { font-size: 14px; letter-spa
 .org:hover { border-color: var(--border-2); }
 .org small { display: block; color: var(--text-3); font-size: 12px; line-height: 1.3; }
 .org > .lucide { margin-left: auto; color: var(--text-3); }
-.nav-label { font-size: 11.5px; font-weight: 500; color: var(--text-3); padding: 18px 10px 6px; }
 .nav a { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: var(--radius-sm); color: var(--text-2); }
 .nav a:hover { background: var(--surface-2); color: var(--text); }
 .nav a.active, .recents a.active { background: var(--surface-3); color: var(--text); font-weight: 500; }
@@ -71,11 +70,8 @@ h1 { font-size: 28px; } h2 { font-size: 19px; } h3 { font-size: 14px; letter-spa
 .user { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--radius-sm); }
 .user:hover { background: var(--surface-2); }
 
-.newchat { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; margin: 8px 0 6px; border-radius: var(--radius-sm); font-weight: 500; }
-.newchat:hover, .newchat.on { background: var(--surface-2); }
-.newchat .lucide { color: var(--accent-text); }
 .recents { margin-top: 6px; }
-.recents a { display: block; height: 30px; line-height: 30px; padding: 0 10px; border-radius: var(--radius-sm); color: var(--text-2); font-size: 13.5px; }
+.recents a { display: block; border-radius: var(--radius-sm); color: var(--text-2); font-size: 13.5px; }
 .recents a:hover { background: var(--surface-2); color: var(--text); }
 .side-foot { flex: none; border-top: 1px solid var(--border); margin-inline: -12px; padding: 8px 12px 12px; background: var(--side-bg); }
 .account { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-sm); background: none; text-align: left; cursor: pointer; }
@@ -89,6 +85,7 @@ h1 { font-size: 28px; } h2 { font-size: 19px; } h3 { font-size: 14px; letter-spa
 /* organizations or agents: the list scrolls, and in a menu it is what gives up height, so the other items stay in view */
 .menu-list { max-height: 240px; overflow-y: auto; }
 .pop > .menu-list { flex: 0 1 auto; }
+.pop > .menu-search ~ .menu-list { min-height: 102px; } /* beside the phone's keyboard the menu scrolls instead */
 .menu-empty { padding: 6px 10px; }
 .menu-search { width: 100%; height: 30px; margin-bottom: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: 13px; }
 .menu-search:focus, .menu-search:focus-visible { border-color: var(--border-2); outline: 0; }
@@ -342,8 +339,8 @@ a.item:hover { background: var(--surface-2); }
   .below { grid-template-columns: minmax(0, 1fr); }
   .greet { padding-top: 4vh; }
   .app { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: fixed; z-index: 40; left: 0; width: 264px; transform: translateX(-100%); transition: transform .2s; box-shadow: 20px 0 40px -20px #000; }
-  .app.nav-open .sidebar { transform: none; }
+  .sidebar { position: fixed; z-index: 40; left: 0; width: 264px; transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility .2s; box-shadow: 20px 0 40px -20px #000; }
+  .app.nav-open .sidebar { transform: none; visibility: visible; }
   .frameless .sidebar { z-index: 40; }
   .titlebar-overlay .topbar { padding-left: 96px; }
   .menu-btn { display: inline-flex !important; }
@@ -351,6 +348,7 @@ a.item:hover { background: var(--surface-2); }
   .topbar .search, .hide-sm { display: none !important; }
   .content { padding: 20px 16px 96px; }
   h1 { font-size: 24px; }
+  .danger-zone .item { flex-direction: column; align-items: flex-start; }
   .steps, .kpis, .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stats > div:nth-child(2) { border-right: 0; }
   .stats > div:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
@@ -387,7 +385,6 @@ code { padding: 1px 5px; border-radius: 5px; background: var(--surface-2); borde
 .search-btn { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-3); font-size: 13px; cursor: pointer; min-width: 220px; }
 .search-btn .kbd { margin-left: auto; }
 .search-btn:hover { border-color: var(--border-2); color: var(--text-2); }
-.recents .more { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--text-3); font-size: 12.5px; }
 
 /* scope header: an agent's or the organization's pages, with tabs */
 .scope { display: flex; flex-direction: column; gap: 18px; }

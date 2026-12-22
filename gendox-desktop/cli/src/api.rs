@@ -117,6 +117,19 @@ impl Api {
         .await?)
     }
 
+    pub async fn put(&self, path: &str, data: &Value) -> Result<()> {
+        check(
+            self.client
+                .put(self.server.join(path)?)
+                .bearer_auth(self.token().await?)
+                .json(data)
+                .send()
+                .await?,
+        )
+        .await?;
+        Ok(())
+    }
+
     /// The web app beside this API, from the public client config; None when the server does not say.
     pub async fn web_app_url(&self) -> Result<Option<Url>> {
         let config: Value = check(

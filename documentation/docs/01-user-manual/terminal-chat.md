@@ -50,7 +50,9 @@ On a self-hosted server, the sign-in uses the OIDC issuer and the desktop client
 | Command | What it does |
 | --- | --- |
 | `/new` | Start a new chat with the same agent. |
-| `/threads` | Open one of this agent's recent chats, with its history. |
+| `/threads` | Open one of this agent's chats, with its history. The list has the order of the sidebar in the other apps: pinned chats first, settled ones last. |
+| `/pin`, `/settle`, `/reopen` | Pin this chat, settle it, or undo either. The other apps show the change too. |
+| `/compact` | Replace the earlier messages with a summary when a chat gets long, so the agent has room to continue. |
 | `/project` | Switch to another agent in this organization. |
 | `/org` | Switch organization, then agent. |
 | `/mode ask`, `/mode auto`, `/mode plan` | Choose how commands on your computer are approved. On Windows, `/mode full` takes the place of `/mode auto`. |

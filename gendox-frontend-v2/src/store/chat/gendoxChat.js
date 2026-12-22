@@ -56,9 +56,9 @@ const initialChatState = {
   threads: null,
   nextThreadPage: null,
   agents: null,
-  isLoadingAgentsAndThreads: null,
   // the organization the threads are loading for, and the latest request's id: only its answer is kept
   loadingThreadsFor: null,
+  failedThreadPage: null,
   latestThreadsRequest: null,
   // the organization the agents belong to, and the latest request for them: only its answer is kept
   agentsFor: null,
@@ -158,9 +158,7 @@ export const fetchThreads = createAsyncThunk(
       return rejectWithValue(error.message)
     }
   },
-  // The sidebar and the Conversations page both ask as a page opens: the threads already on their way for the same
-  // organization answer both. A refresh after a change (force) always goes, since a list already on its way may
-  // predate the change.
+  // Chats in one organization share the in-flight request. Refresh after a change even if a request is pending.
   {
     condition: ({ organizationId, force }, { getState }) =>
       force || getState().gendoxChat.loadingThreadsFor !== organizationId
@@ -568,7 +566,10 @@ const gendoxChatSlice = createSlice({
         else thread.messages.push(converted)
       }
       if (event === 'waiting_for_tools' || event === 'status') {
-        if (data.messages) thread.messages = data.messages
+        if (data.messages) {
+          revokeThreadPreviewUrls(thread)
+          thread.messages = data.messages
+        }
         session.completionStatus = data.status
         session.isSendingMessage = ACTIVE_COMPLETION_STATUSES.includes(data.status)
         session.isStreaming = false
@@ -678,21 +679,21 @@ const gendoxChatSlice = createSlice({
         state.threads = entries
       }
       state.nextThreadPage = nextPage
-      state.isLoadingAgentsAndThreads = false
       state.loadingThreadsFor = null
     })
     builder.addCase(fetchThreads.pending, (state, action) => {
-      state.isLoadingAgentsAndThreads = true
+      state.failedThreadPage = null
       state.loadingThreadsFor = action.meta.arg.organizationId
       state.latestThreadsRequest = action.meta.requestId
     })
     builder.addCase(fetchThreads.rejected, (state, action) => {
       if (action.meta.requestId !== state.latestThreadsRequest) return
-      state.isLoadingAgentsAndThreads = false
+      state.failedThreadPage = action.meta.arg.page ?? 0
       state.loadingThreadsFor = null
     })
     builder.addCase(loadThread.pending, (state, action) => {
       const session = sessionOf(state, keyOf(action))
+      revokeThreadPreviewUrls(session.currentThread)
       session.currentThread = null
       session.streamRequestId = null
       session.isStreaming = false

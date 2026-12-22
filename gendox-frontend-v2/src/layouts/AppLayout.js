@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
+import useDismiss from 'src/hooks/useDismiss'
 import Sidebar from 'src/layouts/components/Sidebar'
 import Topbar from 'src/layouts/components/Topbar'
 import GendoxAssistant from 'src/components/assistant/GendoxAssistant'
@@ -114,6 +115,8 @@ const AppLayout = ({ page, title, crumb, children }) => {
 
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  useDismiss(navOpen, () => setNavOpen(false))
 
   const controls = {
     dockRef,

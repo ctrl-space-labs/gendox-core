@@ -141,6 +141,7 @@ const UserProfilePage = () => {
 
   const organizations = user.organizations ?? []
   const owned = organizations.filter(o => roleInOrganization(o) === 'ROLE_OWNER').map(o => o.name)
+  const ownedNames = owned.length > 3 ? `${owned.slice(0, 3).join(', ')} and ${owned.length - 3} more` : owned.join(', ')
 
   const deleteAccount = async () => {
     try {
@@ -285,7 +286,7 @@ const UserProfilePage = () => {
                 <b>Delete your account</b>
                 <div className='muted sm'>
                   You leave every organization and are signed out.
-                  {owned.length > 0 && ` You own ${owned.join(', ')}: make someone else an owner first, or delete it.`}
+                  {owned.length > 0 && ` You own ${ownedNames}: make someone else an owner first, or delete it.`}
                 </div>
               </div>
               <button className='btn danger' onClick={() => setDeleteOpen(true)}>
@@ -302,7 +303,7 @@ const UserProfilePage = () => {
         title='Delete your account?'
         text={
           owned.length
-            ? `You own ${owned.join(', ')}. Without another owner, no one can manage ${
+            ? `You own ${ownedNames}. Without another owner, no one can manage ${
                 owned.length === 1 ? 'it' : 'them'
               } after you leave. This can’t be undone.`
             : 'You leave every organization and lose access to their agents. This can’t be undone.'

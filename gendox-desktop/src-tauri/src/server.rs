@@ -44,6 +44,40 @@ pub struct Saved {
     pub custom: Vec<Server>,
 }
 
+/// The server in use, as the window reads it on every request. A phone app switches it while it runs.
+pub struct Active {
+    pub server: Server,
+    pub env: Value,
+    pub api_origin: String,
+    pub oidc_origin: String,
+    pub navigation_origins: Vec<String>,
+    /// Whether this build may connect to it: an Android release accepts only https.
+    pub can_connect: bool,
+}
+
+impl Active {
+    pub fn new(saved: &Saved) -> Self {
+        let presets = presets();
+        let server = saved.current_or(&presets);
+        let config = server.config.as_ref().expect("the server in use has a configuration");
+        let oidc_origin = crate::links::origin_of(&config.oidc_authority).expect("valid OIDC origin");
+        // Desktop signs in through the system browser. Phones show the sign-in server in the app.
+        let mut navigation_origins = vec![app_origin().to_string()];
+        if cfg!(mobile) {
+            navigation_origins.push(oidc_origin.clone());
+        }
+        Self {
+            env: runtime_env(&server, &presets, saved, app_origin()),
+            api_origin: crate::links::origin_of(&config.api_url).expect("valid API origin"),
+            oidc_origin,
+            navigation_origins,
+            can_connect: !REQUIRE_HTTPS
+                || (validate_address(&config.api_url).is_ok() && validate_address(&config.oidc_authority).is_ok()),
+            server,
+        }
+    }
+}
+
 /// The servers this build offers (see build.rs).
 pub fn presets() -> Vec<Server> {
     serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/presets.json")))
@@ -55,7 +89,9 @@ impl Saved {
     pub fn current_or(&self, presets: &[Server]) -> Server {
         self.current
             .clone()
-            .filter(|s| s.config.is_some())
+            .filter(|s| s.config.as_ref().is_some_and(|config| {
+                crate::links::origin_of(&config.api_url).is_some() && crate::links::origin_of(&config.oidc_authority).is_some()
+            }))
             .unwrap_or_else(|| presets[0].clone())
     }
 
@@ -150,8 +186,7 @@ pub fn runtime_env(current: &Server, presets: &[Server], saved: &Saved, origin: 
     })
 }
 
-/// Script run before any page script. The bundle's `/env-config.js` assigns an empty
-/// object to `window.__GENDOX_ENV__`; a getter with a no-op setter keeps the app's values.
+/// Protect the main frame’s server settings from later assignments by the bundle.
 pub fn init_script(env: &Value) -> String {
     let origin = serde_json::to_string(app_origin()).expect("the app origin is a string");
     format!(
@@ -177,9 +212,15 @@ pub fn bundled_config_script(request_uri: &str, env: &Value) -> Option<String> {
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
     let origin = serde_json::to_string(app_origin()).expect("the app origin is a string");
-    Some(include_str!("runtime-config.js")
+    let public = include_str!("runtime-config.js")
         .replace("__GENDOX_RUNTIME_ORIGIN__", &origin)
-        .replace("__GENDOX_RUNTIME_ENV__", &Value::Object(frontend).to_string()))
+        .replace("__GENDOX_RUNTIME_ENV__", &Value::Object(frontend).to_string());
+    // Desktop installs the main-frame script at window creation. Phones keep the window when
+    // switching servers, so install the same script on each page load instead.
+    if env["GENDOX_DESKTOP"]["mobile"] == true {
+        return Some(init_script(env) + &public);
+    }
+    Some(public)
 }
 
 #[cfg(test)]
@@ -213,6 +254,25 @@ mod tests {
         assert!(!script.contains("Custom server"));
         assert!(!script.contains("UNRELATED_SETTING"));
         assert!(!script.contains("__GENDOX_RUNTIME_"));
+    }
+
+    #[test]
+    fn a_phones_main_frame_reads_the_server_it_switched_to() {
+        let mut saved = Saved::default();
+        saved.choose(server("Mine", "https://b.example"), &presets());
+        let mut active = Active::new(&saved);
+        assert_eq!(active.api_origin, "https://b.example");
+        active.env["GENDOX_DESKTOP"]["mobile"] = json!(true);
+        let script = bundled_config_script("tauri://localhost/env-config.js", &active.env).unwrap();
+        assert!(script.starts_with(&init_script(&active.env)));
+        assert!(script.contains("window.top !== window"));
+        assert!(!script.contains("__GENDOX_RUNTIME_"));
+    }
+
+    #[test]
+    fn server_supplied_urls_must_be_absolute() {
+        assert!(validate_address("api.example").is_err());
+        assert!(validate_address("localhost:8102").is_err());
     }
 
     #[test]

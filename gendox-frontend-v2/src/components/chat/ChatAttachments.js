@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import toast from 'react-hot-toast'
+import useDismiss from 'src/hooks/useDismiss'
 import documentService from 'src/gendox-sdk/documentService'
 import { downloadFromAxiosResponse } from 'src/utils/downloadFileUtils'
 import { toMessageAttachmentUI } from 'src/utils/attachmentsAdapter'
@@ -20,13 +21,7 @@ const ChatAttachments = ({ attachments, threadId, token }) => {
   const images = items.filter(a => a.kind === 'image')
   const files = items.filter(a => a.kind !== 'image')
 
-  useEffect(() => {
-    if (!activeImage) return
-    const onKeyDown = e => e.key === 'Escape' && setActiveImage(null)
-    window.addEventListener('keydown', onKeyDown)
-
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeImage])
+  useDismiss(Boolean(activeImage), () => setActiveImage(null))
 
   const download = async file => {
     if (!file?.documentId) return

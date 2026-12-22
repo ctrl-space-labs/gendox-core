@@ -55,7 +55,7 @@ const Topbar = ({ title, crumb, onMenuClick, onSearchClick }) => {
       <ServerBadge />
       {/* a page's own controls before Search, see TopbarSlot at='end' */}
       <span id='topbar-end' style={{ display: 'contents' }} />
-      <button className='search-btn' onClick={onSearchClick}>
+      <button className='search-btn' title='Search (⌘K)' onClick={onSearchClick}>
         <Search className='lucide' />
         <span className='hide-sm'>Search</span>
         <span className='kbd hide-sm'>⌘K</span>

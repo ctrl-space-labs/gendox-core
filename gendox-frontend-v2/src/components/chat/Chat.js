@@ -191,11 +191,7 @@ const Chat = ({
   const artifactVersions = useMemo(() => latestVersionsOf(messages), [messages])
   const threadArtifacts = useMemo(() => artifactsOf(messages), [messages])
   const latestWidget = useMemo(() => latestWidgetOf(messages), [messages])
-  const uploadedDocs = useMemo(
-    () => attachments.filter(a => a.status === 'uploaded').map(a => a.uploadedDoc),
-    [attachments]
-  )
-
+  const uploaded = attachments.filter(a => a.status === 'uploaded')
   // A turn that runs without a stream on this page (after a reload, or while it waits for tools) is followed by polling
   const followsTurnByPolling = !isStreaming && ACTIVE_COMPLETION_STATUSES.includes(completionStatus)
 
@@ -213,7 +209,7 @@ const Chat = ({
   const working = isBusy || followsTurnByPolling
   const canSend =
     Boolean(agent) && !attachments.some(a => a.status === 'failed') && !isDeepThinking && !isUploading && !isDeleting &&
-    (message.trim() === '/compact' ? canCompact : message.trim() !== '' || uploadedDocs.length > 0)
+    (message.trim() === '/compact' ? canCompact : message.trim() !== '' || uploaded.length > 0)
 
   // a different thread starts clean
   useEffect(() => {
@@ -368,7 +364,11 @@ const Chat = ({
   // the composer sends the text with its mentions as links
   const handleSend = (text = message) => {
     if (!canSend) return
-    send(text, uploadedDocs)?.then(result => {
+    // Clearing the composer revokes its previews. The sent message owns its own URL for the same local file.
+    const docs = uploaded.map(({ uploadedDoc, file, isImage }) =>
+      isImage ? { ...uploadedDoc, previewUrl: URL.createObjectURL(file) } : uploadedDoc
+    )
+    send(text, docs)?.then(result => {
       if (workspace && sendMessage.rejected.match(result)) {
         setMessage(current => current || removeReferences(text, attachments.map(item => item.reference)))
       }
@@ -426,7 +426,7 @@ const Chat = ({
   }
 
   const upload = item => {
-    dispatch(uploadQueuedAttachments({ items: [item], threadId, organizationId, projectId, token, chatKey }))
+    dispatch(uploadQueuedAttachments({ items: [item], organizationId, projectId, token, chatKey }))
   }
 
   const removeAttachment = async attachmentId => {

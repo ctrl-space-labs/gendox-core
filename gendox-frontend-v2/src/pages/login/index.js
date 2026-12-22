@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { useAuth } from 'src/authentication/useAuth'
 import { routeTypes } from 'src/authentication/components/RouteHandler'
@@ -17,6 +18,7 @@ const LoginPage = () => {
   }, [mobile])
 
   if (mobile) {
+    const server = window.__GENDOX_ENV__?.GENDOX_DESKTOP?.current
     const signIn = async () => {
       setFailed(false)
       setPending(true)
@@ -36,6 +38,14 @@ const LoginPage = () => {
           <button className='btn primary' onClick={signIn} disabled={pending || !router.isReady}>
             {pending ? 'Opening sign-in…' : 'Sign in'}
           </button>
+          {server && (
+            <p className='muted sm' style={{ overflowWrap: 'anywhere' }}>
+              Server: {server.name} ·{' '}
+              <Link className='link' href='/server/'>
+                Change
+              </Link>
+            </p>
+          )}
         </div>
       </main>
     )
