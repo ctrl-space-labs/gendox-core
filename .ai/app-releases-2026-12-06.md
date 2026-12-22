@@ -1,8 +1,17 @@
 # Releases and distribution of the desktop app and the CLI — #614
 
-Planned, nothing implemented. Decided on 2026-12-05; revised on 2026-12-06 to add release branches, tag protection and
-a verified CLI install. It replaces the [plan as first written](app-releases-2026-12-05.md), which is kept unchanged. Ticket: #614 (CLIENT-2j), part of the desktop epic #583. Signing
-and testing per OS: #586 (macOS), #587 (Windows), #588 (Linux). The CLI: #606, tested per OS in #607, #608, #609.
+Decided on 2026-12-05; revised on 2026-12-06 to add tag protection and a verified CLI install, and on 2026-12-22 for the
+first release.
+
+**Status (2026-12-22):** the first step is written, not run on GitHub yet. A version tag builds the Mac and Linux desktop
+apps and the CLI for both, signs and notarizes the Mac files, and drafts the GitHub release with `SHA256SUMS` and
+attestations. `gendox-desktop/ci/README.md` says how to release. The first version is `v1.1.0-alpha.1`. **Not built
+yet:** Windows (waits for signing), the updater and `latest.json`, `gendox update`, the install scripts,
+`dl.gendox.dev` and the package managers. Testers of the first alpha install the next version by hand.
+
+This replaces the [plan as first written](app-releases-2026-12-05.md), which is kept unchanged. Ticket: #614 (CLIENT-2j),
+part of the desktop epic #583. Signing and testing per OS: #586 (macOS), #587 (Windows), #588 (Linux). The CLI: #606,
+tested per OS in #607, #608, #609.
 
 This plan replaces what the roadmap and the first desktop plan said about releases: the separate release pipeline, an
 app version apart from the server's, and "a public download location".
@@ -11,20 +20,22 @@ app version apart from the server's, and "a public download location".
 
 - **One version for everything.** A tag `vX.Y.Z` releases the platform, the desktop app and the CLI. The version files
   (`pom.xml`, `gendox-desktop/package.json`, `gendox-desktop/src-tauri/tauri.conf.json` and `Cargo.toml`,
-  `gendox-desktop/cli/Cargo.toml`, `gendox-desktop/runner/Cargo.toml`) are bumped together, and the release refuses a
-  tag that differs from them. A desktop or CLI fix alone is a platform patch release.
+  `gendox-desktop/cli/Cargo.toml`, `gendox-desktop/runner/Cargo.toml`) carry `X.Y.Z` and are bumped together. The tag adds `-alpha.N` or
+  `-beta.N`, which the build writes into the files (2026-12-22); the release refuses a tag with another `X.Y.Z`. A desktop or CLI fix alone is a platform patch release.
 - **Signing in this repository.** The existing workflow `.github/workflows/desktop-build.yml` keeps its unsigned test
   builds when started by hand and, on a version tag, also builds the CLI, signs and uploads. Certificates, the update
   key and account details exist only as GitHub secrets; never in files, logs or this plan.
 - **GitHub Releases of this repository hold the files.** `dl.gendox.dev` only redirects to them. No other storage, no
   Worker, no version file to maintain.
 - **One ticket for every OS** (#614); the per-OS tickets keep signing and testing.
-- **The first release covers every OS, Windows included, for the desktop app and the CLI.** On Windows, local
+- **The first alpha covers macOS and Linux, for the desktop app and the CLI;** Windows joins when its signing is ready
+  (changed on 2026-12-22). On Windows, local
   commands run in Ask, Full access and Plan; Auto, which limits writes to the allowed folders, waits for a Windows
   write policy (#613).
 - **Alpha and beta are GitHub prereleases**, named by the tag (see below).
-- **Only reviewed commits are signed.** Stable comes from `main`; beta and alpha may also come from the protected
-  branches `beta` and `alpha`. Few people can create a version tag, and nobody can move or delete one.
+- **The tag decides what is signed.** A stable tag is on `main`; beta and alpha tags may be on any branch, so a build can
+  be tried before it is merged (2026-12-22: no `alpha` and `beta` branches). Only repository admins can create, move or
+  delete a version tag.
 
 ## Versions and channels
 
@@ -50,20 +61,13 @@ How a client finds the newest release of its channel, with no file of our own:
 
 Package managers carry stable only.
 
-## Release branches and tags
+## Release tags
 
-| Tag | Its commit must be on |
-|---|---|
-| `vX.Y.Z` | `main` |
-| `vX.Y.Z-beta.N` | `main` or `beta` |
-| `vX.Y.Z-alpha.N` | `main`, `beta` or `alpha` |
-
-- `beta` and `alpha` are protected like `main`: changes by pull request with review, CI must pass, no force push, no
-  deletion. A fix made there reaches `main` by its own pull request.
-- **Tag rulesets** for `v*`: one restricts creating tags to a small release team; another blocks updating and
-  deleting them, for everyone.
-- **The workflow checks the branch** before any secret is used: the tag's commit must be an ancestor of a branch the
-  table allows (`git merge-base --is-ancestor`), or the release stops.
+- `vX.Y.Z` must be on a commit of `main`. `vX.Y.Z-beta.N` and `vX.Y.Z-alpha.N` may be on any branch.
+- **A tag ruleset** for `v*` restricts creating, updating and deleting tags to repository admins (2026-12-22). They
+  correct a tag only while its release is a draft; a published version is replaced by a new one.
+- **The workflow checks the branch** before anything is built or signed: a stable tag's commit must be an ancestor of
+  `main` (`git merge-base --is-ancestor`), or the release stops.
 - The `release` environment admits only `v*` tags. It is not limited to a branch: a run started by a tag carries the
   tag's ref, so a branch rule would refuse every release. The rulesets and the check above make the tag trustworthy.
 
@@ -189,7 +193,7 @@ it. Both live in the one tap.
 - **Started by hand:** as today, unsigned builds for the five desktop targets kept as workflow artifacts; the CLI
   targets are added.
 - **On a tag `v*`:** the jobs run in a `release` environment that only version tags may use, so its secrets are never
-  given to branches or pull requests. A first job checks the tag's branch (see Release branches and tags). Each job
+  given to branches or pull requests. A first job checks the tag's branch (see Release tags). Each job
   checks the tag against the version files, builds, signs (macOS and
   Windows), renames to the names above and uploads to a draft release for the tag. A last job writes `SHA256SUMS`,
   `latest.json`, the install scripts and the attestations, and sets the prerelease flag from the tag. A person writes
@@ -200,8 +204,8 @@ Secrets, by name only:
 
 | Purpose | Secrets |
 |---|---|
-| macOS signing | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` |
-| macOS notarization | `APPLE_ID`, `APPLE_PASSWORD` (app-specific), `APPLE_TEAM_ID`; or an App Store Connect API key |
+| macOS signing | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` |
+| macOS notarization | an App Store Connect API key: `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` |
 | Windows signing | the signing service's credentials (a new code-signing key cannot be exported, so no `.pfx` is stored) |
 | Updater | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
 | Package managers | a token with write access to the tap and the bucket; a token for winget pull requests |
@@ -215,6 +219,8 @@ The updater's public key is in `tauri.conf.json`, as Tauri expects.
 
 ## Open
 
-- Whether the mobile store builds (CLIENT-3g) are signed in this workflow too.
+- Whether the mobile store builds (CLIENT-3g) are signed in this workflow too. Until then `ci/from-mac.sh testflight`
+  uploads from a Mac, for internal testers.
 - The Windows signing service.
-- The Linux release decision on the glib advisory (`gendox-desktop/ci/README.md`), before the first Linux release.
+
+Decided: the glib advisory is accepted for the Linux releases (2026-12-22, `gendox-desktop/ci/README.md`).

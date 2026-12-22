@@ -126,3 +126,16 @@ gendox-workspace/
 
 # Local Claude Code settings and worktrees
 .claude/
+
+# Signing certificates and keys, never in this public repository
+*.p12
+*.p8
+*.pfx
+*.key
+*.key.pub
+*.jks
+*.keystore
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile

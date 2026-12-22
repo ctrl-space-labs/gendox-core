@@ -17,6 +17,7 @@ npm test                 # Rust tests
 ```
 
 On macOS the `.app` and `.dmg` land in `src-tauri/target/release/bundle/`, unsigned.
+Signed releases and TestFlight uploads: [ci/README.md](ci/README.md).
 
 ## Mobile apps (iOS and Android)
 

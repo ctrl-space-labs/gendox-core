@@ -1,52 +1,117 @@
-name: Desktop unsigned builds
-run-name: Desktop build · ${{ github.ref_name }}
+name: Desktop and CLI builds
+run-name: Desktop and CLI · ${{ github.ref_name }}
 
-# Started by hand for the branch to build (Actions > Desktop unsigned builds > Run workflow,
-# or `gh workflow run desktop-build.yml --ref <branch>`): a full run takes several minutes on five runners.
+# Two ways to run:
+# - By hand, for the branch to build (Actions > Desktop and CLI builds > Run workflow, or
+#   `gh workflow run desktop-build.yml --ref <branch>`): unsigned test builds for every platform.
+# - By pushing a version tag (v1.1.0, v1.1.0-beta.1, v1.1.0-alpha.1): the platforms marked `release`
+#   in gendox-desktop/ci/targets.json, signed, on a draft GitHub release that a person publishes.
+# How to release: gendox-desktop/ci/README.md.
 on:
   workflow_dispatch:
+  push:
+    tags: ['v*']
 
 permissions:
   contents: read
 
 concurrency:
   group: desktop-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
+  # Stops a wrong release before anything is built or signed.
+  check:
+    name: Check version and platforms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: gendox-desktop
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      targets: ${{ steps.targets.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # The files carry X.Y.Z. A tag may add -alpha.N or -beta.N, which the build writes into them.
+      # Alpha and beta may come from any branch. Who can push a version tag decides what is signed.
+      - name: Read the version and check the tag
+        id: version
+        env:
+          RELEASE: ${{ github.event_name == 'push' }}
+        run: |
+          version="$(node ci/version.mjs)"
+          if [[ "$RELEASE" == true ]]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [[ ! "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]]; then
+              echo "::error::$GITHUB_REF_NAME is not vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-alpha.N"
+              exit 1
+            fi
+            if [[ "${tag%%-*}" != "$version" ]]; then
+              echo "::error::The tag is $GITHUB_REF_NAME but the files say $version. Run: node ci/version.mjs ${tag%%-*}"
+              exit 1
+            fi
+            if [[ "$tag" != *-* ]] && ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "::error::$GITHUB_REF_NAME is not on main. Only alpha and beta versions may come from another branch."
+              exit 1
+            fi
+            version="$tag"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Publishing a release made by hand creates its tag, which starts this workflow too.
+      - name: Check that the version is not published yet
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null || true)" == false ]]; then
+            echo "::error::$GITHUB_REF_NAME is already published. Release a new version."
+            exit 1
+          fi
+
+      - name: Check that the signing secrets are set
+        if: github.event_name == 'push'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          missing=()
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::Missing in the release environment: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Choose the platforms
+        id: targets
+        env:
+          RELEASE: ${{ github.event_name == 'push' }}
+        run: |
+          targets="$(jq -c --argjson release "$RELEASE" 'map(select(.release or ($release | not)))' ci/targets.json)"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.name }}
+    needs: check
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
+    environment: ${{ github.event_name == 'push' && 'release' || '' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: macOS universal
-            runner: macos-15
-            target: universal-apple-darwin
-            host: aarch64-apple-darwin
-            rust-targets: aarch64-apple-darwin x86_64-apple-darwin
-          - name: Windows x64
-            runner: windows-2022
-            target: x86_64-pc-windows-msvc
-            host: x86_64-pc-windows-msvc
-            rust-targets: x86_64-pc-windows-msvc
-          - name: Windows ARM64
-            runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            host: aarch64-pc-windows-msvc
-            rust-targets: aarch64-pc-windows-msvc
-          - name: Linux x86_64
-            runner: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            host: x86_64-unknown-linux-gnu
-            rust-targets: x86_64-unknown-linux-gnu
-          - name: Linux arm64
-            runner: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-            host: aarch64-unknown-linux-gnu
-            rust-targets: aarch64-unknown-linux-gnu
+        include: ${{ fromJSON(needs.check.outputs.targets) }}
     defaults:
       run:
         shell: bash
@@ -70,7 +135,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev \
             libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 rpm \
-            webkit2gtk-driver xvfb
+            webkit2gtk-driver xvfb musl-tools bubblewrap
 
       - uses: actions/setup-node@v7
         with:
@@ -104,20 +169,70 @@ jobs:
       # Swatinem/rust-cache v2.9.3, pinned to its commit.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          workspaces: gendox-desktop/src-tauri -> target
+          workspaces: |
+            gendox-desktop/src-tauri -> target
+            gendox-desktop/cli -> target
           key: ${{ matrix.target }}
           cache-bin: true
 
-      # The platform-specific Tauri config selects DMG, NSIS, or Linux packages.
-      # No release, updater signature, or platform signing runs in this repository.
-      - name: Build unsigned app
-        run: npm run tauri build -- --target ${{ matrix.target }} --no-sign -- --locked
+      - name: Write the version of the tag into the files
+        if: github.event_name == 'push'
+        run: node ci/version.mjs ${{ needs.check.outputs.version }}
+
+      # One keychain for the app and the CLI. It lives as long as the runner.
+      - name: Import the Apple signing certificate
+        if: github.event_name == 'push' && runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          base64 --decode <<<"$APPLE_CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)"
+          if [[ -z "$identity" ]]; then
+            echo "::error::APPLE_CERTIFICATE holds no Developer ID Application certificate with its private key"
+            exit 1
+          fi
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+
+      # The platform-specific Tauri config selects DMG, NSIS, or Linux packages. On a release Tauri
+      # signs and notarizes the macOS app; Linux has no system code signing.
+      - name: Build the desktop app
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: npm run tauri build -- --target ${{ matrix.target }} ${{ (github.event_name != 'push' || runner.os != 'macOS') && '--no-sign' || '' }} -- --locked
+
+      # musl on Linux: one static program for every distribution.
+      - name: Build the CLI
+        run: |
+          for target in ${{ matrix.cli-targets }}; do
+            cargo build --locked --release --manifest-path cli/Cargo.toml --target "$target"
+          done
 
       - name: Run Rust tests on the native architecture
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target ${{ matrix.host }}
 
-      - name: Check the smoke fixture and desktop integration scripts
-        run: node --test ci/smoke.test.mjs tests/*.test.cjs
+      - name: Run the CLI and command runner tests
+        run: |
+          cargo test --locked --manifest-path cli/Cargo.toml --target ${{ matrix.host }}
+          cargo test --locked --manifest-path runner/Cargo.toml --target ${{ matrix.host }}
+
+      - name: Check the version, smoke fixture and desktop integration scripts
+        run: node --test ci/*.test.mjs tests/*.test.cjs
 
       - name: Install desktop WebDriver
         if: runner.os != 'macOS'
@@ -142,16 +257,80 @@ jobs:
         if: runner.os == 'Windows'
         run: node ci/smoke.mjs src-tauri/target/${{ matrix.target }}/release/gendox-desktop.exe
 
-      - name: Retain unsigned installers
+      - name: Sign the CLI and notarize it and the disk image
+        if: github.event_name == 'push' && runner.os == 'macOS'
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: ci/notarize-macos.sh ${{ needs.check.outputs.version }} ${{ matrix.cli-targets }}
+
+      - name: Name the files
+        run: ci/package.sh ${{ needs.check.outputs.version }} ${{ matrix.platform }} ${{ matrix.target }} ${{ matrix.cli-targets }}
+
+      # The first CLI target is the runner's own architecture.
+      - name: Start the packaged CLI
+        run: |
+          mkdir "$RUNNER_TEMP/cli"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            7z x -bso0 -o"$(cygpath -w "$RUNNER_TEMP/cli")" dist/gendox-cli-*.zip
+          else
+            tar -xzf dist/gendox-cli-*-${{ runner.os == 'macOS' && matrix.host || matrix.cli-targets }}.tar.gz -C "$RUNNER_TEMP/cli"
+          fi
+          "$RUNNER_TEMP/cli/gendox" --version
+
+      - name: Retain the files
         uses: actions/upload-artifact@v7
         with:
-          name: gendox-desktop-${{ matrix.target }}-unsigned
+          name: gendox-${{ matrix.platform }}${{ github.event_name != 'push' && '-unsigned' || '' }}
           retention-days: 5
           if-no-files-found: error
           compression-level: 0
-          path: |
-            gendox-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
-            gendox-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
-            gendox-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
-            gendox-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
-            gendox-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm
+          path: gendox-desktop/dist/*
+
+  # Only this job may write to the repository. It runs no code from it.
+  release:
+    name: Draft the GitHub release
+    needs: [check, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Write the checksums
+        working-directory: files
+        run: |
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" .
+          cat SHA256SUMS
+
+      # Lets anyone check that a file came from this workflow: gh attestation verify <file> --repo <this repository>
+      - uses: actions/attest@v4
+        with:
+          subject-path: files/*
+
+      - name: Upload to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          draft="$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [[ "$draft" == false ]]; then
+            echo "::error::$tag is already published; its files are never replaced. Release a new version."
+            exit 1
+          fi
+          if [[ "$draft" != true ]]; then
+            options=(--draft --verify-tag --title "Gendox $VERSION" --notes "")
+            [[ "$VERSION" == *-* ]] && options+=(--prerelease)
+            gh release create "$tag" "${options[@]}"
+          fi
+          gh release upload "$tag" files/* --clobber
