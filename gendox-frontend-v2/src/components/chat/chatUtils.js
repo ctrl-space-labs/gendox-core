@@ -125,6 +125,15 @@ export const withUniqueFileName = file => {
   return new File([file], name, { type: file.type, lastModified: file.lastModified })
 }
 
+// Same size first, so the bytes are read only when they can match
+export const hasSameContent = async (a, b) => {
+  if (a.size !== b.size) return false
+  const [first, second] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()])
+  const bytes = new Uint8Array(second)
+
+  return new Uint8Array(first).every((byte, i) => byte === bytes[i])
+}
+
 export const imageFilesFromPaste = event => {
   const items = event.clipboardData?.items
   if (!items?.length) return []

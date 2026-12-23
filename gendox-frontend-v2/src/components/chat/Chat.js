@@ -32,6 +32,7 @@ import {
   groupThreadsByDate,
   imageFilesFromPaste,
   toPlainPreview,
+  hasSameContent,
   withUniqueFileName
 } from 'src/components/chat/chatUtils'
 import Avatar from 'src/components/ui/Avatar'
@@ -388,22 +389,33 @@ const Chat = ({
     lastCaret.current = { value: message, offset }
   }, [message])
 
-  const insertInline = text => {
-    const at = lastCaret.current?.value === message ? lastCaret.current.offset : message.length
-    pendingCaret.current = at + text.length
-    setMessage(message.slice(0, at) + text + message.slice(at))
-  }
+  const insertInline = text =>
+    setMessage(current => {
+      const at = lastCaret.current?.value === current ? lastCaret.current.offset : current.length
+      pendingCaret.current = at + text.length
+      return current.slice(0, at) + text + current.slice(at)
+    })
 
-  const addFiles = fileList => {
+  const addFiles = async fileList => {
     const files = Array.from(fileList || [])
     if (!files.length || !currentThread) return
 
+    // A file that is already attached is referenced again, not uploaded again
+    const attached = await Promise.all(
+      files.map(async file => {
+        const same = await Promise.all(
+          attachments.map(a => a.status !== 'deleting' && hasSameContent(a.file, file).catch(() => false))
+        )
+        return attachments[same.indexOf(true)]
+      })
+    )
     const counts = { image: 0, document: 0 }
     for (const item of attachments) {
       const kind = item.isImage ? 'image' : 'document'
       counts[kind] = Math.max(counts[kind], item.number || 0)
     }
-    const newItems = files.map(original => {
+    const items = files.map((original, i) => {
+      if (attached[i]) return attached[i]
       const file = withUniqueFileName(original)
       const isImage = file.type?.startsWith('image/')
       const number = ++counts[isImage ? 'image' : 'document']
@@ -420,7 +432,8 @@ const Chat = ({
         uploadedDoc: null
       }
     })
-    insertInline(newItems.map(item => item.reference).join(' '))
+    const newItems = items.filter(item => !attached.includes(item))
+    insertInline(items.map(item => item.reference).join(' '))
     dispatch(enqueueFiles({ chatKey, items: newItems }))
     newItems.forEach(upload)
   }
