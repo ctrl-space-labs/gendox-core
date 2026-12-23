@@ -19,8 +19,19 @@ say `1.1.0` for `v1.1.0-alpha.1`, `v1.1.0-beta.1` and `v1.1.0`, and the build wr
 stable tag must be on `main`; alpha and beta tags may be on any branch, before it is merged.
 
 1. Only when `X.Y.Z` changes: `node ci/version.mjs 1.2.0` sets it in every file. Commit it.
-2. Tag the commit and push the tag, for example `git tag v1.1.0-alpha.4 && git push origin v1.1.0-alpha.4`.
-3. When the workflow ends, open the draft under Releases, test the files, write the notes and publish.
+2. Use an annotated tag. The first line becomes the draft title and the remaining Markdown becomes
+   the release notes. A lightweight tag gives only the version and empty notes.
+
+   ```sh
+   git tag -a v1.1.0-alpha.4 -m "v1.1.0-alpha.4 — Linux desktop and CLI" \
+     -m "- Fix Linux desktop startup
+   - Add Linux desktop and CLI distribution
+   - Support signed AppImage updates"
+   git push origin v1.1.0-alpha.4
+   ```
+
+3. When the workflow ends, open the draft under Releases, test the files, review the notes and publish.
+   Reruns preserve edits to the draft title and notes.
    `-alpha.N` and `-beta.N` become prereleases.
 
 A failed run can be run again; it replaces the files of the draft. Published files are never replaced: release a new
