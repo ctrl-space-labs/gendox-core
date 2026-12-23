@@ -1,38 +1,90 @@
-# Releases and distribution of the desktop app and the CLI — #614
+# Gendox releases — macOS, Linux, CLI and iOS
 
-The first Mac release, `v1.1.0-alpha.1`, is a signed and notarized GitHub draft. See
-`gendox-desktop/ci/README.md` for the release procedure. Linux builds exist but release uploads
-are disabled. Windows awaits signing.
+## Release status on 23 December 2026
 
-**23 December 2026.** The v2 frontend serves both CLI installers. The CLI embeds the corresponding
-script for `gendox update`. The first draft predates this command, so testers need to install a
-newer build once by hand or with an installer. Deploy the site and publish a compatible release
-before advertising the commands. Desktop updates and `latest.json` need signing setup and release testing. Redirect DNS, the minimum CLI
-version check and package managers are still planned.
+| Candidate | Evidence | Distribution |
+| --- | --- | --- |
+| Mac desktop and CLI `v1.1.0-alpha.1` | `f4085fac` · [successful build](https://github.com/ctrl-space-labs/gendox-core/actions/runs/51112226756) | GitHub draft. Signed and notarized universal DMG, both CLI archives and checksums. Replace this desktop app manually. Its CLI predates `gendox update`. |
+| Mac desktop and CLI `v1.1.0-alpha.2` | `662ad37e` · [successful build](https://github.com/ctrl-space-labs/gendox-core/actions/runs/51411899220) | GitHub draft. Adds the signed app archive, detached signature and `latest.json`. Both Darwin entries point to the universal archive. The CLI includes the installer from `dd470e23`. |
+| iOS and iPadOS 1.1.0 (2612231917) | TestFlight availability confirmed. The matching IPA from the `662ad37e` checkout targets iPhone and iPad on iOS 16+. | Available to TestFlight testers. App Store submission and public distribution remain open. |
 
-This replaces the [plan as first written](app-releases-2026-12-05.md), which is kept unchanged. Ticket: #614 (CLIENT-2j),
-part of the desktop epic #583. Signing and testing per OS: #586 (macOS), #587 (Windows), #588 (Linux). The CLI: #606,
-tested per OS in #607, #608, #609.
+The alpha 2 workflow ran the Rust and integration tests, launched the app against the local configuration
+fixture and started the packaged Apple Silicon CLI with `--version`. It completed signing, notarization,
+checksums and build attestations. The smoke check stops before interactive sign-in. Neither draft is
+visible to normal installer or updater discovery.
 
-This plan replaces what the roadmap and the first desktop plan said about releases: the separate release pipeline, an
-app version apart from the server's, and "a public download location".
+Two other changes on `feature-agent-platform-roadmap` follow these builds. `9f80eaae` adds unsigned cache
+builds on main and parallel Mac notarization. `ef050f1b` reuses a matching attachment already in
+the composer. An isolated check of the attachment handler reproduced two cases for follow-up. Selecting two identical files together queues two uploads. Reselecting a failed
+upload inserts another reference without retrying. Cover both cases alongside reuse of a successful upload.
 
-## Decisions
+## Alpha 3 candidate
 
-- **One version for everything.** A tag `vX.Y.Z` releases the platform, the desktop app and the CLI. The version files
+The next tag includes the Mac app and CLI plus Linux x86_64 and ARM64. Keep the project files
+at `1.1.0`. Publish alpha 2 as a prerelease and use its installed Mac app and CLI as the baseline.
+Tag the Linux changes as `v1.1.0-alpha.3`. The tag creates a draft. Verify that alpha 2 stays current
+until alpha 3 is published, then exercise the upgrade. Linux needs a later build to test an upgrade.
+
+Each Linux job builds a static musl CLI, AppImage, deb and rpm. The workflow attests every release
+file and merges the two signed AppImage entries with both Mac entries in `latest.json`. The deb
+and rpm use `1.1.0~alpha.3` internally so package managers rank stable above the prerelease.
+Only the AppImage updates in place. See [verification](../gendox-desktop/ci/README.md#verifying-a-linux-download).
+
+Local Docker checks built and started both CLI architectures, with x86_64 under emulation.
+An ARM64 packaging check used a test signing key and a minimal frontend fixture. The three
+desktop formats passed the package checks. Before publication, run the complete workflow with
+the bundled frontend and release key, check both desktop architectures and exercise local commands
+on native hosts with Bubblewrap (#588, #608).
+
+## Next release checks
+
+1. **Downloaded Mac files (#586, #607).** Open the DMG through Gatekeeper, install and launch on
+   Apple Silicon and Intel or Rosetta. Check browser sign-in, renewal, server switching, chat,
+   local command approvals and folder limits. Run the packaged CLI checks on both architectures.
+   Record the build, machine and result in the corresponding ticket.
+2. **Distribution (#614).** After review, write release notes and publish the chosen prerelease.
+   Confirm that the deployed frontend serves the installer scripts. Test an explicit alpha install
+   on macOS with `jq`. Keep stable instructions for a stable release with CLI assets.
+3. **Upgrades (#614).** Install alpha 2 manually as the first desktop with the updater. Test against a
+   newer published signed version using the same update key. Exercise automatic download, restart,
+   install on quit and manual download. Check channel filtering, failure recovery and preservation of
+   sign-in and folder grants. For the CLI, start with an installer-managed copy and test `update --check`,
+   upgrade, downgrade prevention and removal. A raw archive lacks the install record.
+4. **TestFlight (#595, #596).** Install on iPhone and iPad. Check a fresh launch, cancellation, retry,
+   renewal, sign-out and recovery via the app icon's Server action. Switch servers from Profile, reopen
+   a conversation, attach a file or photo and check menus and keyboard placement in both orientations.
+
+See the [build procedure](../gendox-desktop/ci/README.md), [CLI plan](gendox-cli-2026-12-23.md)
+and [CLIENT roadmap](agentic-platform-roadmap-2026-12-23.md). This revision supersedes the
+[original release plan](app-releases-2026-12-05.md). #614 belongs to #583. OS checks are in
+#586–#588 for desktop and #607–#609 for the CLI (#606).
+
+## iOS distribution
+
+From `gendox-desktop`, `ci/release-from-mac.sh testflight` builds the last committed revision in a
+separate checkout. It uses the project version, a UTC build number and local Apple signing configuration,
+then uploads the IPA to App Store Connect. Record the commit and build number together on each upload.
+The package includes the file timestamp privacy manifest and exempt encryption declaration (`b78fdd1b`).
+The Android tester workflow is separate.
+
+Mobile sign-in still uses the in-app window and `desktopClientId`. The simplified sign-in page and
+anchored menus (`dfa5a979`) leave platform authentication sessions, a dedicated mobile PKCE client
+and hosted recovery checks in #596. Track store readiness separately from the TestFlight build.
+
+## Desktop and CLI decisions
+
+- **One base version.** The platform, desktop and CLI share `X.Y.Z`. A tag builds a desktop and CLI draft. Server deployment is separate. The version files
   (`pom.xml`, `gendox-desktop/package.json`, `gendox-desktop/src-tauri/tauri.conf.json` and `Cargo.toml`,
   `gendox-desktop/cli/Cargo.toml`, `gendox-desktop/runner/Cargo.toml`) carry `X.Y.Z` and are bumped together. The tag adds `-alpha.N` or
   `-beta.N`, which the build writes into the files (2026-12-22); the release refuses a tag with another `X.Y.Z`. A desktop or CLI fix alone is a platform patch release.
 - **Signing in this repository.** The existing workflow `.github/workflows/build-desktop.yml` keeps its unsigned test
-  builds when started by hand and, on a version tag, also builds the CLI, signs and uploads. Certificates, the update
-  key and account details exist only as GitHub secrets; never in files, logs or this plan.
+  builds when started by hand and, on a version tag, also builds the CLI, signs and uploads. The release environment supplies signing credentials to tagged builds. Keep a separate encrypted backup of the updater key.
 - **GitHub Releases hold the versioned binaries and checksums.** The frontend serves the two CLI
   installers as static files. They use GitHub directly and work on any frontend domain.
   `dl.gendox.dev` remains an option for desktop downloads.
 
-- **One ticket for every OS** (#614); the per-OS tickets keep signing and testing.
-- **The first alpha covers macOS only, for the desktop app and the CLI,** until the release itself works; Linux is next,
-  and Windows joins when its signing is ready (changed on 2026-12-22). `gendox-desktop/ci/targets.json` says which are on. On Windows, local
+- **#614 tracks shared distribution.** Each platform ticket covers its own signing and testing.
+- **macOS and Linux are enabled for tagged builds.** Windows joins when its signing is ready. `gendox-desktop/ci/targets.json` says which are on. On Windows, local
   commands run in Ask, Full access and Plan; Auto, which limits writes to the allowed folders, waits for a Windows
   write policy (#613).
 - **Alpha and beta are GitHub prereleases**, named by the tag (see below).
@@ -55,7 +107,7 @@ newest beta or stable, stable only stable. Semver orders them correctly (`1.1.0-
 and package managers compare them without extra rules. The workflow sets the prerelease flag from the tag; nobody marks
 a release by hand.
 
-How a client finds the newest release of its channel, with no file of our own:
+The CLI installer defaults to stable. The desktop starts on the channel of the installed build and scans published releases for signed packages. The CLI resolves versions as follows.
 
 - **Stable** reads the checksum list from the GitHub release marked Latest. Its archive name pins
   the exact version for the download. Publishing must keep Latest on the highest stable release.
@@ -77,7 +129,7 @@ Package managers carry stable only.
 
 ## Release files
 
-Every release carries, with the version in the name:
+The target inventory below uses a stable version for illustration. Tagged builds include only enabled platforms. Alpha 2 contains the Mac files and the two fixed names below.
 
 ```
 gendox-desktop-1.1.0-macos-universal.dmg
@@ -98,7 +150,7 @@ gendox-cli-1.1.0-aarch64-pc-windows-msvc.zip
 gendox-cli-1.1.0-x86_64-pc-windows-msvc.zip
 ```
 
-and, with fixed names, all generated by the workflow:
+The workflow also generates two files with fixed names.
 
 - `latest.json`: the Tauri update feed describing this release, with exact versioned URLs.
 - `SHA256SUMS`: checksums of every file. Build provenance through GitHub artifact attestations
@@ -140,17 +192,17 @@ Redirects, wildcard pattern, status 302, query string not kept:
   `gh attestation verify <file> --repo ctrl-space-labs/gendox-core --signer-workflow ctrl-space-labs/gendox-core/.github/workflows/build-desktop.yml --source-ref refs/tags/v<version>`
   before extracting it.
 
-- **Desktop:** the download page links `dl.gendox.dev/latest` (the release's page) or the files themselves. On Linux,
+- **Desktop.** Link to the published GitHub release or its files. The redirect domain is optional. On Linux,
   `sudo apt install ./gendox-desktop-<version>-linux-x64.deb` (or `dnf`) until there are package repositories.
 - **Package managers**, see below.
 
 ## Updates
 
-Whoever installed it updates it.
+The first row applies to direct installations. The remaining rows describe planned distribution channels.
 
 | Installed with | Desktop | CLI |
 |---|---|---|
-| Download or install script | Tauri updater | `gendox update` |
+| Desktop download or CLI installer script | Tauri updater | `gendox update` |
 | Homebrew | the app's own updater (the cask says `auto_updates true`) | `brew upgrade` |
 | winget | the app's own updater | `winget upgrade` |
 | Scoop | — | `scoop update` |
@@ -176,7 +228,7 @@ Whoever installed it updates it.
 
 ## Package managers
 
-Updated by the workflow after a stable release is published.
+Planned for stable releases. The current workflow stops at the draft.
 
 1. **First:** a Homebrew tap `ctrl-space-labs/homebrew-tap` with the cask (desktop, `.dmg`, `auto_updates true`) and the
    formula (CLI, installed into Homebrew's own folder); winget (`Gendox.Desktop`, `Gendox.CLI`, one pull request to
@@ -194,17 +246,14 @@ it. Both live in the one tap.
 
 `.github/workflows/build-desktop.yml`:
 
-- **Started by hand:** as today, unsigned builds for the five desktop targets kept as workflow artifacts; the CLI
-  targets are added.
-- **On a tag `v*`:** the jobs run in a `release` environment that only version tags may use, so its secrets are never
-  given to branches or pull requests. A first job checks the tag's branch (see Release tags). Each job
-  checks the tag against the version files, builds, signs (macOS and
-  Windows), renames to the names above and uploads to a draft release for the tag. A last job writes `SHA256SUMS`,
-  `latest.json` and the attestations, and sets the prerelease flag from the tag. A person writes
-  the notes and publishes.
-- **On `main`:** the release platforms, unsigned, when the desktop code changes and twice a week. This tests `main` and
-  fills the caches, because a tag can read those of `main` but not those of another tag.
-- **On a published release:** a second job updates the Homebrew tap, winget and Scoop, for stable releases only.
+- **Manual runs** build unsigned desktop and CLI artifacts for all five platform entries.
+- **Pushed version tags** select release targets after the version, branch and signing checks.
+  The Mac job signs and notarizes the app, DMG and CLI binaries. The final job merges update
+  manifests, writes checksums, attests the files and uploads them to a draft. A person reviews
+  the files, writes the notes and publishes.
+- **After `9f80eaae` lands on main**, selected changes and Monday and Thursday runs build the
+  release platforms unsigned. Tags reuse caches from main. Verify those runs after integration.
+- **Planned** Windows signing and stable publication jobs for Homebrew, winget and Scoop.
 
 Secrets, by name only:
 
@@ -218,15 +267,12 @@ Secrets, by name only:
 
 The release build embeds the public key from the `TAURI_SIGNING_PUBLIC_KEY` variable into Tauri's configuration.
 
-## When this lands
+## Remaining distribution work
 
-- `build-desktop.yml` and `gendox-desktop/ci/README.md` stop saying that nothing is signed in this repository.
-- The download page and the user manual describe installing and the channels.
-
-## Open
-
-- Whether the mobile store builds (CLIENT-3g) are signed in this workflow too. Until then `ci/release-from-mac.sh testflight`
-  uploads from a Mac, for internal testers.
-- The Windows signing service.
-
-Decided: the glib advisory is accepted for the Linux releases (2026-12-22, `gendox-desktop/ci/README.md`).
+- Publish the download page and verify its links and manual instructions against released files.
+  Decide whether to use the optional desktop redirects.
+- Add the minimum CLI version to client configuration and define critical desktop update behavior.
+- Verify the first tagged Linux packages on both architectures. The release decision on the Linux glib advisory was recorded on
+  22 December in the [build procedure](../gendox-desktop/ci/README.md). Recheck on dependency changes.
+- Select a Windows signing service and validate both architectures before enabling Windows releases.
+- Decide whether to automate mobile store builds in CI. TestFlight currently runs from a Mac.

@@ -1,6 +1,6 @@
 # One conversation across devices
 
-22 December 2026 · Extension of the [agent roadmap](agentic-platform-roadmap-2026-11-10.md) for RUN-1/3, CODE-2/3, CLIENT-3d and CHAN-1. See [the CLI](gendox-cli-2026-12-04.md) and [the first scheduler design](agent-automations-2026-12-18.md). This is the current design, replacing the [original](cross-device-execution-2026-12-18.md). Cross-device delivery remains planned. UTC scheduling supersedes the earlier local cron examples, including the [briefing](agent-connections-2026-12-18.md).
+22 December 2026 · Extension of the [agent roadmap](agentic-platform-roadmap-2026-12-23.md) for RUN-1/3, CODE-2/3, CLIENT-3d and CHAN-1. See [the CLI](gendox-cli-2026-12-23.md) and [the first scheduler design](agent-automations-2026-12-18.md). This is the current design, replacing the [original](cross-device-execution-2026-12-18.md). Cross-device delivery remains planned. UTC scheduling supersedes the earlier local cron examples, including the [briefing](agent-connections-2026-12-18.md).
 
 ## The behavior to prove
 

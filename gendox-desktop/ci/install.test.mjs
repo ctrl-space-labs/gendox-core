@@ -131,5 +131,24 @@ for (const ps of [false, true]) {
       run(machine)
       assert.equal(installed(), '1.2.3')
     }
+    // Install a specific older alpha in a separate directory, then discover a newer
+    // published build. A draft and a release without this architecture must be skipped.
+    for (const [suffix, machine] of [[target, {}], ...others]) {
+      const location = join(dir, suffix)
+      const env = { ...machine, GENDOX_INSTALL_DIR: location }
+      const versions = ['1.1.0-alpha.2', '1.1.0-alpha.3', '1.1.0-alpha.4', '1.1.0-alpha.5']
+      writeFileSync(join(dir, 'releases.json'), JSON.stringify(versions.map((v, i) => ({
+        tag_name: 'v' + v, draft: i === 3, prerelease: true,
+        assets: [{ name: 'SHA256SUMS' }, { name: `gendox-cli-${v}-${i === 2 ? 'other' : suffix}` }]
+      }))))
+      release(versions[0], suffix)
+      run({ ...env, GENDOX_CHANNEL: 'alpha', GENDOX_VERSION: versions[0] })
+      assert.equal(readFileSync(join(location, exe), 'utf8'), versions[0])
+      release(versions[1], suffix)
+      assert.match(run({ ...env, GENDOX_CHECK: '1' }), /1\.1\.0-alpha\.3/)
+      run(env)
+      run({ ...env, GENDOX_VERSION: versions[0] })
+      assert.equal(readFileSync(join(location, exe), 'utf8'), versions[1])
+    }
   })
 }

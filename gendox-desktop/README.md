@@ -1,7 +1,7 @@
 # Gendox Desktop
 
 The Gendox app for macOS, Windows and Linux: [Tauri 2](https://tauri.app) around the static export of
-`gendox-frontend-v2`. What remains to do is in the CLIENT workstream of `.ai/agentic-platform-roadmap-2026-11-10.md`.
+`gendox-frontend-v2`. What remains to do is in the CLIENT workstream of [the roadmap](../.ai/agentic-platform-roadmap-2026-12-23.md).
 
 The [Gendox CLI](cli/README.md) uses the same chat API and local shell runner.
 
@@ -18,6 +18,21 @@ npm test                 # Rust tests
 
 On macOS the `.app` and `.dmg` land in `src-tauri/target/release/bundle/`, unsigned.
 Signed releases and TestFlight uploads: [ci/README.md](ci/README.md).
+
+## Install on Linux
+
+Choose a [published release](https://github.com/ctrl-space-labs/gendox-core/releases) with Linux files.
+Use `linux-x64` for x86_64 or `linux-arm64` for aarch64. [Verify the download](ci/README.md#verifying-a-linux-download)
+before running it.
+
+- **AppImage** supports signed in-app updates. Save the file in a writable location, make it executable
+  with `chmod +x <file>.AppImage` and launch it. Some distributions require FUSE 2.
+- **Debian or Ubuntu** users can install or upgrade with `sudo apt install ./<file>.deb`.
+- **Fedora** users can install or upgrade with `sudo dnf install ./<file>.rpm`.
+
+For deb and rpm installations, download the next package from GitHub and install it the same way.
+Local commands require the distribution's Bubblewrap package at `/usr/bin/bwrap`. For the terminal
+client, see [Install a published CLI](../documentation/docs/01-user-manual/terminal-chat.md#install-a-published-cli).
 
 ## Mobile apps (iOS and Android)
 

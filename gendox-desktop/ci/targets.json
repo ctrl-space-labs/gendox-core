@@ -6,13 +6,13 @@
     "cli-targets": "aarch64-apple-darwin x86_64-apple-darwin"
   },
   {
-    "name": "Linux x86_64", "runner": "ubuntu-22.04", "release": false,
+    "name": "Linux x86_64", "runner": "ubuntu-22.04", "release": true,
     "platform": "linux-x64", "target": "x86_64-unknown-linux-gnu", "host": "x86_64-unknown-linux-gnu",
     "rust-targets": "x86_64-unknown-linux-gnu x86_64-unknown-linux-musl",
     "cli-targets": "x86_64-unknown-linux-musl"
   },
   {
-    "name": "Linux arm64", "runner": "ubuntu-22.04-arm", "release": false,
+    "name": "Linux arm64", "runner": "ubuntu-22.04-arm", "release": true,
     "platform": "linux-arm64", "target": "aarch64-unknown-linux-gnu", "host": "aarch64-unknown-linux-gnu",
     "rust-targets": "aarch64-unknown-linux-gnu aarch64-unknown-linux-musl",
     "cli-targets": "aarch64-unknown-linux-musl"

@@ -5,9 +5,9 @@
 - **By hand, for a branch:** unsigned test builds of the desktop app and the CLI for every platform in
   `targets.json`, kept for five days. Actions > Desktop and CLI builds > Run workflow, or
   `gh workflow run build-desktop.yml --ref <branch>`.
-- **By a version tag:** the platforms marked `release` in `targets.json`, on a draft GitHub release. Only the Mac
-  is marked for now: its app and CLI are signed and notarized. Linux joins when the Mac release works, Windows when
-  its signing is ready (#587). To add one, set its `release` to `true`.
+- **By a version tag** the workflow builds the platforms marked `release` in `targets.json` into one draft.
+  macOS gets a signed and notarized universal app and two CLIs. Linux gets an AppImage, deb, rpm and
+  static CLI for each of x86_64 and ARM64. Windows remains disabled pending signing (#587).
 - **On `main`:** the same platforms, unsigned, when the desktop code changes and every Monday and Thursday. It tests
   `main` and saves the caches that make a release faster. A tag reads the caches of `main` but not those of another tag,
   so a release saves none. GitHub deletes a cache that nothing read for 7 days.
@@ -19,7 +19,7 @@ say `1.1.0` for `v1.1.0-alpha.1`, `v1.1.0-beta.1` and `v1.1.0`, and the build wr
 stable tag must be on `main`; alpha and beta tags may be on any branch, before it is merged.
 
 1. Only when `X.Y.Z` changes: `node ci/version.mjs 1.2.0` sets it in every file. Commit it.
-2. Tag the commit and push the tag: `git tag v1.1.0-alpha.1 && git push origin v1.1.0-alpha.1`.
+2. Tag the commit and push the tag, for example `git tag v1.1.0-alpha.3 && git push origin v1.1.0-alpha.3`.
 3. When the workflow ends, open the draft under Releases, test the files, write the notes and publish.
    `-alpha.N` and `-beta.N` become prereleases.
 
@@ -55,6 +55,35 @@ For local desktop releases export the same three values. Tagged builds require s
 the updater package, its version-bound signature and the merged `latest.json` in the draft.
 Unsigned manual builds omit the updater. The first alpha needs a manual replacement.
 Test the upgrade between two signed versions before broader distribution.
+
+### Testing alpha 2 → alpha 3
+
+1. Publish alpha 2 as a prerelease. Install the Mac app from the DMG in Applications. Check that
+   Profile → Desktop shows alpha. Install the CLI using the [version-specific instructions](../../documentation/docs/01-user-manual/terminal-chat.md#install-a-specific-version).
+2. Tag the commit enabling Linux as alpha 3. Check all three build jobs. In the draft, confirm
+   `latest.json` contains `darwin-aarch64`, `darwin-x86_64`, `linux-aarch64` and `linux-x86_64`.
+   Both Darwin entries share the universal app. Each Linux entry points to its own signed AppImage.
+3. While alpha 3 is a draft, both clients should stay on alpha 2. Publish alpha 3 as a prerelease.
+   Use **Check for Updates** on the Mac and run `gendox update --check` followed by `gendox update`.
+   Verify the installed versions and retained settings. Linux starts with alpha 3, so its first
+   live upgrade needs a later release.
+
+### Verifying a Linux download
+
+The tag workflow uses `actions/attest` on every release file, including the Linux CLI archives,
+AppImages, debs, rpms and `SHA256SUMS`. To verify the file against the repository, workflow
+and tag before installing, substitute the downloaded filename and its release tag below.
+
+```sh
+gh attestation verify gendox-desktop-1.1.0-alpha.3-linux-x64.AppImage \
+  --repo ctrl-space-labs/gendox-core \
+  --signer-workflow ctrl-space-labs/gendox-core/.github/workflows/build-desktop.yml \
+  --source-ref refs/tags/v1.1.0-alpha.3
+```
+
+The installer checks SHA-256 for file integrity. Checking build provenance with GitHub CLI is separate.
+The AppImage updater verifies a version-bound Tauri signature with the same public key as the Mac app.
+Deb and rpm files have GitHub attestations. They have no distribution signing key or package repository yet.
 
 ### From a Mac
 

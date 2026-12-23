@@ -152,7 +152,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev \
             libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 rpm \
-            webkit2gtk-driver xvfb musl-tools bubblewrap
+            webkit2gtk-driver xvfb xauth musl-tools bubblewrap jq
 
       - uses: actions/setup-node@v7
         with:
@@ -229,12 +229,11 @@ jobs:
           echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
           echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
-      # The platform-specific Tauri config selects DMG, NSIS, or Linux packages. On a release Tauri
-      # signs and notarizes the macOS app; Linux has no system code signing.
+      # Tagged builds sign the Mac update archive and Linux AppImages with the same updater key.
       - name: Build the desktop app
         env:
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ runner.os == 'macOS' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY: ${{ runner.os == 'macOS' && secrets.APPLE_API_KEY || '' }}
           TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -302,7 +301,27 @@ jobs:
           else
             tar -xzf dist/gendox-cli-*-${{ runner.os == 'macOS' && matrix.host || matrix.cli-targets }}.tar.gz -C "$RUNNER_TEMP/cli"
           fi
-          "$RUNNER_TEMP/cli/gendox" --version
+          "$RUNNER_TEMP/cli/gendox" --version | grep -Fx "gendox-cli ${{ needs.check.outputs.version }}"
+
+      - name: Prepare and check Linux packages
+        if: runner.os == 'Linux'
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          # Debian orders 1.1.0-alpha.3 above 1.1.0. Use the same tilde as RPM
+          # inside the package, keeping the tag version in the app and filename.
+          if [[ "$VERSION" == *-* ]]; then
+            deb="dist/gendox-desktop-$VERSION-${{ matrix.platform }}.deb"
+            dir=$(mktemp -d)
+            dpkg-deb --raw-extract "$deb" "$dir"
+            sed -i "s/^Version: .*/Version: ${VERSION/-/\~}/" "$dir/DEBIAN/control"
+            dpkg-deb --root-owner-group -Zgzip --build "$dir" "$deb"
+            dpkg --compare-versions "$(dpkg-deb -f "$deb" Version)" lt "${VERSION%%-*}"
+          fi
+          dpkg-deb -f dist/*.deb Architecture | grep -Fx "$(dpkg --print-architecture)"
+          rpm -qp --qf '%{ARCH}\n' dist/*.rpm | grep -Fx "$(uname -m)"
+          dist/*.AppImage --appimage-version
+          file "$RUNNER_TEMP/cli/gendox" | grep -E 'statically linked|static-pie linked'
 
       - name: Retain the files
         uses: actions/upload-artifact@v7

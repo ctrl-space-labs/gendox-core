@@ -40,6 +40,27 @@ irm https://app.gendox.dev/install.ps1 | iex
 
 Both installers default to stable. To try an alpha on macOS or Linux, use `curl -fsSL https://app.gendox.dev/install.sh | sh -s -- --channel alpha`. On Windows, set `$env:GENDOX_CHANNEL = 'alpha'` before running the installer. Replace `alpha` with `beta` for beta releases. On macOS and Linux, these two channels need `jq`.
 
+### Install a specific version
+
+Set `GENDOX_VERSION` for one run of the installer. Choose a published version with an archive for
+your computer. Drafts are unavailable. Use a separate directory to try an older version because the
+installer keeps a newer copy already in place.
+
+For example, to test the Mac CLI from alpha 2 while a later release is available, run the following
+from the repository root.
+
+```sh
+GENDOX_VERSION=1.1.0-alpha.2 GENDOX_CHANNEL=alpha \
+  GENDOX_INSTALL_DIR="$HOME/.local/gendox-alpha-test" \
+  sh gendox-frontend-v2/public/install.sh
+"$HOME/.local/gendox-alpha-test/gendox" --version
+"$HOME/.local/gendox-alpha-test/gendox" update --check
+```
+
+Only the channel persists for future updates. The example uses `jq` for the update check.
+On Linux, choose a release with a Linux archive. The first two 1.1.0 alphas only include Mac builds.
+Separate installations still share sign-in, preferences and jobs by default.
+
 ### Check and update
 
 ```sh

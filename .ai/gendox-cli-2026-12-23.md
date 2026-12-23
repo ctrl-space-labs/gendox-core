@@ -7,6 +7,35 @@ background jobs have their own commands, and sign-in works without a browser on 
 The client uses the existing Gendox server, projects, threads, and completion protocol. It runs on
 macOS, Linux and Windows and executes local tools on the same machine as the CLI.
 
+## Release status on 23 December 2026
+
+The Mac CLI is implemented (#606). Both 1.1.0 alphas are GitHub drafts. The
+[alpha 2 build](https://github.com/ctrl-space-labs/gendox-core/actions/runs/51411899220)
+signed and notarized the Apple Silicon and Intel binaries, ran the native tests and started
+the packaged Apple Silicon executable. The macOS development smoke test and Herdr thread
+restore passed earlier. Verify the downloaded binaries separately in #607. The next tag includes Linux x86_64
+and ARM64 (#608). Both static binaries ran in local Docker checks, x86_64 under emulation.
+Windows (#609) remains outside tagged builds.
+
+## Installation and updates
+
+The v2 frontend contains `install.sh` and `install.ps1`. Both default to stable, check the
+archive against `SHA256SUMS` and record the installed version and channel in `.gendox-install`.
+Confirm deployment and a published release for the target before advertising installation.
+Alpha and beta discovery on macOS and Linux requires `jq`.
+
+- To test an older published version, set `GENDOX_VERSION` for one run and use a separate
+  `GENDOX_INSTALL_DIR`. Set `GENDOX_CHANNEL=alpha` to follow future alphas. Drafts are unavailable.
+- Replace alpha 1 manually. For managed updates install into a fresh directory or move the
+  previous unmanaged executable aside. A raw archive has no installer record.
+- From alpha 2, `gendox update --check` reports the available version. `gendox update` runs the
+  embedded installer. Use `--channel alpha`, `beta` or `stable` to change channel. A switch
+  waits for a newer version and never downgrades. Package-managed copies show the owner's command.
+- `gendox uninstall` removes the matching installation and keeps CLI data. `--purge` also signs out
+  and clears shared CLI settings and job logs after jobs stop. Desktop settings and grants remain.
+- The [release plan](app-releases-2026-12-23.md) tracks publication, package managers and
+  the proposed minimum CLI version in client configuration (#614).
+
 ## A chat in the terminal's own scrollback
 
 No full-screen (alternate screen) view: a chat writes into the terminal like any command, so
@@ -18,10 +47,13 @@ further dependencies, to keep the exposure small.
 
 `gendox` with no command opens a new chat with the agent (project) used last on that server; the
 first run picks an organization, then an agent. In a chat, `/new`, `/threads` (recent chats with
-age and a preview of the last message), `/project`, `/org`, `/mode`, `/allow`, `/help` and `/quit`
+age and a preview of the last message), `/project`, `/org`, `/model`, `/mode`, `/allow`, `/help` and `/quit`
 change what the chat works in. Pickers are numbered lists; text narrows them. Ctrl+C while an
 answer streams stops following it; the turn completes on the server. `gendox chat --thread` and
 `--project` open a given chat or agent.
+
+Use `/model` to remember the model for an agent on this computer. The `--model` option on
+`chat` and `ask` overrides it for one run. The server checks organization eligibility.
 
 ## One message, scripts and background jobs
 
@@ -49,7 +81,7 @@ only an interactive chat can ask.
 Use the same Rust runner from the Tauri adapter and the CLI, including folder resolution, write
 enforcement, temporary files, bounded output, and process cleanup. Desktop-style non-interactive
 commands are the first execution mode. Future interactive processes belong in the shared runner.
-A Windows executor needs filesystem enforcement as well as process lifetime control.
+Windows mode availability follows the desktop policy below.
 
 ## Server protocol
 
@@ -102,10 +134,15 @@ the interactive approval with Herdr, and the device sign-in. Verify each platfor
 filesystem behavior on that platform. Remote execution through a paired device is a future use of
 the shared runner.
 
+For each enabled target, also exercise a fresh install, a check that leaves the installed version
+unchanged, an upgrade, a channel switch and uninstall in an isolated profile. Record the OS,
+architecture and build. Test purge only with disposable CLI data.
+
 ## Windows release requirement
 
-The PowerShell launcher and process-tree controls already exist. Native Windows needs a write policy
-that applies to PowerShell and every child, grants only the approved workspaces and per-command
-scratch space, and leaves the application settings protected. Verify writes inside and outside an
-approved folder, child processes, cancellation, and cleanup on a native NTFS host before enabling
-the tool. Use the same backend in Tauri and the console.
+The shared runner supports Ask, Full access and Plan on Windows (#613). Ask requests approval
+for each command. Full access runs without prompting. Both use the user's permissions. Plan
+offers no commands. Keep Auto unavailable until a write policy covers PowerShell and child
+processes. Verify process cleanup and cancellation on native Windows. Before enabling Auto,
+test allowed and denied writes, per-command scratch space and protection of application settings
+on NTFS through both clients.
