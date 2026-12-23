@@ -1,6 +1,6 @@
 # Desktop and CLI builds
 
-`.github/workflows/build-desktop.yml` runs in two ways:
+`.github/workflows/build-desktop.yml` runs in three ways:
 
 - **By hand, for a branch:** unsigned test builds of the desktop app and the CLI for every platform in
   `targets.json`, kept for five days. Actions > Desktop and CLI builds > Run workflow, or
@@ -8,6 +8,9 @@
 - **By a version tag:** the platforms marked `release` in `targets.json`, on a draft GitHub release. Only the Mac
   is marked for now: its app and CLI are signed and notarized. Linux joins when the Mac release works, Windows when
   its signing is ready (#587). To add one, set its `release` to `true`.
+- **On `main`:** the same platforms, unsigned, when the desktop code changes and every Monday and Thursday. It tests
+  `main` and saves the caches that make a release faster. A tag reads the caches of `main` but not those of another tag,
+  so a release saves none. GitHub deletes a cache that nothing read for 7 days.
 
 ## Releasing
 

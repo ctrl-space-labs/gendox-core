@@ -26,18 +26,24 @@ notarize() {
 }
 
 for target in "$@"; do
-  mkdir "$work/$target"
+  mkdir -p "$work/cli/$target"
   codesign --force --options runtime --timestamp --identifier dev.gendox.cli \
     --sign "$APPLE_SIGNING_IDENTITY" "cli/target/$target/release/gendox"
   codesign --verify --strict "cli/target/$target/release/gendox"
-  cp "cli/target/$target/release/gendox" "$work/$target/"
+  cp "cli/target/$target/release/gendox" "$work/cli/$target/"
 done
 # A bare program cannot carry the ticket; macOS asks Apple for it when the program first runs.
-ditto -c -k "$work" "$work.zip"
-notarize "$work.zip"
-rm "$work.zip"
-
+zip="$work/gendox-cli.zip"
+ditto -c -k "$work/cli" "$zip"
 dmg=(src-tauri/target/universal-apple-darwin/release/bundle/dmg/*"$version"*.dmg)
-notarize "${dmg[0]}"
+
+# Both wait for Apple at the same time. Each answer is read before the script goes on or stops.
+notarize "$zip" & cli_check=$!
+notarize "${dmg[0]}" & dmg_check=$!
+failed=0
+wait "$cli_check" || failed=1
+wait "$dmg_check" || failed=1
+(( failed == 0 )) || exit 1
+
 xcrun stapler staple "${dmg[0]}"
 spctl --assess --type open --context context:primary-signature --verbose=2 "${dmg[0]}"

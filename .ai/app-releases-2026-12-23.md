@@ -202,6 +202,8 @@ it. Both live in the one tap.
   Windows), renames to the names above and uploads to a draft release for the tag. A last job writes `SHA256SUMS`,
   `latest.json` and the attestations, and sets the prerelease flag from the tag. A person writes
   the notes and publishes.
+- **On `main`:** the release platforms, unsigned, when the desktop code changes and twice a week. This tests `main` and
+  fills the caches, because a tag can read those of `main` but not those of another tag.
 - **On a published release:** a second job updates the Homebrew tap, winget and Scoop, for stable releases only.
 
 Secrets, by name only:

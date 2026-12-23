@@ -1,23 +1,35 @@
 name: Desktop and CLI builds
 run-name: Desktop and CLI · ${{ github.ref_name }}
 
-# Two ways to run:
+# Three ways to run:
 # - By hand, for the branch to build (Actions > Desktop and CLI builds > Run workflow, or
 #   `gh workflow run build-desktop.yml --ref <branch>`): unsigned test builds for every platform.
 # - By pushing a version tag (v1.1.0, v1.1.0-beta.1, v1.1.0-alpha.1): the platforms marked `release`
 #   in gendox-desktop/ci/targets.json, signed, on a draft GitHub release that a person publishes.
+# - On main, when the desktop code changes and twice a week: the same platforms, unsigned. It tests
+#   main and saves the caches that tags read. A tag can't read the caches of another tag, and GitHub
+#   deletes a cache that nothing read for 7 days.
 # How to release: gendox-desktop/ci/README.md.
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: [main]
+    # For main only: GitHub ignores paths when a tag is pushed.
+    paths:
+      - 'gendox-desktop/**'
+      - '!gendox-desktop/**/*.md'
+      - 'gendox-frontend-v2/yarn.lock'
+      - '.github/workflows/build-desktop.yml'
+  schedule:
+    - cron: '17 3 * * 1,4'
 
 permissions:
   contents: read
 
 concurrency:
   group: build-desktop-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
   # Stops a wrong release before anything is built or signed.
@@ -25,12 +37,16 @@ jobs:
     name: Check version and platforms
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    environment: ${{ github.event_name == 'push' && github.ref_type == 'tag' && 'release' || '' }}
+    env:
+      # A pushed version tag. The other jobs read it from the outputs.
+      RELEASE: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
     defaults:
       run:
         shell: bash
         working-directory: gendox-desktop
     outputs:
+      release: ${{ steps.version.outputs.release }}
       version: ${{ steps.version.outputs.version }}
       targets: ${{ steps.targets.outputs.targets }}
     steps:
@@ -43,8 +59,6 @@ jobs:
       # Alpha and beta may come from any branch. Who can push a version tag decides what is signed.
       - name: Read the version and check the tag
         id: version
-        env:
-          RELEASE: ${{ github.event_name == 'push' }}
         run: |
           version="$(node ci/version.mjs)"
           if [[ "$RELEASE" == true ]]; then
@@ -64,10 +78,11 @@ jobs:
             version="$tag"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
 
       # Publishing a release made by hand creates its tag, which starts this workflow too.
       - name: Check that the version is not published yet
-        if: github.event_name == 'push'
+        if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -77,7 +92,7 @@ jobs:
           fi
 
       - name: Check that the signing secrets are set
-        if: github.event_name == 'push'
+        if: env.RELEASE == 'true'
         env:
           TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -99,9 +114,9 @@ jobs:
       - name: Choose the platforms
         id: targets
         env:
-          RELEASE: ${{ github.event_name == 'push' }}
+          ALL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          targets="$(jq -c --argjson release "$RELEASE" 'map(select(.release or ($release | not)))' ci/targets.json)"
+          targets="$(jq -c --argjson all "$ALL" 'map(select(.release or $all))' ci/targets.json)"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
 
   build:
@@ -109,7 +124,7 @@ jobs:
     needs: check
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
-    environment: ${{ github.event_name == 'push' && 'release' || '' }}
+    environment: ${{ needs.check.outputs.release == 'true' && 'release' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -142,7 +157,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-          cache: npm
+          cache: ${{ needs.check.outputs.release != 'true' && 'npm' || '' }}
           cache-dependency-path: gendox-desktop/package-lock.json
 
       - name: Install Yarn and the desktop CLI
@@ -155,7 +170,10 @@ jobs:
         run: echo "dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
 
       # The frontend's downloaded packages, reused while its yarn.lock is unchanged.
-      - uses: actions/cache@v6
+      # A release only reads the caches of main: nothing could read what it saves.
+      - name: Restore the Yarn cache
+        id: yarn-packages
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.yarn-cache.outputs.dir }}
           key: yarn-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gendox-frontend-v2/yarn.lock') }}
@@ -176,14 +194,15 @@ jobs:
             gendox-desktop/cli -> target
           key: ${{ matrix.target }}
           cache-bin: true
+          save-if: ${{ needs.check.outputs.release != 'true' }}
 
       - name: Write the version of the tag into the files
-        if: github.event_name == 'push'
+        if: needs.check.outputs.release == 'true'
         run: node ci/version.mjs ${{ needs.check.outputs.version }}
 
       # One keychain for the app and the CLI. It lives as long as the runner.
       - name: Import the Apple signing certificate
-        if: github.event_name == 'push' && runner.os == 'macOS'
+        if: needs.check.outputs.release == 'true' && runner.os == 'macOS'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -219,7 +238,7 @@ jobs:
           TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: ci/build-desktop.sh ${{ matrix.target }} ${{ github.event_name == 'push' && 'release' || 'unsigned' }}
+        run: ci/build-desktop.sh ${{ matrix.target }} ${{ needs.check.outputs.release == 'true' && 'release' || 'unsigned' }}
 
       # musl on Linux: one static program for every distribution.
       - name: Build the CLI
@@ -263,7 +282,7 @@ jobs:
         run: node ci/smoke.mjs src-tauri/target/${{ matrix.target }}/release/gendox-desktop.exe
 
       - name: Sign the CLI and notarize it and the disk image
-        if: github.event_name == 'push' && runner.os == 'macOS'
+        if: needs.check.outputs.release == 'true' && runner.os == 'macOS'
         env:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -271,7 +290,7 @@ jobs:
 
       - name: Name the files
         env:
-          PACKAGE_UPDATES: ${{ github.event_name == 'push' }}
+          PACKAGE_UPDATES: ${{ needs.check.outputs.release == 'true' }}
         run: ci/package.sh ${{ needs.check.outputs.version }} ${{ matrix.platform }} ${{ matrix.target }} ${{ matrix.cli-targets }}
 
       # The first CLI target is the runner's own architecture.
@@ -288,17 +307,24 @@ jobs:
       - name: Retain the files
         uses: actions/upload-artifact@v7
         with:
-          name: gendox-${{ matrix.platform }}${{ github.event_name != 'push' && '-unsigned' || '' }}
+          name: gendox-${{ matrix.platform }}${{ needs.check.outputs.release != 'true' && '-unsigned' || '' }}
           retention-days: 5
           if-no-files-found: error
           compression-level: 0
           path: gendox-desktop/dist/*
 
+      - name: Save the Yarn cache
+        if: needs.check.outputs.release != 'true' && steps.yarn-packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.yarn-cache.outputs.dir }}
+          key: ${{ steps.yarn-packages.outputs.cache-primary-key }}
+
   # Only this job may write to the repository. It runs no code from it.
   release:
     name: Draft the GitHub release
     needs: [check, build]
-    if: github.event_name == 'push'
+    if: needs.check.outputs.release == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
