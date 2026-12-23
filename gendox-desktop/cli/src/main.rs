@@ -3,6 +3,7 @@ mod auth;
 mod chat;
 mod editor;
 mod herdr;
+mod installation;
 mod jobs;
 mod markdown;
 mod recovery;
@@ -31,6 +32,21 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Check for or install a newer Gendox CLI.
+    Update {
+        /// Select a release channel. Installs remember the choice.
+        #[arg(long, value_parser = ["stable", "beta", "alpha"])]
+        channel: Option<String>,
+        /// Show the available version without changing the installation.
+        #[arg(long)]
+        check: bool,
+    },
+    /// Remove this CLI installation and keep shared credentials and data.
+    Uninstall {
+        /// Also sign out and erase local CLI settings and job logs shared by all installations.
+        #[arg(long)]
+        purge: bool,
+    },
     /// Sign in. Over SSH, or with no display, you enter a code on any device instead.
     Login {
         /// Sign in with a code entered on any device.
@@ -154,10 +170,17 @@ async fn main() -> std::process::ExitCode {
 }
 
 async fn run(args: Arguments) -> Result<()> {
-    let settings = Settings::new()?;
     let command = args
         .command
         .unwrap_or_else(|| Command::Chat(ChatArgs::default()));
+    match &command {
+        Command::Update { channel, check } => {
+            return installation::update(channel.as_deref(), *check)
+        }
+        Command::Uninstall { purge } => return installation::uninstall(*purge).await,
+        _ => {}
+    }
+    let settings = Settings::new()?;
     match &command {
         Command::Folders { action } => return folders(&settings, action),
         Command::Status => return jobs::status(&settings),
@@ -166,7 +189,7 @@ async fn run(args: Arguments) -> Result<()> {
         Command::Stop { job } => return jobs::stop(&settings, job).await,
         _ => {}
     }
-    let credentials = settings.root.join("cli-credentials.json");
+    let credentials = settings.credentials();
     if matches!(command, Command::Logout) {
         return logout(&credentials).await;
     }

@@ -57,6 +57,10 @@ pub struct Settings {
 }
 
 impl Settings {
+    pub fn credentials(&self) -> PathBuf {
+        self.root.join("cli-credentials.json")
+    }
+
     pub fn new() -> Result<Self> {
         let home = dirs::home_dir().ok_or("No home directory is configured")?;
         let default = dirs::config_dir()

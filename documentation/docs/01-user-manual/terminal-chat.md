@@ -10,6 +10,10 @@ The Gendox CLI opens the same agents and conversations as the web and desktop ap
 
 ## Get started
 
+The CLI can run on macOS, Linux and Windows. Until a [release](https://github.com/ctrl-space-labs/gendox-core/releases) includes a CLI archive for your computer and the site serves the installers, build from source.
+
+### Build from source
+
 Install Rust, then build the CLI from the repository root.
 
 ```sh
@@ -18,7 +22,54 @@ cargo build --locked --manifest-path gendox-desktop/cli/Cargo.toml
 
 The program is `gendox-desktop/cli/target/debug/gendox` (`gendox.exe` on Windows). The examples below use `gendox` on your PATH.
 
-Sign in and start chatting:
+### Install a published CLI
+
+The installer chooses ARM64 or x86-64, verifies the archive against the release's SHA-256 checksums and installs for the current user. Only run an installer from a site you trust. For a separate provenance check, download the archive from GitHub and run `gh attestation verify <archive> --repo ctrl-space-labs/gendox-core` before extracting it.
+
+On macOS or Linux, run the following command and add `~/.local/bin` to your PATH if prompted.
+
+```sh
+curl -fsSL https://app.gendox.dev/install.sh | sh
+```
+
+On Windows, run this in PowerShell, then open a new terminal.
+
+```powershell
+irm https://app.gendox.dev/install.ps1 | iex
+```
+
+Both installers default to stable. To try an alpha on macOS or Linux, use `curl -fsSL https://app.gendox.dev/install.sh | sh -s -- --channel alpha`. On Windows, set `$env:GENDOX_CHANNEL = 'alpha'` before running the installer. Replace `alpha` with `beta` for beta releases. On macOS and Linux, these two channels need `jq`.
+
+### Check and update
+
+```sh
+gendox update --check
+gendox update --check --channel beta
+gendox update --channel alpha
+gendox update
+```
+
+Rerunning the installer in the same directory works like `gendox update`. Both read the installed version and channel from `.gendox-install` beside the executable. They download a binary only when a newer version is available. A check leaves the installation unchanged.
+
+Stable follows stable releases, beta includes stable, and alpha includes both. Switching back to stable keeps your installed version until stable catches up. For package manager installations, use the package manager's upgrade command. For source builds, rebuild from the desired revision.
+
+### Uninstall the CLI
+
+Each installation has its own program and `.gendox-install` file with the version and release channel. Installations using the same settings folder share the sign-in, preferences and background jobs.
+
+| Command | What it removes |
+|---|---|
+| `gendox uninstall` | Only this copy of the CLI and its installation record. Saved credentials and job logs remain available to another copy or a reinstall. |
+| `gendox logout` | The shared CLI sign-in. The program, preferences and logs stay in place. |
+| `gendox uninstall --purge` | This copy and its record, plus the shared CLI sign-in, last server, project selections, model choices, chat modes and job logs, including stored prompts and answers. |
+
+Both uninstall commands require a matching installation record. If you installed with a package manager, use it to uninstall. Before purging, check `gendox status`. Let active jobs finish or stop them with `gendox stop <job>`.
+
+`logout` and `uninstall --purge` try to revoke the session and remove the local `cli-credentials.json` file. If you are offline, the session may remain valid on the server. If you supplied `GENDOX_TOKEN` separately, unset it and revoke it at its source.
+
+All three commands preserve the desktop app, shared folder permissions, project files and conversations on the server.
+
+### Start chatting
 
 ```sh
 gendox --server https://app.gendox.dev login
