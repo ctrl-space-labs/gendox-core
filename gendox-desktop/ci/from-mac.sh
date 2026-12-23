@@ -27,9 +27,17 @@ if [[ $what == desktop ]]; then
     sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)
   [[ -n $APPLE_SIGNING_IDENTITY ]] || { echo "This Mac has no Developer ID Application certificate" >&2; exit 1; }
   export APPLE_SIGNING_IDENTITY
-elif [[ ! -f $team ]]; then
-  echo "Set DEVELOPMENT_TEAM in $team first (see README.md)" >&2
-  exit 1
+else
+  # Tauri needs the team for export even when Xcode reads it from the xcconfig.
+  APPLE_DEVELOPMENT_TEAM=
+  if [[ -f $team ]]; then
+    APPLE_DEVELOPMENT_TEAM=$(sed -n 's/^DEVELOPMENT_TEAM *= *//p' "$team")
+  fi
+  if [[ ! $APPLE_DEVELOPMENT_TEAM =~ ^[A-Z0-9]{10}$ ]]; then
+    echo "Set DEVELOPMENT_TEAM in $team first (see README.md)" >&2
+    exit 1
+  fi
+  export APPLE_DEVELOPMENT_TEAM
 fi
 
 repository=$(git -C "$source" rev-parse --show-toplevel)

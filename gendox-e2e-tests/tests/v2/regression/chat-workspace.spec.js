@@ -62,6 +62,30 @@ test('the mobile sidebar fills the screen while controls stay inside the safe ar
     }
 });
 
+test('menus stay anchored in both directions when the iPhone keyboard shifts the viewport', async ({ page, workspace: w }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openChat(page, w);
+    // Simulate WebKit reporting trigger rectangles relative to the visible area after the keyboard pans the page.
+    await page.evaluate(() => {
+        Object.defineProperties(visualViewport, { offsetTop: { value: 100 }, height: { value: 430 } });
+        visualViewport.dispatchEvent(new Event('resize'));
+    });
+    for (const [title, opensUp] of [['New tab', false], ['More chat tools', true]]) {
+        const button = page.getByTitle(title, { exact: true });
+        await button.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            el.getBoundingClientRect = () => new DOMRect(rect.x, rect.y - visualViewport.offsetTop, rect.width, rect.height);
+        });
+        const trigger = await button.boundingBox();
+        await button.click();
+        await expect.poll(async () => {
+            const menu = await page.locator('.pop').boundingBox();
+            return Math.round(opensUp ? trigger.y - menu.y - menu.height : menu.y - trigger.y - trigger.height);
+        }).toBe(6);
+        await page.keyboard.press('Escape');
+    }
+});
+
 test('Escape and Android Back dismiss the menu before the sidebar', async ({ page, workspace: w }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await openChat(page, w);

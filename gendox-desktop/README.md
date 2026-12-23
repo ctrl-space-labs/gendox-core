@@ -105,9 +105,8 @@ with a key it creates and then deletes. Locally, `src-tauri/gen/android/keystore
 git) names a key of your own with `storeFile`, `keyAlias` and `password`, then
 `npm run tauri android build -- --apk --target aarch64`; the APK is in `.../apk/universal/release/`.
 A fresh install opens the first server in `presets.json`. Android release builds require HTTPS for
-the server, API and sign-in addresses. To change servers before signing in, select **Change** on the
-phone app's sign-in page, or touch and hold the Gendox app icon and select **Server**. After signing
-in, use **Profile → Server**. On desktop, the **Server…** menu item is available before sign-in. Workflow APKs use a new signing key per run, so uninstall the
+the server, API and sign-in addresses. To change servers before signing in, touch and hold the
+Gendox app icon and select **Server**. After signing in, use **Profile → Server**. On desktop, the **Server…** menu item is available before sign-in. Workflow APKs use a new signing key per run, so uninstall the
 old test build before installing a newer one.
 
 For a local test server, run this worktree's ephemeral stack. The iOS simulator reaches it on

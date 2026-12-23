@@ -32,8 +32,12 @@ const Menu = ({ trigger, children, align = 'left', up = false, width = 272 }) =>
       const r = trigger.getBoundingClientRect()
       const style = getComputedStyle(document.documentElement)
       const inset = side => parseFloat(style.getPropertyValue(`--safe-${side}`)) || 0
-      const top = (viewport?.offsetTop ?? 0) + inset('top') + 8
-      const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight) - inset('bottom') - 8
+      // With the iOS keyboard open, trigger rectangles can be relative to the visible viewport.
+      // Measure the space there, then convert the chosen edge to a fixed position.
+      const visibleTop = viewport ? viewport.pageTop - window.scrollY : 0
+      const fixedOffset = (viewport?.offsetTop ?? 0) - visibleTop
+      const top = visibleTop + inset('top') + 8
+      const bottom = visibleTop + (viewport?.height ?? window.innerHeight) - inset('bottom') - 8
       const minLeft = inset('left') + 8
       const right = window.innerWidth - inset('right') - 8
       const above = Math.min(r.top - 6, bottom) - top
@@ -45,7 +49,8 @@ const Menu = ({ trigger, children, align = 'left', up = false, width = 272 }) =>
         width: w,
         left: Math.max(minLeft, Math.min(left, right - w)),
         maxHeight: `min(80vh, ${opensUp ? above : below}px)`,
-        ...(opensUp ? { bottom: window.innerHeight - top - above } : { top: bottom - below })
+        top: (opensUp ? top + above : bottom - below) + fixedOffset,
+        translate: opensUp ? '0 -100%' : undefined
       })
     }
     place()
