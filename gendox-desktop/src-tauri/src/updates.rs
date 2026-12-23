@@ -167,8 +167,10 @@ impl Updates {
 }
 
 pub fn enabled(app: &AppHandle) -> bool {
+    // Tauri builds the menu before it registers app.env(). Read the same launch
+    // environment directly so the menu and updater agree on AppImage support.
     #[cfg(target_os = "linux")]
-    if app.env().appimage.is_none() {
+    if tauri::Env::default().appimage.is_none() {
         return false;
     }
     app.config().plugins.0.contains_key("updater")

@@ -19,7 +19,7 @@ say `1.1.0` for `v1.1.0-alpha.1`, `v1.1.0-beta.1` and `v1.1.0`, and the build wr
 stable tag must be on `main`; alpha and beta tags may be on any branch, before it is merged.
 
 1. Only when `X.Y.Z` changes: `node ci/version.mjs 1.2.0` sets it in every file. Commit it.
-2. Tag the commit and push the tag, for example `git tag v1.1.0-alpha.3 && git push origin v1.1.0-alpha.3`.
+2. Tag the commit and push the tag, for example `git tag v1.1.0-alpha.4 && git push origin v1.1.0-alpha.4`.
 3. When the workflow ends, open the draft under Releases, test the files, write the notes and publish.
    `-alpha.N` and `-beta.N` become prereleases.
 
@@ -56,16 +56,16 @@ the updater package, its version-bound signature and the merged `latest.json` in
 Unsigned manual builds omit the updater. The first alpha needs a manual replacement.
 Test the upgrade between two signed versions before broader distribution.
 
-### Testing alpha 2 → alpha 3
+### Testing alpha 2 → alpha 4
 
 1. Publish alpha 2 as a prerelease. Install the Mac app from the DMG in Applications. Check that
    Profile → Desktop shows alpha. Install the CLI using the [version-specific instructions](../../documentation/docs/01-user-manual/terminal-chat.md#install-a-specific-version).
-2. Tag the commit enabling Linux as alpha 3. Check all three build jobs. In the draft, confirm
+2. Tag the Linux startup fix as alpha 4. Check all three build jobs. In the draft, confirm
    `latest.json` contains `darwin-aarch64`, `darwin-x86_64`, `linux-aarch64` and `linux-x86_64`.
    Both Darwin entries share the universal app. Each Linux entry points to its own signed AppImage.
-3. While alpha 3 is a draft, both clients should stay on alpha 2. Publish alpha 3 as a prerelease.
+3. While alpha 4 is a draft, both clients should stay on alpha 2. Publish alpha 4 as a prerelease.
    Use **Check for Updates** on the Mac and run `gendox update --check` followed by `gendox update`.
-   Verify the installed versions and retained settings. Linux starts with alpha 3, so its first
+   Verify the installed versions and retained settings. Linux starts with alpha 4, so its first
    live upgrade needs a later release.
 
 ### Verifying a Linux download
@@ -75,10 +75,10 @@ AppImages, debs, rpms and `SHA256SUMS`. To verify the file against the repositor
 and tag before installing, substitute the downloaded filename and its release tag below.
 
 ```sh
-gh attestation verify gendox-desktop-1.1.0-alpha.3-linux-x64.AppImage \
+gh attestation verify gendox-desktop-1.1.0-alpha.4-linux-x64.AppImage \
   --repo ctrl-space-labs/gendox-core \
   --signer-workflow ctrl-space-labs/gendox-core/.github/workflows/build-desktop.yml \
-  --source-ref refs/tags/v1.1.0-alpha.3
+  --source-ref refs/tags/v1.1.0-alpha.4
 ```
 
 The installer checks SHA-256 for file integrity. Checking build provenance with GitHub CLI is separate.

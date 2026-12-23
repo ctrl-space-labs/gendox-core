@@ -18,21 +18,26 @@ builds on main and parallel Mac notarization. `ef050f1b` reuses a matching attac
 the composer. An isolated check of the attachment handler reproduced two cases for follow-up. Selecting two identical files together queues two uploads. Reselecting a failed
 upload inserts another reference without retrying. Cover both cases alongside reuse of a successful upload.
 
-## Alpha 3 candidate
+## Alpha 4 candidate
 
-The next tag includes the Mac app and CLI plus Linux x86_64 and ARM64. Keep the project files
-at `1.1.0`. Publish alpha 2 as a prerelease and use its installed Mac app and CLI as the baseline.
-Tag the Linux changes as `v1.1.0-alpha.3`. The tag creates a draft. Verify that alpha 2 stays current
-until alpha 3 is published, then exercise the upgrade. Linux needs a later build to test an upgrade.
+[Alpha 3](https://github.com/ctrl-space-labs/gendox-core/actions/runs/51448483517) failed the Linux
+launch check on both architectures. Tauri built the menu before registering the environment used to
+detect an AppImage. The Mac job was cancelled. The empty draft was removed and the tag retained.
+
+Tag the Linux startup fix as `v1.1.0-alpha.4`. Keep the project files at `1.1.0`. Publish alpha 2 as
+a prerelease and use its installed Mac app and CLI as the baseline. Verify that alpha 2 stays current
+until alpha 4 is published, then exercise the upgrade. Linux needs a later build to test an upgrade.
 
 Each Linux job builds a static musl CLI, AppImage, deb and rpm. The workflow attests every release
 file and merges the two signed AppImage entries with both Mac entries in `latest.json`. The deb
-and rpm use `1.1.0~alpha.3` internally so package managers rank stable above the prerelease.
+and rpm use `1.1.0~alpha.4` internally so package managers rank stable above the prerelease.
 Only the AppImage updates in place. See [verification](../gendox-desktop/ci/README.md#verifying-a-linux-download).
 
 Local Docker checks built and started both CLI architectures, with x86_64 under emulation.
 An ARM64 packaging check used a test signing key and a minimal frontend fixture. The three
-desktop formats passed the package checks. Before publication, run the complete workflow with
+desktop formats passed the package checks. A Debian ARM64 launch reproduced the alpha 3 crash.
+With the fix, WebDriver verified the bundled sign-in page, server route and reload using a local
+fixture and test key. Before publication, run the complete workflow with
 the bundled frontend and release key, check both desktop architectures and exercise local commands
 on native hosts with Bubblewrap (#588, #608).
 
