@@ -1,10 +1,10 @@
 # Desktop and CLI builds
 
-`.github/workflows/desktop-build.yml` runs in two ways:
+`.github/workflows/build-desktop.yml` runs in two ways:
 
 - **By hand, for a branch:** unsigned test builds of the desktop app and the CLI for every platform in
   `targets.json`, kept for five days. Actions > Desktop and CLI builds > Run workflow, or
-  `gh workflow run desktop-build.yml --ref <branch>`.
+  `gh workflow run build-desktop.yml --ref <branch>`.
 - **By a version tag:** the platforms marked `release` in `targets.json`, on a draft GitHub release. Only the Mac
   is marked for now: its app and CLI are signed and notarized. Linux joins when the Mac release works, Windows when
   its signing is ready (#587). To add one, set its `release` to `true`.
@@ -37,15 +37,31 @@ after publishing, release a new version. The secrets are in a GitHub environment
 | `APPLE_API_KEY` | the key's ID |
 | `APPLE_API_KEY_P8` | the contents of the key's `.p8` file |
 
+### Desktop update signing
+
+Before the first updater release, generate one Tauri signing key pair with
+`npm run tauri signer generate -- -w ~/.tauri/gendox.key` from the desktop directory.
+Keep an encrypted backup of the private key and password outside GitHub. Reuse this key across releases.
+In the GitHub `release` environment configure the following values.
+
+- Variable `TAURI_SIGNING_PUBLIC_KEY` holds the contents of the public .pub file.
+- Secret `TAURI_SIGNING_PRIVATE_KEY` holds the contents of the private key file.
+- Secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` holds its password.
+
+For local desktop releases export the same three values. Tagged builds require signing and publish
+the updater package, its version-bound signature and the merged `latest.json` in the draft.
+Unsigned manual builds omit the updater. The first alpha needs a manual replacement.
+Test the upgrade between two signed versions before broader distribution.
+
 ### From a Mac
 
-`ci/from-mac.sh` builds the last commit in a copy of its own (`~/Library/Caches/gendox-release`), so changes not
+`ci/release-from-mac.sh` builds the last commit in a copy of its own (`~/Library/Caches/gendox-release`), so changes not
 committed yet and the frontend's `.env.local` stay out of it. It needs the same App Store Connect API key:
 
 ```bash
 export APPLE_API_KEY=<key ID> APPLE_API_ISSUER=<issuer ID> APPLE_API_KEY_PATH=<path to the .p8>
-ci/from-mac.sh desktop 1.1.0-alpha.1    # signed and notarized Mac app and CLI; prints how to add them to a release
-ci/from-mac.sh testflight               # signs the iPhone and iPad app and uploads it to TestFlight
+ci/release-from-mac.sh desktop 1.1.0-alpha.1    # signed and notarized Mac app and CLI; prints how to add them to a release
+ci/release-from-mac.sh testflight               # signs the iPhone and iPad app and uploads it to TestFlight
 ```
 
 `desktop` also needs the Developer ID Application certificate in the login keychain. `testflight` needs

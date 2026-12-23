@@ -40,6 +40,7 @@ fn main() {
             "activity",
             "autostart_enabled",
             "set_autostart",
+            "desktop_update",
             "deep_links",
             "prepare_sign_in",
             "open_sign_in",

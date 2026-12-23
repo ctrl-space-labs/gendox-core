@@ -52,7 +52,7 @@ Two files per topic, no more: **the original, which never changes, and the curre
 
 - [Gendox CLI and terminal chat — #606](.ai/gendox-cli-2026-12-04.md) — implemented: chat in the terminal's scrollback, `ask`, background jobs, device-code sign-in. Native platform verification remains open. Self-contained: it replaces the [original 2026-11-26 plan](.ai/gendox-cli-2026-11-26.md), which is kept unchanged.
 
-- [Releases and distribution of the desktop app and CLI — #614](.ai/app-releases-2026-12-23.md) — a version tag drafts a signed Mac release. The first alpha is a draft. The v2 frontend serves both CLI installers and the CLI embeds them for updates. Linux and Windows releases, desktop updates and package managers remain. Replaces the [original plan](.ai/app-releases-2026-12-05.md).
+- [Releases and distribution of the desktop app and CLI — #614](.ai/app-releases-2026-12-23.md) — a version tag drafts a signed Mac release. The first alpha is a draft. The v2 frontend serves both CLI installers and the CLI embeds them for updates. Desktop updates need signing setup and release testing. Linux and Windows releases and package managers remain. Replaces the [original plan](.ai/app-releases-2026-12-05.md).
 
 - [Gendox as an agentic platform — roadmap](.ai/agentic-platform-roadmap-2026-11-10.md) — the workstreams, their order and status; each task gets its own plan before code is written. Implemented plans are removed and what remains of them lives here, including the desktop and mobile apps (CLIENT-2, CLIENT-3) and secrets at rest (SEC-1).
 

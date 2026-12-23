@@ -253,7 +253,18 @@ Open, Stop command and Quit. Launch at login is opt-in in Profile → Desktop.
 Conversation links use `gendox://chat/<threadId>?organizationId=<orgId>&projectId=<projectId>`.
 The frontend validates and routes them through the normal authentication and membership guards.
 Links cannot change server. No notification is delivered after the application has exited; that
-would need a separate push-delivery design. Updater controls remain unavailable until #586.
+would need a separate push-delivery design.
+
+## Desktop updates
+
+Signed releases check GitHub at startup and every six hours. **Check for Updates** in the application
+menu works even without a connection to the selected Gendox server. Profile → Desktop lets you
+choose stable, beta or alpha and turn automatic downloads on or off.
+
+By default, Gendox verifies the download and offers **Restart to update**. Choose Later to
+apply it when quitting. With automatic downloads off, click the download icon beside the sidebar
+account menu to download, verify, install and restart. Unsigned development builds and Linux
+system packages omit the updater. See [release setup](ci/README.md).
 
 ## Agent-managed local notes
 

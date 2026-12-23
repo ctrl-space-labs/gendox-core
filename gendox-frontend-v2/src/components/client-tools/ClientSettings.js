@@ -1,3 +1,4 @@
+import { UpdateSettings } from 'src/components/client-tools/DesktopUpdates'
 import { useEffect } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { MODES, agentMode, listedModes, modeDisabled } from 'src/utils/clientTools/preferences'
@@ -78,6 +79,7 @@ const ClientSettings = () => {
             <p>Local commands and folder access on this computer.</p>
           </header>
           <div className='card card-b form'>
+            <UpdateSettings />
             <div className='field'>
               <label htmlFor='client-approval-mode'>Approval mode</label>
               <select

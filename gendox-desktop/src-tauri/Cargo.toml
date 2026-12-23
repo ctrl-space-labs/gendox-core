@@ -32,6 +32,8 @@ rfd = { version = "0.17", features = ["common-controls-v6"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
+tauri-plugin-updater = "2"
+semver = "1"
 tauri-plugin-deep-link = "2"
 
 # iOS: the system TLS (Security framework), as on desktop.

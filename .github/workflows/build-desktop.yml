@@ -3,7 +3,7 @@ run-name: Desktop and CLI · ${{ github.ref_name }}
 
 # Two ways to run:
 # - By hand, for the branch to build (Actions > Desktop and CLI builds > Run workflow, or
-#   `gh workflow run desktop-build.yml --ref <branch>`): unsigned test builds for every platform.
+#   `gh workflow run build-desktop.yml --ref <branch>`): unsigned test builds for every platform.
 # - By pushing a version tag (v1.1.0, v1.1.0-beta.1, v1.1.0-alpha.1): the platforms marked `release`
 #   in gendox-desktop/ci/targets.json, signed, on a draft GitHub release that a person publishes.
 # How to release: gendox-desktop/ci/README.md.
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-build-${{ github.ref }}
+  group: build-desktop-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
@@ -79,6 +79,8 @@ jobs:
       - name: Check that the signing secrets are set
         if: github.event_name == 'push'
         env:
+          TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -86,7 +88,7 @@ jobs:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
           missing=()
-          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8; do
+          for name in TAURI_SIGNING_PUBLIC_KEY TAURI_SIGNING_PRIVATE_KEY APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8; do
             [[ -n "${!name}" ]] || missing+=("$name")
           done
           if (( ${#missing[@]} )); then
@@ -214,7 +216,10 @@ jobs:
         env:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-        run: npm run tauri build -- --target ${{ matrix.target }} ${{ (github.event_name != 'push' || runner.os != 'macOS') && '--no-sign' || '' }} -- --locked
+          TAURI_SIGNING_PUBLIC_KEY: ${{ vars.TAURI_SIGNING_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ci/build-desktop.sh ${{ matrix.target }} ${{ github.event_name == 'push' && 'release' || 'unsigned' }}
 
       # musl on Linux: one static program for every distribution.
       - name: Build the CLI
@@ -265,6 +270,8 @@ jobs:
         run: ci/notarize-macos.sh ${{ needs.check.outputs.version }} ${{ matrix.cli-targets }}
 
       - name: Name the files
+        env:
+          PACKAGE_UPDATES: ${{ github.event_name == 'push' }}
         run: ci/package.sh ${{ needs.check.outputs.version }} ${{ matrix.platform }} ${{ matrix.target }} ${{ matrix.cli-targets }}
 
       # The first CLI target is the runner's own architecture.
@@ -307,6 +314,8 @@ jobs:
       - name: Write the checksums
         working-directory: files
         run: |
+          jq -se 'reduce .[] as $item ({}; . * $item)' latest-*.json > latest.json
+          mv latest-*.json "$RUNNER_TEMP/"
           sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
           mv "$RUNNER_TEMP/SHA256SUMS" .
           cat SHA256SUMS

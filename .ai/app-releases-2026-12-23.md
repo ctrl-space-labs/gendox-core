@@ -7,7 +7,7 @@ are disabled. Windows awaits signing.
 **23 December 2026.** The v2 frontend serves both CLI installers. The CLI embeds the corresponding
 script for `gendox update`. The first draft predates this command, so testers need to install a
 newer build once by hand or with an installer. Deploy the site and publish a compatible release
-before advertising the commands. Desktop updates and `latest.json`, redirect DNS, the minimum CLI
+before advertising the commands. Desktop updates and `latest.json` need signing setup and release testing. Redirect DNS, the minimum CLI
 version check and package managers are still planned.
 
 This replaces the [plan as first written](app-releases-2026-12-05.md), which is kept unchanged. Ticket: #614 (CLIENT-2j),
@@ -23,7 +23,7 @@ app version apart from the server's, and "a public download location".
   (`pom.xml`, `gendox-desktop/package.json`, `gendox-desktop/src-tauri/tauri.conf.json` and `Cargo.toml`,
   `gendox-desktop/cli/Cargo.toml`, `gendox-desktop/runner/Cargo.toml`) carry `X.Y.Z` and are bumped together. The tag adds `-alpha.N` or
   `-beta.N`, which the build writes into the files (2026-12-22); the release refuses a tag with another `X.Y.Z`. A desktop or CLI fix alone is a platform patch release.
-- **Signing in this repository.** The existing workflow `.github/workflows/desktop-build.yml` keeps its unsigned test
+- **Signing in this repository.** The existing workflow `.github/workflows/build-desktop.yml` keeps its unsigned test
   builds when started by hand and, on a version tag, also builds the CLI, signs and uploads. Certificates, the update
   key and account details exist only as GitHub secrets; never in files, logs or this plan.
 - **GitHub Releases hold the versioned binaries and checksums.** The frontend serves the two CLI
@@ -137,7 +137,7 @@ Redirects, wildcard pattern, status 302, query string not kept:
   to PATH. Each script supports `GENDOX_CHANNEL`, `GENDOX_VERSION` and `GENDOX_INSTALL_DIR`.
 - **Verification.** Both scripts trust the distribution site and GitHub release. The checksum detects
   accidental corruption. For an independent provenance check, download the archive and run
-  `gh attestation verify <file> --repo ctrl-space-labs/gendox-core --signer-workflow ctrl-space-labs/gendox-core/.github/workflows/desktop-build.yml --source-ref refs/tags/v<version>`
+  `gh attestation verify <file> --repo ctrl-space-labs/gendox-core --signer-workflow ctrl-space-labs/gendox-core/.github/workflows/build-desktop.yml --source-ref refs/tags/v<version>`
   before extracting it.
 
 - **Desktop:** the download page links `dl.gendox.dev/latest` (the release's page) or the files themselves. On Linux,
@@ -157,12 +157,12 @@ Whoever installed it updates it.
 | `.deb`, `.rpm` | a notice with a link (later `apt`, `dnf`) | — |
 | AppImage | Tauri updater | — |
 
-- **Desktop:** the modes stay as designed: automatic (default, installs on the next restart), propose (update now,
-  later, skip), forced (the server's lowest accepted version, `minDesktopAppVersion` in `/public/client-config`, is
-  above the app's, or the release is critical). The updater's address is set at run time from the channel: stable reads
-  `dl.gendox.dev/latest/latest.json`; beta and alpha find their release through the API and read
-  `dl.gendox.dev/v<version>/latest.json`. Leaving alpha or beta for stable waits until stable reaches that version; the
-  updater does not install an older version. A self-hosted server uses the public feed.
+- **Desktop** checks GitHub Releases on launch, every six hours and from the application menu.
+  It selects the highest eligible version with signed assets for this platform and reads the tag's
+  `latest.json`. Tauri verifies the package and signed version. Automatic mode downloads in the
+  background and offers Restart to update or applies on quit. In manual mode the sidebar download
+  button starts download, installation and restart. Profile → Desktop controls the channel and mode.
+  The server's existing minimum-version check remains separate. Critical-release enforcement is pending.
 - **CLI** runs the embedded installer for `gendox update [--channel …]`. It remembers the channel
   and version in `.gendox-install` next to the executable, skips downgrades and supports a read-only `--check`. Managed installations
   print the package manager's upgrade command. A further step adds the lowest accepted CLI version
@@ -192,7 +192,7 @@ it. Both live in the one tap.
 
 ## The workflow
 
-`.github/workflows/desktop-build.yml`:
+`.github/workflows/build-desktop.yml`:
 
 - **Started by hand:** as today, unsigned builds for the five desktop targets kept as workflow artifacts; the CLI
   targets are added.
@@ -214,16 +214,16 @@ Secrets, by name only:
 | Updater | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
 | Package managers | a token with write access to the tap and the bucket; a token for winget pull requests |
 
-The updater's public key is in `tauri.conf.json`, as Tauri expects.
+The release build embeds the public key from the `TAURI_SIGNING_PUBLIC_KEY` variable into Tauri's configuration.
 
 ## When this lands
 
-- `desktop-build.yml` and `gendox-desktop/ci/README.md` stop saying that nothing is signed in this repository.
+- `build-desktop.yml` and `gendox-desktop/ci/README.md` stop saying that nothing is signed in this repository.
 - The download page and the user manual describe installing and the channels.
 
 ## Open
 
-- Whether the mobile store builds (CLIENT-3g) are signed in this workflow too. Until then `ci/from-mac.sh testflight`
+- Whether the mobile store builds (CLIENT-3g) are signed in this workflow too. Until then `ci/release-from-mac.sh testflight`
   uploads from a Mac, for internal testers.
 - The Windows signing service.
 

@@ -55,6 +55,10 @@ impl TerminalState {
         }
     }
 
+    pub fn running(&self) -> bool {
+        self.active.try_lock().map_or(true, |commands| !commands.is_empty())
+    }
+
     pub fn session_token(&self) -> &str {
         &self.session_token
     }

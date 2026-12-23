@@ -104,6 +104,15 @@ export const setAutostart = createAsyncThunk('clientDevice/setAutostart', async 
   }
 })
 
+export const desktopUpdate = createAsyncThunk('clientDevice/desktopUpdate', async (action, thunkAPI) => {
+  try {
+    const status = await desktopBridge.desktopUpdate(action)
+    if (status) thunkAPI.dispatch(updateChanged(status))
+  } catch (error) {
+    return failed(error, thunkAPI, 'update Gendox')
+  }
+})
+
 // How much of a running command's output the chat shows; the tool result carries its own.
 const LIVE_OUTPUT_LIMIT = 16 * 1024
 
@@ -117,6 +126,7 @@ const clientDeviceSlice = createSlice({
     folders: null,
     foldersUpdating: false,
     autostart: false,
+    update: null,
     commandRunning: false,
     // Desktop app only: the commands running now, with the end of their output so far.
     // { executionId, threadId, command, startedAt, output }
@@ -125,6 +135,9 @@ const clientDeviceSlice = createSlice({
     visibleThreadIds: []
   },
   reducers: {
+    updateChanged: (state, action) => {
+      state.update = action.payload
+    },
     foldersChanged: (state, action) => {
       state.folders = action.payload
     },
@@ -189,6 +202,7 @@ const clientDeviceSlice = createSlice({
 })
 
 export const {
+  updateChanged,
   foldersChanged,
   commandRunningChanged,
   commandStarted,

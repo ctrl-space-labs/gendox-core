@@ -16,7 +16,7 @@ val tauriProperties = Properties().apply {
 
 // Release signing: keystore.properties (ignored by git) names the key with storeFile, keyAlias
 // and password. Without the file a release build is unsigned. Test builds are release builds
-// signed with a throwaway key (.github/workflows/mobile-build.yml): not debuggable, no plain http.
+// signed with a throwaway key (.github/workflows/build-mobile.yml): not debuggable, no plain http.
 val keystoreProperties = Properties().apply {
     val propFile = rootProject.file("keystore.properties")
     if (propFile.exists()) {

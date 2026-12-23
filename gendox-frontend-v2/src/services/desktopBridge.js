@@ -90,6 +90,7 @@ const onNativeEvent = handler => {
 
 const desktopBridge = {
   onNativeEvent,
+  desktopUpdate: action => call('desktopUpdate', action),
   prepareSignIn,
   openSignIn,
   cancelSignIn,

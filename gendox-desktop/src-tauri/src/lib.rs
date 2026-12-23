@@ -14,6 +14,8 @@ mod terminal;
 mod folders;
 #[cfg(desktop)]
 mod desktop;
+#[cfg(desktop)]
+mod updates;
 
 use std::{borrow::Cow, collections::HashMap, fs, path::PathBuf, time::Duration};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -233,6 +235,10 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     };
     server_menu.insert_items(&[&item, &PredefinedMenuItem::separator(app)?], if cfg!(target_os = "macos") { 2 } else { 0 })?;
 
+    if updates::enabled(app) {
+        let check = MenuItem::with_id(app, "check-updates", "Check for Updates…", true, None::<&str>)?;
+        server_menu.insert(&check, if cfg!(target_os = "macos") { 3 } else { 1 })?;
+    }
     let view = menu.items()?.iter().filter_map(|item| item.as_submenu())
         .find(|submenu| submenu.text().is_ok_and(|text| text == "View")).cloned();
     let view = match view {
@@ -291,6 +297,12 @@ pub fn run() {
         unsafe { register_gendox_server_shortcut() };
     }
     app.run(|_app, _event| {
+        #[cfg(desktop)]
+        match _event {
+            tauri::RunEvent::ExitRequested { api, .. } => updates::on_exit_requested(_app, api),
+            tauri::RunEvent::Exit => updates::on_exit(_app),
+            _ => {}
+        }
         #[cfg(mobile)]
         if let tauri::RunEvent::Opened { urls } = _event {
             if urls.iter().any(|url| url.as_str() == SERVER_SHORTCUT_URL) {
@@ -328,10 +340,11 @@ fn desktop_builder() -> tauri::Builder<tauri::Wry> {
         .manage(desktop::DesktopState::default())
         .manage(ViewControls::default())
         .manage(terminal::TerminalState::new().expect("cannot initialize the terminal session"))
-        .invoke_handler(tauri::generate_handler![check_server, set_server, remove_server, terminal::run_command, terminal::stop_command, terminal::command_status, folders::get_folders, folders::choose_folder, folders::remove_folder, folders::set_working_directory, desktop::notification_permission, desktop::request_notification_permission, desktop::notify, desktop::badge, desktop::activity, desktop::autostart_enabled, desktop::set_autostart, desktop::deep_links, auth::prepare_sign_in, auth::open_sign_in, auth::cancel_sign_in])
+        .invoke_handler(tauri::generate_handler![check_server, set_server, remove_server, terminal::run_command, terminal::stop_command, terminal::command_status, folders::get_folders, folders::choose_folder, folders::remove_folder, folders::set_working_directory, desktop::notification_permission, desktop::request_notification_permission, desktop::notify, desktop::badge, desktop::activity, desktop::autostart_enabled, desktop::set_autostart, desktop::deep_links, updates::desktop_update, auth::prepare_sign_in, auth::open_sign_in, auth::cancel_sign_in])
         .menu(build_menu)
         .on_menu_event(|app, event| {
             match event.id().0.as_str() {
+                "check-updates" => updates::menu_check(app.clone()),
                 diagnostics::COPY_MENU_ID => {
                     if diagnostics::copy(app).is_err() {
                         rfd::MessageDialog::new().set_title("Gendox")
@@ -361,6 +374,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let _ = diagnostics::initialize(app.handle());
     #[cfg(desktop)]
     desktop::setup(app.handle())?;
+    #[cfg(desktop)]
+    updates::start(app.handle())?;
     let current = Active::new(&load_saved(app.handle()));
     let title = format!("Gendox — {}", current.server.name);
     #[cfg(desktop)]

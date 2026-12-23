@@ -2,7 +2,7 @@ name: Mobile test builds
 run-name: Mobile build · ${{ github.ref_name }}
 
 # Started by hand for the branch to build (Actions > Mobile test builds > Run workflow,
-# or `gh workflow run mobile-build.yml --ref <branch>`).
+# or `gh workflow run build-mobile.yml --ref <branch>`).
 #
 # Android: a release APK (not debuggable, no plain http), signed with a key made in the job and
 # thrown away after it. Anyone can install it from a file; a newer build replaces an older one
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mobile-build-${{ github.ref }}
+  group: build-mobile-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

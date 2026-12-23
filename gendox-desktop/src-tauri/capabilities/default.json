@@ -25,6 +25,7 @@
     "allow-activity",
     "allow-autostart-enabled",
     "allow-set-autostart",
+    "allow-desktop-update",
     "allow-deep-links",
     "allow-prepare-sign-in",
     "allow-open-sign-in",

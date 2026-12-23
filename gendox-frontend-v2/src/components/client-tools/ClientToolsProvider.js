@@ -1,3 +1,4 @@
+import { DesktopUpdates } from 'src/components/client-tools/DesktopUpdates'
 import { useEffect } from 'react'
 import { useDispatch } from 'react-redux'
 import { initializeClientDevice } from 'src/store/clientDevice/clientDevice'
@@ -21,6 +22,7 @@ const ClientToolsProvider = ({ children }) => {
     <NotificationsProvider>
       <ToolApprovalsProvider>
         {children}
+        <DesktopUpdates />
         <DesktopCommandRunner />
         <ConversationLinks />
       </ToolApprovalsProvider>

@@ -19,6 +19,7 @@
     activity: running => call('activity', { running }),
     autostartEnabled: () => call('autostart_enabled'),
     setAutostart: enabled => call('set_autostart', { enabled }),
+    desktopUpdate: action => call('desktop_update', { action }),
     deepLinks: () => call('deep_links'),
     prepareSignIn: () => call('prepare_sign_in'),
     openSignIn: url => call('open_sign_in', { url }),

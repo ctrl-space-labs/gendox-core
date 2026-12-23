@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds for release on this Mac instead of on GitHub.
-#   ci/from-mac.sh desktop [version]    signed and notarized Mac app and CLI, for a GitHub release
-#   ci/from-mac.sh testflight           signed iPhone and iPad app, uploaded to TestFlight
+#   ci/release-from-mac.sh desktop [version]    signed and notarized Mac app and CLI, for a GitHub release
+#   ci/release-from-mac.sh testflight           signed iPhone and iPad app, uploaded to TestFlight
 # The version, such as 1.1.0-alpha.1, is the one of the files unless given.
 # Needs an App Store Connect API key in APPLE_API_KEY (its ID), APPLE_API_ISSUER and
 # APPLE_API_KEY_PATH (the .p8 file).
@@ -12,7 +12,7 @@ set -euo pipefail
 
 what=${1:-}
 if [[ $what != desktop && $what != testflight ]]; then
-  echo "Usage: ci/from-mac.sh desktop [version] | testflight" >&2
+  echo "Usage: ci/release-from-mac.sh desktop [version] | testflight" >&2
   exit 1
 fi
 for name in APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH; do
@@ -55,12 +55,13 @@ npm ci
 if [[ $what == desktop ]]; then
   clis=(aarch64-apple-darwin x86_64-apple-darwin)
   rustup target add "${clis[@]}"
-  npm run tauri build -- --target universal-apple-darwin -- --locked
+  ci/build-desktop.sh universal-apple-darwin release
   for target in "${clis[@]}"; do
     cargo build --locked --release --manifest-path cli/Cargo.toml --target "$target"
   done
   ci/notarize-macos.sh "$version" "${clis[@]}"
-  ci/package.sh "$version" macos-universal universal-apple-darwin "${clis[@]}"
+  PACKAGE_UPDATES=true ci/package.sh "$version" macos-universal universal-apple-darwin "${clis[@]}"
+  mv dist/latest-macos-universal.json dist/latest.json
   echo "Ready in $PWD/dist. To add them to the draft release of v$version:"
   echo "  gh release upload v$version $PWD/dist/*"
 else

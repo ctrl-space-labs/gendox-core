@@ -1,3 +1,4 @@
+import { UpdateButton } from 'src/components/client-tools/DesktopUpdates'
 import useConversationList from 'src/components/chat/useConversationList'
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -317,6 +318,7 @@ const Sidebar = ({ page, focusedTab, onToggle, onNavigate, onNewChat, onOpenBesi
       <RecentChats focusedTab={focusedTab} workspace={workspace} onNewChat={onNewChat} onOpenBeside={onOpenBeside} />
       <div className='side-foot'>
         <AccountMenu />
+        <UpdateButton />
       </div>
     </aside>
   )
