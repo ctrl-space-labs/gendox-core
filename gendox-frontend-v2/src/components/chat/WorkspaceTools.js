@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bookmark, Ellipsis, List, MessagesSquare, Quote } from 'lucide-react'
 import Menu from 'src/components/ui/Menu'
 import Dialog from 'src/components/ui/Dialog'
-import { appendDraft, choices, readQuotes, withoutQuotes } from './workspace'
+import { appendDraft, choices, messageTitle, withoutQuotes } from './workspace'
 
 export function QuoteActions({ content, scroll, ask, quote }) {
   const [selection, setSelection] = useState(null)
@@ -67,12 +67,7 @@ export function ReplyShortcuts({ answer, draft, change, ready }) {
   )
 }
 
-const messageTitle = message => {
-  const { text, quotes } = readQuotes(message || '')
-  return (withoutQuotes(text).trim() || quotes[0] || 'Attachment').slice(0, 100)
-}
-
-export function WorkspaceTools({ scope, turns, draft, change, content }) {
+export function WorkspaceTools({ scope, turns, draft, change, onJump }) {
   const template = withoutQuotes(draft).trim()
   const [dialog, setDialog] = useState('')
   const [saved, setSaved] = useState([])
@@ -135,12 +130,12 @@ export function WorkspaceTools({ scope, turns, draft, change, content }) {
               key={turn.key}
               className='gc-message-link'
               onClick={() => {
-                content.current?.querySelectorAll('.gc-turn')[index]?.scrollIntoView({ block: 'start' })
+                onJump(index)
                 setDialog('')
               }}
             >
               <span className='faint'>{index + 1}</span>
-              <span>{messageTitle(turn.question?.message)}</span>
+              <span>{messageTitle(turn)}</span>
             </button>
           ))
         ) : (

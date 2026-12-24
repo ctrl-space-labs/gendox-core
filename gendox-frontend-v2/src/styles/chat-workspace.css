@@ -206,3 +206,38 @@
   padding: 12px; overflow-wrap: anywhere;
 }
 .chat-section:hover, .gc-message-link:hover { background: var(--surface-2); color: var(--text); }
+
+/* The marker list stays beside the transcript, above the composer. */
+.gc-picker { display: none; }
+@media (min-width: 761px) {
+  @container gc (min-width: 600px) {
+    .gc-scroll:has(> .gc-picker) { container-type: size; }
+    .gc-picker:has(nav) ~ .gc-thread { width: calc(100% - 52px); }
+    .gc-picker { display: block; position: sticky; z-index: 3; top: 50%; width: 44px; height: 0; }
+  }
+}
+.gc-markers {
+  position: absolute; width: 100%; max-height: calc(100cqh - 24px); transform: translateY(-50%);
+  overflow-y: auto; scrollbar-width: none;
+}
+.gc-markers button {
+  display: flex; align-items: center; width: 100%; height: 10px; padding-left: 12px;
+  appearance: none; border: 0; background: none; cursor: pointer; outline-offset: -2px;
+}
+.gc-markers button::before {
+  content: ''; width: 8px; height: 2px; border-radius: 2px; background: var(--text-3); opacity: .55;
+  transition: width .12s, opacity .12s;
+}
+.gc-markers button[aria-current]::before { width: 18px; background: var(--text); opacity: 1; }
+.gc-markers button:is(:hover, :focus-visible)::before { width: 26px; background: var(--text); opacity: 1; }
+.gc-markers button:has(+ button:hover)::before, .gc-markers button:hover + button::before { width: 16px; opacity: .85; }
+.gc-message-preview {
+  position: absolute; left: 100%; top: clamp(68px - 50cqh, var(--marker-y), 50cqh - 68px);
+  transform: translateY(-50%); width: 320px; max-height: calc(100cqh - 12px); overflow: hidden;
+  padding: 10px 12px; border-radius: var(--radius); background: var(--surface);
+  border: 1px solid var(--border); box-shadow: var(--pop-shadow); font-size: 13px;
+}
+.gc-message-preview p {
+  margin-top: 5px; overflow-wrap: anywhere; display: -webkit-box;
+  -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}

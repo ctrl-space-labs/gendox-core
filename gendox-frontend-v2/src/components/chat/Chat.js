@@ -40,6 +40,7 @@ import Spinner from 'src/components/ui/Spinner'
 import ChatTurn from 'src/components/chat/ChatTurn'
 import ChatComposer from 'src/components/chat/ChatComposer'
 import AgentOptions from 'src/components/chat/AgentOptions'
+import MessagePicker from 'src/components/chat/MessagePicker'
 import ChatFindBar from 'src/components/chat/ChatFindBar'
 import ChatSources from 'src/components/chat/ChatSources'
 import ChatDeepThinking from 'src/components/chat/ChatDeepThinking'
@@ -306,9 +307,10 @@ const Chat = ({
   const lastScrollTopRef = useRef(0)
   const threadContentRef = useRef(null)
   const findRef = useRef(null)
+  const atBottom = scroller => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 10
   const onScroll = event => {
     const scroller = event.currentTarget
-    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 10) followRef.current = true
+    if (atBottom(scroller)) followRef.current = true
     else if (scroller.scrollTop < lastScrollTopRef.current) followRef.current = false
     lastScrollTopRef.current = scroller.scrollTop
   }
@@ -321,6 +323,14 @@ const Chat = ({
     followRef.current = true
     const scroller = scrollRef.current
     if (scroller) scroller.scrollTop = scroller.scrollHeight
+  }
+
+  const jumpToTurn = index => {
+    const scroller = scrollRef.current
+    const turn = threadContentRef.current?.querySelectorAll(':scope > .gc-turn')[index]
+    if (!scroller || !turn) return
+    scroller.scrollTop = turn.offsetTop - 16
+    followRef.current = atBottom(scroller)
   }
 
   // a tool that waits for the user's approval is brought into view
@@ -703,6 +713,9 @@ const Chat = ({
               quote={text => insertInline(inlineQuote(text))}
             />
           )}
+          {workspace && turns.length > 1 && (
+            <MessagePicker key={threadId} turns={turns} scroll={scrollRef} content={threadContentRef} onJump={jumpToTurn} />
+          )}
           <div className='gc-thread' ref={threadContentRef}>
             {turns.map((turn, index) => (
               <ChatTurn
@@ -770,7 +783,7 @@ const Chat = ({
           inlineQuotes={workspace}
           lastCaret={lastCaret}
           tools={workspace && (
-            <WorkspaceTools scope={scope} turns={turns} content={threadContentRef} draft={message} change={setMessage} />
+            <WorkspaceTools scope={scope} turns={turns} onJump={jumpToTurn} draft={message} change={setMessage} />
           )}
           options={agentOptions && agent && <AgentOptions agent={agent} organizationId={organizationId} />}
           lastReply={agentOptions && lastReply}

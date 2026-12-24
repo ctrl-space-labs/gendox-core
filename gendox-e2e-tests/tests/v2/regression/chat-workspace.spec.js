@@ -446,6 +446,80 @@ for (const side of [false, true]) {
     });
 }
 
+for (const mobile of [false, true]) {
+    test(`jump to an earlier turn from the ${mobile ? 'mobile menu' : 'message picker'}`, async ({ page, api, workspace: w }) => {
+        const { threadId } = await complete(api, w, 'First question');
+        await complete(api, w, 'Second question', { threadId });
+        await complete(api, w, 'Last question', { threadId });
+        await openChat(page, w, threadId);
+        await page.setViewportSize({ width: mobile ? 390 : 1024, height: 550 });
+        const turns = page.locator('.gc-turn');
+        await expect(turns).toHaveCount(3);
+        await expect(turns.first()).not.toBeInViewport();
+        const picker = page.getByRole('navigation', { name: 'Conversation messages' });
+        if (mobile) {
+            await expect(picker.getByRole('button')).toHaveCount(0);
+            await page.getByRole('button', { name: 'More chat tools' }).click();
+            await page.getByRole('button', { name: 'Jump to a message' }).click();
+            await page.getByRole('dialog').getByRole('button', { name: /First question/ }).click();
+        } else {
+            const markers = picker.getByRole('button');
+            await expect(markers).toHaveCount(3);
+            await expect(markers.last()).toHaveAttribute('aria-current', 'true');
+            await markers.first().hover();
+            await expect(picker).toContainText('First question');
+            await expect(picker).toContainText('MOCK GEMINI RESPONSE');
+            await markers.first().click();
+            await expect(markers.first()).toHaveAttribute('aria-current', 'true');
+        }
+        await expect(turns.first()).toBeInViewport();
+        // Growing the latest reply must not pull the reader back to the bottom.
+        await turns.last().evaluate(turn => { turn.style.minHeight = '3000px'; });
+        await expect(turns.last()).not.toBeInViewport();
+        await expect(turns.first()).toBeInViewport();
+        if (!mobile) {
+            await page.keyboard.press('ArrowDown');
+            await expect(picker).toContainText('Second question');
+            await page.keyboard.press('Enter');
+            await expect(turns.nth(1)).toBeInViewport();
+            await expect(turns.first()).not.toBeInViewport();
+            await page.getByTitle('Layout', { exact: true }).click();
+            await page.locator('.dock-chooser').getByRole('button', { name: 'Knowledge', exact: true }).click();
+            await expect(picker.getByRole('button')).toHaveCount(0);
+        }
+    });
+}
+
+test('the message picker follows a long chat and previews offscreen turns by keyboard', async ({ page, api, workspace: w }) => {
+    const { threadId } = await complete(api, w, 'Long conversation');
+    const content = Array.from({ length: 80 }, (_, i) => ({
+        id: crypto.randomUUID(),
+        createdAt: new Date(1700000000000 + i * 1000).toISOString(),
+        role: i % 2 ? 'assistant' : 'user',
+        value: i % 2 ? 'A short answer.' : 'Question ' + (i / 2 + 1)
+    }));
+    await page.route(`**/threads/${threadId}/messages?**`, route => route.fulfill({ json: { content } }));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openChat(page, w, threadId);
+    const picker = page.getByRole('navigation', { name: 'Conversation messages' });
+    const markers = picker.getByRole('button');
+    await expect(markers).toHaveCount(40);
+    await expect(markers.last()).toBeInViewport();
+    await expect(markers.first()).toBeInViewport();
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await markers.last().press('Home');
+    await expect(markers.first()).toBeFocused();
+    await expect(picker).toContainText('Question 1');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.gc-turn').first()).toBeInViewport();
+    await page.keyboard.press('End');
+    await expect(picker).toContainText('Question 40');
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveText('');
+    await page.locator('.gc-turn').nth(15).evaluate(turn => turn.scrollIntoView({ block: 'start' }));
+    await expect(markers.nth(15)).toHaveAttribute('aria-current', 'true');
+});
+
 test('workflows live in the composer menu and insert without sending', async ({ page, workspace: w }) => {
     await openChat(page, w);
     const input = page.getByRole('textbox', { name: 'Message', exact: true });

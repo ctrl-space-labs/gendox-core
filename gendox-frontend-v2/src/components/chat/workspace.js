@@ -73,3 +73,9 @@ export function readQuotes(message = '') {
   }
   return { quotes, text }
 }
+
+export const messageTitle = ({ question }) => {
+  if (!question) return 'Agent message'
+  const { text, quotes } = readQuotes(question.message || '')
+  return (withoutQuotes(text).trim() || quotes[0] || 'Attachment').slice(0, 100)
+}
