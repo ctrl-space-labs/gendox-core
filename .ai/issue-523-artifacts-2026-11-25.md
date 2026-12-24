@@ -4,7 +4,19 @@ The current plan, 2026-11-25, written when widgets were separated from artifacts
 
 It covers what the agent can put in a conversation beyond text: **artifacts** — a rendered piece of content that stands on its own, the way Claude's artifacts do; **widgets** — something small and interactive that is part of the answer itself; and **mini apps** — artifacts or widgets that can talk back to the chat.
 
-**Status.** Phase 1 is implemented. The backend ([#568](https://github.com/ctrl-space-labs/gendox-core/issues/568)) is verified by unit tests, in the ephemeral environment, and with a real provider creating and editing an artifact from a chat. The v2 frontend ([#569](https://github.com/ctrl-space-labs/gendox-core/issues/569)) is verified in Chrome, Firefox and Safari, and on a narrow screen. Phase 2 ([#570](https://github.com/ctrl-space-labs/gendox-core/issues/570)) is in progress: the cheaper replayed history (now also for what `read_artifact` returned), the Artifacts page, the *Info card* skill, *Try to fix* and **shared artifacts with roles** — the backend, the v2 screens and *Change it in a chat* — are built and verified (see *Phase 2*). *Info card* is now a section of the artifacts skill; sizes, the rewrite rule, *Restore this version* and the public page are built. Inline artifacts were built and are replaced by **widgets**, built 2026-11-25 (see *Widgets*). **#570 closes here.** **Artifact data** ([#600](https://github.com/ctrl-space-labs/gendox-core/issues/600)) is built (2026-11-25; see *Artifact data*). Left for later work, each its own: the organization's setting and the plan column for public links (#601), the output floor on the settings screen (#602), and sharing with Gendox users outside the agent (#604). Nothing of phases 3 to 6 is built.
+**Status, 24 December 2026.** Phases 1 and 2 are implemented and on `main` (`v1.0.0`): the backend ([#568](https://github.com/ctrl-space-labs/gendox-core/issues/568)), the v2 frontend ([#569](https://github.com/ctrl-space-labs/gendox-core/issues/569)), richer and shared artifacts, public links and widgets ([#570](https://github.com/ctrl-space-labs/gendox-core/issues/570)), and artifact data ([#600](https://github.com/ctrl-space-labs/gendox-core/issues/600)). Nothing of phases 3 to 6 is built.
+
+| Part | Commits |
+| --- | --- |
+| Tools, storage, endpoints, skill (#568) | `59d492a4` |
+| Frame, card, panel, tab (#569) | `0c01d248` |
+| Sharing with roles, public links, widgets (#570) | `3838fa14`, `d0aa7174`, `9c9791ce` |
+| Artifact data, frame bridge and storage (#600) | `959ac83b` |
+| Review fixes (#570, #600) | `3750915a`, `4e98417e` |
+
+The desktop and mobile apps also display site images in widgets on this branch (`1b7a5a16`, #570).
+
+Remaining work includes the organization's setting and plan column for public links (#601), the output floor on the settings screen (#602), sharing with Gendox users outside the agent (#604), phases 3 to 6 (#571–#574). The checks still open are under *Verification*. A chart library, Mermaid and *Report with a chart*, in #570's original scope, moved to *After the phases* and have no ticket.
 
 - The frontend work is for `gendox-frontend-v2` only.
 - Phase 1 is a complete, shippable feature on its own. Every later phase adds to it without changing what phase 1 stored or exposed.
@@ -612,7 +624,7 @@ Moved here from phase 2, as an improvement once phases 2 to 6 are done.
 
 Still open:
 
-- **Public threads.** Whether an anonymous visitor reads the artifacts of their conversation, and whether the agent offers the tools there at all. Decided with the widget work; until then, no skill on public agents. Public links (see *Public links*) do not need this: they are a separate page. **Enforced since 2026-11-25:** a public thread gets no artifact or widget tools, and a tool called there anyway is refused (`ARTIFACTS_NOT_IN_PUBLIC_THREADS`), since anyone who knows one may write in it and "a conversation reaches the artifacts made in it" assumes one person's conversation.
+- **Public threads.** Widgets are available in public threads (`7cd2a34f`). Artifact tools remain limited to private conversations. Reading an artifact through its public link is a separate workflow. Decide whether visitors should ever have access to artifacts through the conversation itself.
 - **Tool errors are logged at `ERROR` with a stack trace**, a cut call included. That is how every tool error is logged today; whether expected model mistakes should log lower is a change for all tools, outside this plan.
 
 ## Notes to carry forward

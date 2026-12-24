@@ -36,29 +36,17 @@ Two files per topic, no more: **the original, which never changes, and the curre
 
 ### Pending plans
 
-- [Agent settings in v2](.ai/agent-settings-ui-2026-12-18.md) — Connection setup, membership confirmation, schedules and run history.
+- [Agent platform roadmap](.ai/agentic-platform-roadmap-2026-12-23.md) — start here for the implementation status, commits and checks before merging. It covers connections, MCP, schedules and web search. [Original roadmap](.ai/agentic-platform-roadmap-2026-11-10.md).
 
-- [Cross-device chat and execution](.ai/agent-execution-2026-12-22.md) — Shared turn submission, device presence, notifications, remote clients and cloud runners. Includes the current UTC scheduling decision.
+- [Desktop, CLI and iOS releases](.ai/app-releases-2026-12-23.md) — #614 tracks distribution. Alpha 2 shipped for Mac and alpha 4 for Mac and Linux. Native checks, upgrades, Windows signing and package managers remain open. iOS 1.1.0 is in TestFlight. [Original release plan](.ai/app-releases-2026-12-05.md).
 
-- [Agent connections](.ai/connection-access-2026-12-18.md) — Explicit project access, shared connector management and live Gmail and Drive reads.
+- [Cross-device chat and execution](.ai/agent-execution-2026-12-22.md) — saved conversations work across clients. Live observation, device presence, remote turns, notifications and cloud runners are planned. [Original design](.ai/cross-device-execution-2026-12-18.md).
 
-- [MCP client](.ai/mcp-client-2026-12-18.md) — Server-side discovery and calls with explicit tool selection.
+- [Artifacts and mini apps in chat](.ai/issue-523-artifacts-2026-11-25.md) — phases 1 and 2 of #523 shipped with artifact data and widgets. Phases 3 to 6 (#571–#574) and #601, #602 and #604 remain open. [Original design](.ai/issue-523-artifacts-2026-11-13.md).
 
-- [Scheduled agents and triggers](.ai/agent-automations-2026-12-18.md) — Server runs, approval recovery and authenticated events.
+- [Remove ProvenAI](.ai/provenai-removal-2026-12-23.md) — remove the code in one release and the database objects in the next. Work has yet to start.
 
-- [Agent platform integration and next milestone](.ai/agent-platform-integration-2026-12-17.md) — the merges were done on 2026-12-18; the release checks and the first workflow to validate with the product owner are still open.
-
-- [Artifacts and mini apps in the chat — #523](.ai/issue-523-artifacts-2026-11-25.md) — phase 1 implemented: backend (#568) and v2 frontend (#569), verified in Chrome, Firefox and Safari. Phase 2 (#570) implemented: shared artifacts with roles and Change it in a chat, sizes, Restore this version, the public page. Widgets, separate from artifacts, replace inline artifacts. Artifact data (#600) is built. The organization's setting for public links, the output floor and sharing outside the agent are left for later. Self-contained: it replaces the [original 2026-11-13 plan](.ai/issue-523-artifacts-2026-11-13.md), which is kept unchanged.
-
-- [Gendox CLI and terminal chat — #606](.ai/gendox-cli-2026-12-23.md) — scrollback chat, jobs, device sign-in, model choice, install, update and uninstall. Signed Mac archives are in the alpha 2 draft. Native checks remain in #607–#609. Replaces the [original](.ai/gendox-cli-2026-11-26.md).
-
-- [Gendox releases — #614 and iOS](.ai/app-releases-2026-12-23.md) — Mac desktop and CLI alphas 1 and 2 are drafts. Alpha 2 adds signed desktop updates. Alpha 3 adds Linux x86_64 and ARM64 and will test upgrades from alpha 2 on Mac. iOS 1.1.0 (2612231917) is in TestFlight. Hosted sign-in and recovery remain in #596. Replaces the [original](.ai/app-releases-2026-12-05.md).
-
-- [Gendox as an agentic platform — roadmap](.ai/agentic-platform-roadmap-2026-12-23.md) — workstreams, order and status, including desktop, CLI, mobile and secrets at rest. Replaces the [original](.ai/agentic-platform-roadmap-2026-11-10.md).
-
-- [Web search tool for agents — #599](.ai/issue-599-web-search-2026-11-29.md) — implemented on branch `feature-599-web-search`, not committed. Perplexity and Brave behind one interface, a per-agent switch and provider (default on, Perplexity), offered per channel from one rule (widget off for now), keys like Firecrawl's connector, searches counted in the audit log.
-
-- [Use your own AI subscription](.ai/ai-subscription-usage-2026-11-17.md) — planned, nothing implemented; comes after the agentic platform roadmap. A ChatGPT plan through OpenAI's sign-in in Gendox's own loop (workstream PLAN), then the Claude Code and Codex CLIs on the user's machine (workstream LOCAL). The plan as first written.
+- [Use your own AI subscription](.ai/ai-subscription-usage-2026-11-17.md) — subscription-backed model selection is planned after the roadmap. The desktop skill already supports delegating work to installed CLI assistants.
 
 ## Common Development Commands
 

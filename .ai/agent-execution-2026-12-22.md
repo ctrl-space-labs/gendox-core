@@ -1,6 +1,6 @@
 # One conversation across devices
 
-22 December 2026 · Extension of the [agent roadmap](agentic-platform-roadmap-2026-12-23.md) for RUN-1/3, CODE-2/3, CLIENT-3d and CHAN-1. See [the CLI](gendox-cli-2026-12-23.md) and [the first scheduler design](agent-automations-2026-12-18.md). This is the current design, replacing the [original](cross-device-execution-2026-12-18.md). Cross-device delivery remains planned. UTC scheduling supersedes the earlier local cron examples, including the [briefing](agent-connections-2026-12-18.md).
+22 December 2026 · Extension of the [agent roadmap](agentic-platform-roadmap-2026-12-23.md) for RUN-1/3, CODE-2/3, CLIENT-3d and CHAN-1. This is the current design, replacing the [original](cross-device-execution-2026-12-18.md). Cross-device delivery remains planned. Built and not repeated here: the CLI (`gendox-desktop/cli/README.md`), and connections, MCP and UTC schedules (roadmap, section 5).
 
 ## The behavior to prove
 
@@ -38,7 +38,7 @@ Store cron and evaluate its six fields in UTC. Persist instants and exchange UTC
 
 ## Verified baseline and first regression test
 
-On 19 December at `34c07546`, a detached Rust CLI job completed after its launcher exited. A separately signed-in phone-sized browser opened the saved thread and sent a follow-up. The CLI continued that thread and a browser reload showed all three prompts and replies in order, without duplicates. This was a one-off local check with mock models and local commands disabled. It exercised saved history. Live observation, native push and remote commands remain unverified.
+On 19 December, using the code now at `0f66d5a4`, a detached Rust CLI job completed after its launcher exited. A separately signed-in phone-sized browser opened the saved thread and sent a follow-up. The CLI continued that thread and a browser reload showed all three prompts and replies in order, without duplicates. This was a one-off local check with mock models and local commands disabled. It exercised saved history. Live observation, native push and remote commands remain unverified.
 
 Make this scenario a repeatable test using the existing isolated E2E workspace and CLI. Keep it as a baseline while adding live delivery. The full local Playwright run at that revision passed 185 of 187 checks. Both failures concerned document source metadata. The CLI experiment was separate.
 

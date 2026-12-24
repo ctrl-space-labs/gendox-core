@@ -1,7 +1,7 @@
 # Use your own AI subscription in Gendox
 
-2026-11-17. Planned, nothing implemented. To be built **after** the
-[agentic platform roadmap](agentic-platform-roadmap-2026-11-10.md); it reuses several of its tasks (section 7).
+2026-11-17. Subscription-backed model selection is planned **after** the
+[agentic platform roadmap](agentic-platform-roadmap-2026-12-23.md); it reuses several of its tasks (section 7).
 
 Goal: a user runs Gendox on the AI subscription they already pay for (a ChatGPT plan first, a Claude plan later)
 instead of an API key with API pricing.
@@ -129,6 +129,9 @@ input, a real usage-limit error, whether the callback path is free to choose, lo
 - **PLAN-11 Documentation.** A user page (connect, limits, what still needs an API key) and a self-hosting page.
 
 ## 6. Workstream LOCAL — the Claude Code and Codex CLIs (later)
+
+The desktop skill already explains how to delegate a task to an installed CLI (`25e5c3f2`).
+This work would let the user choose that CLI as the agent’s model.
 
 Gendox does not run its loop here. The CLI is the agent; Gendox starts it, shows its stream and gives it tools.
 
