@@ -202,7 +202,7 @@ class CustomAiModelServiceTest {
     @Test
     void anOwnModelRunsOnlyOnItsOrganizationsKey() throws GendoxException {
         OrganizationModelKeyService keyService = mock(OrganizationModelKeyService.class);
-        EmbeddingService realEmbeddingService = new EmbeddingService(null, null, null, null, null, null, null, null, null,
+        EmbeddingService realEmbeddingService = new EmbeddingService(null, null, null, null, null, null, null, null,
                 null, null, null, keyService, null, null, null, null, null, new ModelEndpointValidator(false));
         AiModel model = create("COMPLETION_MODEL", null);
 

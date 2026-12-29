@@ -431,7 +431,7 @@ const DigitizationView = () => {
                 <div className='run'>
                   <LoaderCircle className='lucide turning' />
                   <b style={{ fontWeight: 500 }} className='hide-l'>
-                    {job.stopping ? 'Stopping…' : 'Digitizing'}
+                    {job.resuming ? 'Resuming…' : job.stopping ? 'Stopping…' : 'Digitizing'}
                   </b>
                   {progress && progress.all > 0 ? (
                     <>
@@ -446,7 +446,7 @@ const DigitizationView = () => {
                   ) : (
                     <span className='sp' />
                   )}
-                  <button className='btn s' onClick={job.stop} disabled={job.stopping}>
+                  <button className='btn s' onClick={job.stop} disabled={job.stopping || job.resuming}>
                     <Square className='lucide' />
                     Stop
                   </button>

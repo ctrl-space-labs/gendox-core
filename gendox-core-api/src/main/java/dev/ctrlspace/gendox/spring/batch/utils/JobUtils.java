@@ -23,11 +23,14 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 @Component
 public class JobUtils {
+
+    public static final List<String> RUNNING_STATUSES = List.of("STARTING", "STARTED", "STOPPING");
 
     Logger logger = LoggerFactory.getLogger(JobUtils.class);
 
@@ -48,7 +51,7 @@ public class JobUtils {
      * Helper method to get the last completed job's "now" parameter, or 1 year ago if not found
      */
     public Instant getLastCompletedJobTime(String jobName, Instant now, UUID projectId, boolean override) {
-        Sort sort = Sort.by(Sort.Direction.DESC, "createTime");
+        Sort sort = Sort.by(Sort.Direction.DESC, "jobExecutionId");
         PageRequest pageRequest = PageRequest.of(0, 1, sort);
         BatchExecutionCriteria criteria = BatchExecutionCriteria.builder()
                 .jobName(jobName)

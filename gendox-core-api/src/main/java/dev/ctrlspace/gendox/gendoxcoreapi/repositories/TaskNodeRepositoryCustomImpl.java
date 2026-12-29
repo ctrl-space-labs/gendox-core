@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 @Repository
 @Transactional(readOnly = true)
@@ -36,8 +37,9 @@ public class TaskNodeRepositoryCustomImpl implements TaskNodeRepositoryCustom {
         QTaskNode qTaskNode = QTaskNode.taskNode;
         NumberExpression<Integer> orderExpr = TaskNodePredicates.nodeOrder();
 
+        var documentId = TaskNodePredicates.nodeDocumentIdText();
         List<Tuple> rows = queryFactory
-                .select(qTaskNode.id, qTaskNode.nodeType.name, orderExpr)
+                .select(qTaskNode.id, qTaskNode.createdAt, qTaskNode.nodeType.name, documentId, orderExpr)
                 .from(qTaskNode)
                 .where(TaskNodePredicates.build(criteria))
                 .fetch();
@@ -46,12 +48,15 @@ public class TaskNodeRepositoryCustomImpl implements TaskNodeRepositoryCustom {
                 .map(row -> {
                     TaskNode node = new TaskNode();
                     node.setId(row.get(qTaskNode.id));
+                    node.setCreatedAt(row.get(qTaskNode.createdAt));
 
                     Type nodeType = new Type();
                     nodeType.setName(row.get(qTaskNode.nodeType.name));
                     node.setNodeType(nodeType);
 
-                    node.setNodeValue(TaskNodeValueDTO.builder().order(row.get(orderExpr)).build());
+                    node.setNodeValue(TaskNodeValueDTO.builder()
+                            .nodeDocumentId(UUID.fromString(row.get(documentId)))
+                            .order(row.get(orderExpr)).build());
                     return node;
                 })
                 .toList();

@@ -1,19 +1,12 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.documentInsights.steps;
 
-import tools.jackson.databind.json.JsonMapper;
-
-
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 import com.knuddels.jtokkit.api.Encoding;
 import com.knuddels.jtokkit.api.EncodingRegistry;
 import com.knuddels.jtokkit.api.ModelType;
-import dev.ctrlspace.gendox.gendoxcoreapi.converters.MessageLocalContextConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.decision.DecisionAnswer;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.decision.DecisionRequest;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.decision.DecisionResponse;
+import dev.ctrlspace.gendox.gendoxcoreapi.converters.MessageLocalContextConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionRuntimeOverridesDTO;
@@ -24,24 +17,27 @@ import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CancellationToken;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.TaskNodeTypeConstants;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.templates.agents.FileListing;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.tools.ToolDeclarationStrings;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.TaskAnswerProcessor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.util.json.schema.JsonSchemaGenerator;
-import org.springframework.batch.core.step.StepExecution;
-import org.springframework.batch.core.annotation.BeforeStep;
 import org.springframework.batch.core.configuration.annotation.StepScope;
-import org.springframework.batch.infrastructure.item.ItemProcessor;
+import org.springframework.batch.core.step.StepExecution;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-import org.springframework.core.task.TaskExecutor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -50,13 +46,10 @@ import java.util.stream.Collectors;
 
 @Component
 @StepScope
-public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQuestionsDTO, TaskAnswerBatchDTO> {
+public class DocumentInsightsProcessor extends TaskAnswerProcessor<TaskDocumentQuestionsDTO> {
 
     private static final Logger logger = LoggerFactory.getLogger(DocumentInsightsProcessor.class);
     private final JobService jobService;
-
-    @Value("#{jobParameters['reGenerateExistingAnswers'] == 'true'}")
-    private Boolean reGenerateExistingAnswers;
 
     private final CompletionService completionService;
     private final DecisionService decisionService;
@@ -71,16 +64,10 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
     private Project project;
     private final DocumentService documentService;
     private MessageLocalContextConverter messageLocalContextConverter;
-    private StepExecution stepExecution;
     private final TaskExecutor asyncInsightsLlmCompletionsExecutor;
 
     @Value("${gendox.tasks.max-decision-input-tokens:30000}")
     private Integer maxDecisionInputTokens;
-
-    @BeforeStep
-    public void setStepExecution(StepExecution stepExecution) {
-        this.stepExecution = stepExecution;
-    }
 
     @Autowired
     public DocumentInsightsProcessor(TypeService typeService,
@@ -116,32 +103,22 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
     @Override
     public TaskAnswerBatchDTO process(TaskDocumentQuestionsDTO documentGroupWithQuestions) throws Exception {
 
-        TaskAnswerBatchDTO batch = new TaskAnswerBatchDTO();
-
-        /* 1 – Filter questions that are already answered (optionally delete old) */
-        List<TaskNode> answeredQuestions = new ArrayList<>();
-        List<TaskNode> answersToDelete = new ArrayList<>();
-
-        documentGroupWithQuestions.getQuestionNodes().forEach(q ->
-                taskNodeService.findAnswerNodeByDocumentAndQuestionOptional(
-                                documentGroupWithQuestions.getDocumentNode().getTaskId(),
-                                documentGroupWithQuestions.getDocumentNode().getId(),
-                                q.getId())
-                        .ifPresent(a -> {
-                            answeredQuestions.add(q);
-                            answersToDelete.add(a);
-                        }));
-
-        if (reGenerateExistingAnswers) {
-            batch.setAnswersToDelete(answersToDelete);
-        } else {
-            documentGroupWithQuestions.getQuestionNodes().removeAll(answeredQuestions);
-            answeredQuestions.clear();  // nothing to delete in this case
-            if (documentGroupWithQuestions.getQuestionNodes().isEmpty()) {
-                return null; // nothing left to process
-            }
+        List<TaskNode> questions = documentGroupWithQuestions.getQuestionNodes();
+        if (questions.isEmpty()) {
+            return null;
         }
-
+        // One lookup for this document, including on restart when all questions may already be done.
+        List<TaskNode> existing = taskNodeService.findAnswerNodesBatch(documentGroupWithQuestions.getTaskId(),
+                List.of(documentGroupWithQuestions.getDocumentNode().getId()),
+                questions.stream().map(TaskNode::getId).toList(), Pageable.unpaged()).getContent();
+        Set<UUID> answered = existing.stream()
+                .filter(this::alreadyAnswered)
+                .map(answer -> answer.getNodeValue().getNodeQuestionId())
+                .collect(Collectors.toSet());
+        questions.removeIf(question -> answered.contains(question.getId()));
+        if (questions.isEmpty()) {
+            return null;
+        }
 
         Type answerNodeType = typeService.getTaskNodeTypeByName(TaskNodeTypeConstants.ANSWER);
         Task task = taskService.getTaskById(documentGroupWithQuestions.getTaskId());
@@ -159,8 +136,7 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
                 decisionQuestions, documentGroupWithQuestions, task, answerNodeType);
 
         if (llmQuestions.isEmpty()) {
-            batch.setNewAnswers(decisionAnswers);
-            return batch;
+            return answers(questions.size(), decisionAnswers, existing, TaskNodeValueDTO::getNodeQuestionId);
         }
         documentGroupWithQuestions.setQuestionNodes(new ArrayList<>(llmQuestions));
         CompletionRuntimeOverridesDTO overrides = taskService.buildDefaultCompletionOverrides(task);
@@ -234,8 +210,7 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
 
         newAnswers.addAll(decisionAnswers);
 
-        batch.setNewAnswers(newAnswers);
-        return batch;
+        return answers(questions.size(), newAnswers, existing, TaskNodeValueDTO::getNodeQuestionId);
     }
 
     private boolean isDecisionQuestion(TaskNode question) {
@@ -784,28 +759,6 @@ public class DocumentInsightsProcessor implements ItemProcessor<TaskDocumentQues
             return null;
         }
         return answers;
-    }
-
-    /**
-     * Scans all question nodes in the given document group and collects any existing
-     * answer nodes along with their corresponding questions.
-     *
-     * @param documentGroupWithQuestions the DTO containing the document and its questions
-     * @param existingAnswers            a list to be populated with found answer nodes
-     * @param answeredQuestions          a list to be populated with questions that already have answers
-     */
-    private void populateExistingAnswers(TaskDocumentQuestionsDTO documentGroupWithQuestions, List<TaskNode> existingAnswers, List<TaskNode> answeredQuestions) {
-        for (TaskNode question : documentGroupWithQuestions.getQuestionNodes()) {
-            //TODO this can be done in one query, instead of a for loop
-            taskNodeService.findAnswerNodeByDocumentAndQuestionOptional(
-                            documentGroupWithQuestions.getDocumentNode().getTaskId(),
-                            documentGroupWithQuestions.getDocumentNode().getId(),
-                            question.getId())
-                    .ifPresent(anser -> {
-                        existingAnswers.add(anser);
-                        answeredQuestions.add(question);
-                    });
-        }
     }
 
     /**

@@ -60,6 +60,47 @@ const expectSplit = (api, w, document) =>
     }).toBeGreaterThan(0);
 
 test.describe('Document processing', { tag: ['@background', '@p1'] }, () => {
+    test('rerunning the splitter keeps unchanged sections and training makes them searchable', async ({ api, workspace: w }, testInfo) => {
+        await setAutomaticProcessing(api, w, false);
+        // Each document is a separate chunk. The same project settings must work across workers.
+        const docs = [];
+        for (const name of ['reprocess', 'second', 'third']) {
+            docs.push(await uploadText(api, w, testInfo, name));
+        }
+        const [doc] = docs;
+        const run = async (jobName, name, previous = 0) => {
+            const base = projectPath(w);
+            await ok(await call(api, w, 'get', `${base}/splitting/training?jobName=${jobName}&projectId=${w.projectId}`,
+                { from: '2000-01-01T00:00:00Z', to: new Date().toISOString() }));
+            let latest;
+            await expect.poll(async () => {
+                const jobs = await json(await call(api, w, 'get', `${base}/jobs?jobName=${name}&sort=jobExecutionId,desc&size=1`));
+                latest = jobs.content[0];
+                return latest?.jobExecutionId > previous && latest?.status;
+            }, { timeout: 15_000, intervals: [100, 250, 500] }).toMatch(/COMPLETED|FAILED|STOPPED/);
+            expect(latest.exitCode).toBe('COMPLETED');
+            return latest.jobExecutionId;
+        };
+        const ids = async () => (await json(await call(api, w, 'get', `/documents/${doc.id}`))).documentInstanceSections.map(s => s.id);
+        const split = await run('SPLITTER', 'documentSplitterJob');
+        const sections = await ids();
+        expect(sections.length).toBeGreaterThan(0);
+        await run('SPLITTER', 'documentSplitterJob', split);
+        expect(await ids()).toEqual(sections);
+        const train = await run('TRAINING', 'documentTrainingJob');
+        const rerun = await run('TRAINING', 'documentTrainingJob', train);
+        const searchable = await searchableIds(api, w);
+        for (const document of docs) expect(searchable.has(document.id)).toBe(true);
+
+        const { documentInstanceSections, ...documentInstanceDTO } = await json(await call(api, w, 'get', `/documents/${doc.id}`));
+        const [section] = documentInstanceSections;
+        await ok(await call(api, w, 'put', `/documents/${doc.id}/sections/${section.id}`, {
+            ...section, documentInstanceDTO, sectionValue: 'A new least squares example after editing.',
+        }));
+        await run('TRAINING', 'documentTrainingJob', rerun);
+        expect((await searchableIds(api, w)).has(doc.id)).toBe(true);
+    });
+
     test('with automatic processing on, an uploaded document becomes searchable with no further action', async ({ api, workspace: w }, testInfo) => {
         test.setTimeout(150_000);
         await setAutomaticProcessing(api, w, true);

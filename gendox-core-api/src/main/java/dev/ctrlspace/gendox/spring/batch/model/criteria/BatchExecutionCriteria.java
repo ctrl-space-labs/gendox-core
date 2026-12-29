@@ -20,6 +20,8 @@ public class BatchExecutionCriteria {
     private String status;
     private String exitCode;
     private List<Long> jobExecutionIdsIn;
+    private Long jobInstanceId;
+    private boolean activeOnly;
     @Builder.Default
     private List<BatchExecutionParamCriteria> matchAllParams = new ArrayList<>(); // Parameters that must match all criteria
 

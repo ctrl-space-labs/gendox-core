@@ -110,6 +110,7 @@ services:
       retries: 180
 
   api:
+    stop_grace_period: 40s
     # The jar comes from the mounted target directory, not an image. After a
     # backend change: `mvn -q package -DskipTests`, then `docker compose restart api`.
     # A directory, because Maven replaces the jar file and a single-file mount

@@ -24,7 +24,6 @@ import dev.ctrlspace.gendox.gendoxcoreapi.utils.*;
 import dev.ctrlspace.gendox.spring.batch.services.DeepThinkingBatchService;
 import dev.ctrlspace.gendox.spring.batch.utils.JobUtils;
 import org.junit.jupiter.api.*;
-import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.context.annotation.*;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.mock.web.*;
@@ -155,7 +154,7 @@ class AuthorizationRegressionTest {
     void jobRejectsForeignQueryProject() throws Exception {
         JobService jobs = mock(JobService.class);
         JobController c = guarded(JobController.class, new JobController(jobs, security, mock(TaskService.class),
-                mock(JobUtils.class), mock(JobOperator.class), mock(DeepThinkingStepService.class)));
+                mock(JobUtils.class), mock(DeepThinkingStepService.class)));
         UUID foreignProject = UUID.randomUUID();
         assertThrows(GendoxException.class, () -> c.triggerAsyncJob(org, project, "TRAINING", foreignProject, null));
         verifyNoInteractions(jobs);

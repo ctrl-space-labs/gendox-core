@@ -8,88 +8,83 @@ import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.flow.FlowExecutionStatus;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
-import org.springframework.batch.core.launch.JobOperator;
-import org.springframework.batch.core.repository.JobRepository;
 
-import java.sql.Timestamp;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * One run of a job per project at a time: a second run that starts while one is going is
- * skipped. The rule must never leave a project with no run at all.
+ * skipped. A run left behind by a dead server is closed by {@link InterruptedJobsResumer}.
  */
 class UniqueInstanceDeciderTest {
 
     private static final String JOB = "documentSplitterJob";
     private static final String PROJECT = "6f1c2f4e-2d6a-4c55-9a64-0f3e6f2b1d10";
     private static final FlowExecutionStatus CONTINUE = new FlowExecutionStatus("CONTINUE");
+    private static final FlowExecutionStatus DUPLICATE = new FlowExecutionStatus("DUPLICATE_EXECUTION");
 
     private final BatchJobExecutionRepository repository = mock(BatchJobExecutionRepository.class);
-    private final UniqueInstanceDecider decider = new UniqueInstanceDecider(mock(JobRepository.class), repository,
-            mock(JobOperator.class), Duration.ofHours(1));
-
-    @Test
-    void aRunLeftStartedByAStoppedServerDoesNotBlockTheProjectForever() {
-        // a deploy or crash two days ago left its execution STARTED; nothing has updated it since
-        Instant now = Instant.now();
-        BatchJobExecution abandoned = row(1L, now.minus(Duration.ofDays(2)), now.minus(Duration.ofDays(2)));
-        BatchJobExecution current = row(2L, now, now);
-        startedAre(abandoned, current);
-
-        assertThat(decider.decide(execution(2L), null)).isEqualTo(CONTINUE);
-    }
+    private final UniqueInstanceDecider decider = new UniqueInstanceDecider(repository);
 
     @Test
     void ofTwoRunsStartedAtTheSameMomentTheFirstGoesAheadAndTheSecondIsADuplicate() {
         // both are STARTED before either decides, so each sees the other
-        Instant now = Instant.now();
-        startedAre(row(10L, now, now), row(11L, now.plusMillis(5), now.plusMillis(5)));
+        runningAre(row(10L), row(11L));
 
         assertThat(decider.decide(execution(10L), null)).isEqualTo(CONTINUE);
-        assertThat(decider.decide(execution(11L), null)).isEqualTo(new FlowExecutionStatus("DUPLICATE_EXECUTION"));
+        assertThat(decider.decide(execution(11L), null)).isEqualTo(DUPLICATE);
     }
 
     @Test
-    void aLongRunThatKeepsWritingProgressIsStillGoing() {
-        // thousands of files: started ten hours ago, but its step wrote a chunk a minute ago
-        Instant now = Instant.now();
-        BatchJobExecution longRun = row(30L, now.minus(Duration.ofHours(10)), now.minus(Duration.ofHours(10)));
-        startedAre(longRun, row(31L, now, now));
-        when(repository.findLastStepUpdate(30L)).thenReturn(Timestamp.from(now.minus(Duration.ofMinutes(1))));
+    void aRunThatIsStoppingIsStillGoing() {
+        // its current chunk may work for minutes after the stop
+        runningAre(row(30L), row(31L));
 
-        assertThat(decider.decide(execution(31L), null)).isEqualTo(new FlowExecutionStatus("DUPLICATE_EXECUTION"));
+        assertThat(decider.decide(execution(31L), null)).isEqualTo(DUPLICATE);
+        verify(repository).findRunningInProject(eq(JOB),
+                argThat(statuses -> statuses.contains("STOPPING")), eq(PROJECT), isNull());
     }
 
     @Test
     void aRunStartedWhileAnotherIsGoingIsSkipped() {
         // the rule itself: today's behavior, kept
-        Instant now = Instant.now();
-        startedAre(row(20L, now.minusSeconds(30), now.minusSeconds(1)), row(21L, now, now));
+        runningAre(row(20L), row(21L));
 
-        assertThat(decider.decide(execution(21L), null)).isNotEqualTo(CONTINUE);
+        assertThat(decider.decide(execution(21L), null)).isEqualTo(DUPLICATE);
     }
 
-    private void startedAre(BatchJobExecution... rows) {
-        when(repository.findJobExecutionByJobNameAndStatusAndProjectParam(anyString(), anyString(), anyString()))
+    @Test
+    void unrelatedTasksInOneProjectCanRunTogether() {
+        var task = execution(12L);
+        when(task.getJobParameters()).thenReturn(new JobParametersBuilder()
+                .addString("projectId", PROJECT).addString("taskId", "another-task").toJobParameters());
+        runningAre(row(11L));
+        assertThat(decider.decide(task, null)).isEqualTo(CONTINUE);
+        verify(repository).findRunningInProject(eq(JOB), anyCollection(), eq(PROJECT), eq("another-task"));
+        when(repository.findRunningInProject(eq(JOB), anyCollection(), eq(PROJECT), eq("another-task")))
+                .thenReturn(List.of(row(11L)));
+        assertThat(decider.decide(task, null)).isEqualTo(DUPLICATE);
+    }
+
+    private void runningAre(BatchJobExecution... rows) {
+        when(repository.findRunningInProject(anyString(), anyCollection(), anyString(), isNull()))
                 .thenReturn(List.of(rows));
-        when(repository.findJobExecutionByJobNameAndStatus(anyString(), anyString()))
+        when(repository.findJobExecutionByJobNameAndStatus(anyString(), anyCollection()))
                 .thenReturn(List.of(rows));
     }
 
-    private static BatchJobExecution row(Long id, Instant startTime, Instant lastUpdated) {
+    private static BatchJobExecution row(Long id) {
         BatchJobExecution row = new BatchJobExecution();
         row.setJobExecutionId(id);
-        row.setStatus("STARTED");
-        row.setCreateTime(startTime);
-        row.setStartTime(startTime);
-        row.setLastUpdated(lastUpdated);
         return row;
     }
 

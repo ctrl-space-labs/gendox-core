@@ -11,6 +11,8 @@ import dev.ctrlspace.gendox.spring.batch.model.QBatchJobInstance;
 import dev.ctrlspace.gendox.spring.batch.model.criteria.BatchExecutionCriteria;
 import dev.ctrlspace.gendox.spring.batch.model.criteria.BatchExecutionParamCriteria;
 
+import dev.ctrlspace.gendox.spring.batch.utils.JobUtils;
+
 import java.util.List;
 
 public class BatchExecutionPredicates {
@@ -26,8 +28,20 @@ public class BatchExecutionPredicates {
                 status(criteria.getStatus()),
                 exitCode(criteria.getExitCode()),
                 jobExecutionIdsIn(criteria.getJobExecutionIdsIn()),
+                criteria.getJobInstanceId() == null ? null : qBatchJobExecution.jobInstanceId.eq(criteria.getJobInstanceId()),
+                criteria.isActiveOnly() ? activeExecution() : null,
                 allParams(criteria.getMatchAllParams())
         );
+    }
+
+    private static Predicate activeExecution() {
+        QBatchJobExecution newer = new QBatchJobExecution("newer");
+        return qBatchJobExecution.status.in(JobUtils.RUNNING_STATUSES)
+                .or(qBatchJobExecution.exitCode.eq("INTERRUPTED")
+                        .and(qBatchJobExecution.status.in("FAILED", "STOPPED"))
+                        .and(JPAExpressions.selectOne().from(newer)
+                                .where(newer.jobInstanceId.eq(qBatchJobExecution.jobInstanceId),
+                                        newer.jobExecutionId.gt(qBatchJobExecution.jobExecutionId)).notExists()));
     }
 
     private static Predicate allParams(List<BatchExecutionParamCriteria> matchAllParams) {

@@ -64,6 +64,10 @@ public class SplitFileService {
 
     public List<String> splitDocument(DocumentInstance documentInstance, String fileContent) throws GendoxException, IOException {
         ProjectAgent agent = projectAgentService.getAgentByDocumentId(documentInstance.getId());
+        return splitContent(agent, fileContent);
+    }
+
+    public List<String> splitContent(ProjectAgent agent, String fileContent) throws GendoxException, IOException {
         String splitterTypeName = agent.getDocumentSplitterType().getName();
 
         DocumentSplitter documentSplitter = serviceSelector.getDocumentSplitterByName(splitterTypeName);

@@ -1,7 +1,6 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.documentInsights.steps;
 
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.TaskEdge;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.TaskNode;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskAnswerBatchDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.AnswerCreationDTO;
@@ -46,8 +45,6 @@ public class DocumentInsightsWriter implements ItemWriter<TaskAnswerBatchDTO> {
                 .toList();
 
 
-        // Legacy: Delete existing answer edges and nodes has already been done in previous step, in DeleteInsightsAnswersWriter
-        // Delete existing answer edges and nodes
         if (!answerIdsToDelete.isEmpty()) {
             taskEdgeService.deleteTaskEdgesByFromNodeIds(answerIdsToDelete);
             taskNodeService.deleteTaskNodesByIds(answerIdsToDelete);
@@ -58,7 +55,7 @@ public class DocumentInsightsWriter implements ItemWriter<TaskAnswerBatchDTO> {
                 .flatMap(dto -> dto.getNewAnswers().stream())
                 .toList();
 
-        List<TaskEdge> newEdges = taskEdgeService.createAnswerNodesAndEdges(newAnswerDTOs);
+        taskEdgeService.createAnswerNodesAndEdges(newAnswerDTOs);
 
         clearPreviousInsightSummaries(chunk);
 

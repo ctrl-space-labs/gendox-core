@@ -12,6 +12,10 @@ spring:
   threads:
     virtual:
       enabled: true
+  task:
+    scheduling:
+      pool:
+        size: 10
   mail:
     host: ${GENDOX_SPRING_EMAIL_HOST:no-env-variable}
     port: ${GENDOX_SPRING_EMAIL_PORT:0}
@@ -259,9 +263,13 @@ gendox:
 
   batch-jobs:
     default-start-days: 365
-    # a STARTED run whose steps wrote no progress for this long is taken as abandoned (stopped server) and marked
-    # FAILED, so it no longer blocks its project; must be longer than the slowest single chunk of any job
-    abandoned-after: PT1H
+    # a server reports that its job runs are alive this often
+    heartbeat-every: PT30S
+    # a run without a sign of life for this long lost its server: it is closed and continued; several heartbeats long
+    abandoned-after: PT5M
+    # a run that lost its server longer ago than this is only closed, not continued
+    resume-within: P3D
+    resume-check-every: PT1M
     document-training:
       job:
         name: documentTrainingJob
@@ -278,7 +286,7 @@ gendox:
         steps:
           document-splitter-step:
             name: documentSplitterStep
-            chunk-size: 10
+            chunk-size: 1     # a document may include a paid digitization: save each one as soon as it is ready
             pageable-size: 1000
     document-insights:
       job:
@@ -289,10 +297,6 @@ gendox:
           document-insights-step:
             name: documentInsightsStep
             chunk-size: 1
-            pageable-size: 1000
-          delete-insights-answers-step:
-            name: deleteInsightsAnswersStep
-            chunk-size: 1000
             pageable-size: 1000
     document-digitization:
       job:

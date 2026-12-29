@@ -2,6 +2,7 @@ package dev.ctrlspace.gendox.spring.batch.utils;
 
 public class JobExecutionParamConstants {
 
+    public static final String TRAIN_AFTER_SPLIT = "trainAfterSplit";
     public static final String SKIP_KNOWN_EMBEDDINGS = "skipKnownEmbeddings";
     public static final String SKIP_UNCHANGED_DOCS = "skipUnchangedDocs";
     public static final String NOW = "now";

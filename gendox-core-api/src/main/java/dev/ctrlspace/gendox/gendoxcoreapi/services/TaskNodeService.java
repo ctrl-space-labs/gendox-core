@@ -359,13 +359,6 @@ public class TaskNodeService {
         return new PageImpl<>(pageList, pageable, total);
     }
 
-    public Optional<TaskNode> findAnswerNodeByDocumentAndQuestionOptional(UUID taskId, UUID documentNodeId, UUID questionNodeId) {
-        logger.trace("Fetching answer node for task: {}, document: {}, question: {}", taskId, documentNodeId, questionNodeId);
-        return taskNodeRepository.findAnswerNodesByDocumentIdsAndQuestionIds(taskId, List.of(documentNodeId), List.of(questionNodeId), Pageable.unpaged())
-                .stream()
-                .findFirst();
-    }
-
     public Page<TaskNode> findAnswerNodesBatch(UUID taskId,
                                                List<UUID> documentNodeIds,
                                                List<UUID> questionNodeIds,
@@ -640,9 +633,6 @@ public class TaskNodeService {
     }
 
     public Page<TaskDocumentQuestionsDTO> getDocumentsGroupedWithQuestions(TaskNodeCriteria criteria, Pageable pageable) {
-        Type documentNodeType = typeService.getTaskNodeTypeByName(TaskNodeTypeConstants.DOCUMENT);
-        Type questionNodeType = typeService.getTaskNodeTypeByName(TaskNodeTypeConstants.QUESTION);
-
         List<UUID> documentNodeIdsFilter = criteria.getDocumentNodeIds();
         if (documentNodeIdsFilter != null && documentNodeIdsFilter.isEmpty()) {
             documentNodeIdsFilter = null; // treat empty as null for query
@@ -671,14 +661,6 @@ public class TaskNodeService {
         // bring all questions for the task
         Page<TaskNode> questions = taskNodeRepository.findAll(TaskNodePredicates.build(questionsCriteria), Pageable.unpaged());
 
-
-        List<Object[]> documentQuestionPairs = taskNodeRepository.findDocumentQuestionPairsByCriteria(
-                criteria.getTaskId(),
-                documentNodeType.getId(),
-                questionNodeType.getId(),
-                documentNodeIdsFilter,
-                questionNodeIdsFilter,
-                pageable);
 
         List<TaskDocumentQuestionsDTO> documentsGroupedWithQuestions = documents.stream()
                 .map(docNode -> TaskDocumentQuestionsDTO.builder()
@@ -731,6 +713,9 @@ public class TaskNodeService {
                 .distinct()
                 .toList();
 
+        if (documentIdsInvolved.isEmpty()) {
+            return Map.of();
+        }
         DocumentCriteria documentCriteria = DocumentCriteria.builder()
                 .documentInstanceIds(documentIdsInvolved.stream().map(UUID::toString).collect(Collectors.toList()))
                 .build();

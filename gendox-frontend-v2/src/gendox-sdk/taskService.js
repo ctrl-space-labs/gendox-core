@@ -335,6 +335,13 @@ const getJobsByCriteria = async (organizationId, projectId, criteria, token) => 
     params.append('exitCode', criteria.exitCode)
   }
 
+  if (criteria.jobInstanceId != null) params.append('jobInstanceId', criteria.jobInstanceId)
+  if (criteria.activeOnly) params.append('activeOnly', 'true')
+  if (criteria.jobInstanceId != null || criteria.activeOnly) {
+    params.append('sort', 'jobExecutionId,desc')
+    params.append('size', '1')
+  }
+
   // Add jobExecutionIdsIn if provided
   if (criteria.jobExecutionIdsIn && Array.isArray(criteria.jobExecutionIdsIn)) {
     criteria.jobExecutionIdsIn.forEach(id => {

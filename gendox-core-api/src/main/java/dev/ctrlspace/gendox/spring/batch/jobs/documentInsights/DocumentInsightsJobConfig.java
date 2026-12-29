@@ -10,10 +10,10 @@ import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.job.builder.FlowBuilder;
 import org.springframework.batch.core.job.builder.JobBuilder;
 import org.springframework.batch.core.job.flow.Flow;
-import org.springframework.batch.core.job.flow.support.SimpleFlow;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,59 +34,24 @@ public class DocumentInsightsJobConfig {
     private String documentInsightsStepName;
 
 
-    @Value("${gendox.batch-jobs.document-insights.job.steps.delete-insights-answers-step.name}")
-    private String deleteInsightsAnswersStepName;
-    @Value("${gendox.batch-jobs.document-insights.job.steps.delete-insights-answers-step.chunk-size}")
-    private Integer deleteInsightsAnswersChunkSize;
-
     @Autowired
     private JobRepository jobRepository;
     @Autowired
     private UniqueInstanceDecider uniqueInstanceDecider;
 
     @Bean
-    public Job documentInsightsJob(Step deleteInsightsAnswersStep,
-                                   Step documentInsightsStep,
+    @Qualifier("autoResume")
+    public Job documentInsightsJob(Step documentInsightsStep,
                                    Step insightsSummaryStep) {
 
         Flow documentInsightsFlow = new FlowBuilder<Flow>(documentInsightsJobName + "Flow")
-                .start(deleteInsightsAnswersStep)
-                .next(documentInsightsStep)
+                .start(documentInsightsStep)
                 .next(insightsSummaryStep)
                 .build();
 
         return new JobBuilder(documentInsightsJobName, jobRepository)
-                .start(uniqueExecutionFlow(documentInsightsFlow))
+                .start(uniqueInstanceDecider.uniqueExecutionFlow(documentInsightsFlow))
                 .end()
-                .build();
-    }
-
-    public Flow uniqueExecutionFlow(Flow flow) {
-        FlowBuilder<SimpleFlow> flowBuilder = new FlowBuilder<>("uniqueJobExecutionFlow");
-
-        return flowBuilder
-                .start(uniqueInstanceDecider)
-                .on("CONTINUE").to(flow)
-                .from(uniqueInstanceDecider)
-                .on("DUPLICATE_EXECUTION").end("DUPLICATE_EXECUTION")
-                .end();
-    }
-
-    @Bean
-    public Step deleteInsightsAnswersStep(DeleteInsightsAnswersReader reader,
-                                     DeleteInsightsAnswersProcessor processor,
-                                     DeleteInsightsAnswersWriter writer,
-                                     TaskExecutor asyncBatchInsightsExecutor,
-                                     PlatformTransactionManager platformTransactionManager) {
-
-        StepBuilder stepBuilder = new StepBuilder(deleteInsightsAnswersStepName, jobRepository);
-
-        return stepBuilder
-                .<TaskDocumentQuestionsDTO, TaskAnswerBatchDTO>chunk(deleteInsightsAnswersChunkSize, platformTransactionManager)  // mass delete needs larger chunk size
-                .reader(reader)
-                .processor(processor)
-                .writer(writer)
-//                .taskExecutor(asyncBatchInsightsExecutor)  // task executor, has the side effect of running multiple delete transactions in parallel
                 .build();
     }
 

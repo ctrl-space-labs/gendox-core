@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -382,6 +383,9 @@ public class DocumentDigitizationService {
                             // keep the page's extracted text, if any, rather than lose the page
                             logger.error("digitizeDocumentToText failed on page {} of doc {}: ",
                                     i + 1, documentInstance.getId(), throwable);
+                            if (!StringUtils.hasText(pageText)) {
+                                throw new CompletionException(throwable);
+                            }
                             return pageText;
                         }
                         return result;

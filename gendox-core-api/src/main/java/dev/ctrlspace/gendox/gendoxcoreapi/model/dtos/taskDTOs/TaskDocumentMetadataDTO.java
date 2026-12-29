@@ -33,4 +33,6 @@ public class TaskDocumentMetadataDTO {
     private TaskNode taskNode;
     @JsonIgnore
     private DocumentInstance documentInstance;
+    @JsonIgnore
+    private List<TaskNode> existingAnswers;
 }

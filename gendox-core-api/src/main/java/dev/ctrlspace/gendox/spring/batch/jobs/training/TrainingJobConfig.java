@@ -1,26 +1,25 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.training;
 
-import dev.ctrlspace.gendox.gendoxcoreapi.model.DocumentInstanceSection;
-import org.springframework.core.task.TaskDecorator;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.UniqueInstanceDecider;
 import dev.ctrlspace.gendox.spring.batch.jobs.training.steps.*;
+import dev.ctrlspace.gendox.spring.batch.jobs.training.steps.DocumentInstanceSectionReader.TrainingSection;
 import org.springframework.batch.core.job.Job;
-import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.job.builder.FlowBuilder;
 import org.springframework.batch.core.job.builder.JobBuilder;
 import org.springframework.batch.core.job.flow.Flow;
-import org.springframework.batch.core.job.flow.support.SimpleFlow;
 import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.core.task.TaskDecorator;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.transaction.PlatformTransactionManager;
-
 
 /**
  * Job that reads all the document section in a period and create embeddings for them
@@ -45,6 +44,7 @@ public class TrainingJobConfig {
     private UniqueInstanceDecider uniqueInstanceDecider;
 
     @Bean
+    @Qualifier("autoResume")
     public Job documentTrainingJob(Step documentTrainingStep) {
 
         // Build the job flow with the uniqueInstanceDecider
@@ -52,21 +52,9 @@ public class TrainingJobConfig {
                 .start(documentTrainingStep)
                 .build();
         return new JobBuilder(documentTrainingJobName, jobRepository)
-                .start(uniqueExecutionFlow(documentTrainingFlow))
+                .start(uniqueInstanceDecider.uniqueExecutionFlow(documentTrainingFlow))
                 .end()
                 .build();
-    }
-
-    public Flow uniqueExecutionFlow(Flow flow) {
-        FlowBuilder<SimpleFlow> flowBuilder = new FlowBuilder<>("uniqueJobExecutionFlow");
-
-        Flow uniqueExecutionFlow = flowBuilder
-                .start(uniqueInstanceDecider)
-                .on("CONTINUE").to(flow)
-                .from(uniqueInstanceDecider)
-                .on("DUPLICATE_EXECUTION").end("DUPLICATE_EXECUTION")
-                .end();
-        return uniqueExecutionFlow;
     }
 
     @Bean
@@ -78,7 +66,7 @@ public class TrainingJobConfig {
         StepBuilder documentTrainingStepBuilder = new StepBuilder(documentTrainingStepName, jobRepository);
 
         return documentTrainingStepBuilder
-                .<DocumentInstanceSection, SectionEmbeddingDTO>chunk(chunkSize, platformTransactionManager) // Write in chunks of 10
+                .<TrainingSection, SectionEmbeddingDTO>chunk(chunkSize, platformTransactionManager) // Write in chunks of 10
                 .reader(documentInstanceSectionReader)
                 .processor(documentInstanceSectionProcessor)
                 .writer(documentSectionEmbeddingWriter)

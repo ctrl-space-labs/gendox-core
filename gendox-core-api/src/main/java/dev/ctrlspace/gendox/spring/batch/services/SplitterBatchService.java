@@ -56,6 +56,10 @@ public class SplitterBatchService {
     }
 
     public JobExecution runAutoSplitter(@Nullable UUID projectId, @Nullable TimePeriodDTO timePeriod) throws JobInstanceAlreadyCompleteException, JobExecutionAlreadyRunningException, InvalidJobParametersException, JobRestartException, GendoxException {
+        return runAutoSplitter(projectId, timePeriod, false);
+    }
+
+    JobExecution runAutoSplitter(@Nullable UUID projectId, @Nullable TimePeriodDTO timePeriod, boolean trainAfterSplit) throws JobInstanceAlreadyCompleteException, JobExecutionAlreadyRunningException, InvalidJobParametersException, JobRestartException, GendoxException {
 
 
         var splitterTimePeriodAndOverride = TimePeriodUtils.prepareTimePeriodAndOverride(
@@ -74,6 +78,7 @@ public class SplitterBatchService {
                 splitterTimePeriodAndOverride.overrideDefaultPeriod(),
                 documentSplitterJobName,
                 Map.of(JobExecutionParamConstants.SKIP_UNCHANGED_DOCS, "true",
+                        JobExecutionParamConstants.TRAIN_AFTER_SPLIT, Boolean.toString(trainAfterSplit),
                         "run.id", UUID.randomUUID().toString())
         );
 

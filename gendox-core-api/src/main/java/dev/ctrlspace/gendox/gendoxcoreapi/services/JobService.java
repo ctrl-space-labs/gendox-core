@@ -19,7 +19,8 @@ import org.springframework.data.domain.Sort;
 import org.slf4j.Logger;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
-import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.launch.JobExecutionNotRunningException;
+import org.springframework.batch.core.launch.NoSuchJobExecutionException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Async;
@@ -29,7 +30,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -44,8 +44,6 @@ public class JobService {
     private SplitterAndTrainingBatchService splitterAndTrainingBatchService;
     private DocumentInsightsBatchService documentInsightsBatchService;
     private DocumentDigitizationBatchService documentDigitizationBatchService;
-    private final JobRepository jobRepository;
-    private final TaskService taskService;
     private final BatchJobExecutionRepository batchJobExecutionRepository;
     private final BatchJobExecutionParamsRepository batchJobExecutionParamsRepository;
     private final JobUtils jobUtils;
@@ -56,8 +54,6 @@ public class JobService {
                       SplitterAndTrainingBatchService splitterAndTrainingBatchService,
                       DocumentInsightsBatchService documentInsightsBatchService,
                       DocumentDigitizationBatchService documentDigitizationBatchService,
-                      JobRepository jobRepository,
-                      TaskService taskService,
                       BatchJobExecutionRepository batchJobExecutionRepository,
                       BatchJobExecutionParamsRepository batchJobExecutionParamsRepository,
                       JobUtils jobUtils) {
@@ -66,8 +62,6 @@ public class JobService {
         this.splitterAndTrainingBatchService = splitterAndTrainingBatchService;
         this.documentInsightsBatchService = documentInsightsBatchService;
         this.documentDigitizationBatchService = documentDigitizationBatchService;
-        this.jobRepository = jobRepository;
-        this.taskService = taskService;
         this.batchJobExecutionRepository = batchJobExecutionRepository;
         this.batchJobExecutionParamsRepository = batchJobExecutionParamsRepository;
         this.jobUtils = jobUtils;
@@ -75,7 +69,12 @@ public class JobService {
 
     /** The latest job executions of a task, newest first. */
     public List<BatchJobExecution> getLatestTaskJobs(UUID projectId, UUID taskId, int count) {
+        return getTaskJobs(projectId, taskId, count, false);
+    }
+
+    private List<BatchJobExecution> getTaskJobs(UUID projectId, UUID taskId, int count, boolean activeOnly) {
         BatchExecutionCriteria criteria = BatchExecutionCriteria.builder()
+                .activeOnly(activeOnly)
                 .matchAllParams(List.of(
                         BatchExecutionParamCriteria.builder()
                                 .paramName(JobExecutionParamConstants.TASK_ID)
@@ -90,10 +89,9 @@ public class JobService {
                 PageRequest.of(0, count, Sort.by(Sort.Direction.DESC, "jobExecutionId"))).getContent();
     }
 
-    /** Whether the task's latest job execution is still starting, running or stopping. */
+    /** A task remains active while waiting for a replacement execution. */
     public boolean isTaskRunning(UUID projectId, UUID taskId) {
-        return getLatestTaskJobs(projectId, taskId, 1).stream()
-                .anyMatch(execution -> Set.of("STARTING", "STARTED", "STOPPING").contains(execution.getStatus()));
+        return !getTaskJobs(projectId, taskId, 1, true).isEmpty();
     }
 
     /**
@@ -110,6 +108,20 @@ public class JobService {
         if (paramValue == null || !expectedProjectId.toString().equals(paramValue)) {
             throw new GendoxException("JOB_PROJECT_MISMATCH",
                     "Job execution does not belong to the specified project", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    /**
+     * Asks a run to stop, on whichever server it is: chunk-based jobs stop after the current chunk, deep thinking at its
+     * next cancellation check. JobOperator.stop() is not used because it marks the run ended (STOPPED) at once, while
+     * its current chunk is still working, and then nobody sees the request.
+     */
+    public void stopJob(Long jobExecutionId) throws NoSuchJobExecutionException, JobExecutionNotRunningException {
+        if (batchJobExecutionRepository.requestStop(jobExecutionId, false) == 0) {
+            if (!batchJobExecutionRepository.existsById(jobExecutionId)) {
+                throw new NoSuchJobExecutionException("No job execution with id " + jobExecutionId);
+            }
+            throw new JobExecutionNotRunningException("Job execution " + jobExecutionId + " is not running");
         }
     }
 

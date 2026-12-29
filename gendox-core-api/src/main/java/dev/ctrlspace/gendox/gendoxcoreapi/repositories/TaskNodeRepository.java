@@ -54,26 +54,6 @@ public interface TaskNodeRepository extends JpaRepository<TaskNode, UUID>, Query
 
 
 
-    @Query("""
-                select docNode, quesNode
-                from TaskNode docNode, TaskNode quesNode
-                where docNode.taskId = :taskId
-                  and quesNode.taskId = :taskId
-                  and docNode.nodeType.id = :documentNodeTypeId
-                  and quesNode.nodeType.id = :questionNodeTypeId
-                  and (:documentNodeIds is null or docNode.id in :documentNodeIds)
-                  and (:questionNodeIds is null or quesNode.id in :questionNodeIds)
-                order by docNode.createdAt asc, quesNode.createdAt asc
-            """)
-    List<Object[]> findDocumentQuestionPairsByCriteria(
-            @Param("taskId") UUID taskId,
-            @Param("documentNodeTypeId") Long documentNodeTypeId,
-            @Param("questionNodeTypeId") Long questionNodeTypeId,
-            @Param("documentNodeIds") List<UUID> documentNodeIds,
-            @Param("questionNodeIds") List<UUID> questionNodeIds,
-            Pageable pageable);
-
-
     @Query(value = """
             SELECT COUNT(*)
             FROM gendox_core.task_nodes docs

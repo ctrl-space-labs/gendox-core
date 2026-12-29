@@ -1,22 +1,31 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.training.steps;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.converters.DocumentSectionCriteriaJobParamsConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
-import dev.ctrlspace.gendox.gendoxcoreapi.repositories.ProjectAgentRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.DocumentInstanceSectionCriteria;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.EmbeddingGroupRepository.SectionHash;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.TemplateRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.services.DocumentSectionService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.EmbeddingService;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.ProjectAgentService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CryptographyUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.DocumentUtils;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -26,7 +35,6 @@ import static org.mockito.Mockito.when;
 class DocumentInstanceSectionProcessorTest {
 
     @Test
-    @Disabled("Ticket: a section the model could not embed is skipped silently and the next run starts after it. Fixing it needs a decision on retries.")
     void aSectionTheModelCouldNotEmbedIsNotTreatedAsAlreadyEmbedded() throws Exception {
         // null would mean "already embedded": the run would end COMPLETED, its window would move on,
         // and the section would stay unsearchable with nothing to show for it
@@ -39,6 +47,7 @@ class DocumentInstanceSectionProcessorTest {
         ProjectAgent agent = new ProjectAgent();
         agent.setSectionTemplateId(UUID.randomUUID());
         agent.setSemanticSearchModel(new AiModel());
+        agent.getSemanticSearchModel().setId(UUID.randomUUID());
         Template template = new Template();
         template.setText("{{sectionText}}");
         when(projectAgentService.getAgentByDocumentId(any())).thenReturn(agent);
@@ -56,9 +65,29 @@ class DocumentInstanceSectionProcessorTest {
         section.setDocumentInstance(document);
         section.setSectionValue("The method of least squares.");
 
-        DocumentInstanceSectionProcessor processor = new DocumentInstanceSectionProcessor(embeddingService,
-                mock(ProjectAgentRepository.class), templateRepository, cryptographyUtils, documentUtils, projectAgentService);
+        DocumentSectionService sections = mock(DocumentSectionService.class);
+        var other = new DocumentInstanceSection();
+        other.setId(UUID.randomUUID());
+        other.setDocumentInstance(document);
+        other.setSectionValue("Another section.");
+        when(sections.getAllSections(any(), any())).thenReturn(new PageImpl<>(List.of(section, other)));
+        var reader = new DocumentInstanceSectionReader(sections, new DocumentSectionCriteriaJobParamsConverter(),
+                embeddingService, projectAgentService, templateRepository);
+        ReflectionTestUtils.setField(reader, "criteria", DocumentInstanceSectionCriteria.builder().build());
+        ReflectionTestUtils.setField(reader, "sort", Sort.by("id"));
+        ReflectionTestUtils.setField(reader, "skipKnownEmbeddings", true);
+        var ids = List.of(section.getId(), other.getId());
+        when(embeddingService.getSectionHashes(ids)).thenReturn(List.of(
+                new SectionHash(section.getId(), agent.getSemanticSearchModel().getId(), "hash"),
+                new SectionHash(other.getId(), UUID.randomUUID(), "hash")));
 
-        assertThrows(Exception.class, () -> processor.process(section));
+        var inputs = reader.getPageFromRepository(PageRequest.of(0, 10)).getContent();
+        var processor = new DocumentInstanceSectionProcessor(embeddingService, cryptographyUtils, documentUtils);
+        assertNull(processor.process(inputs.getFirst()));
+        // The text is identical, but the second embedding belongs to an old model.
+        assertThrows(GendoxException.class, () -> processor.process(inputs.getLast()));
+        verify(projectAgentService).getAgentByDocumentId(document.getId());
+        verify(templateRepository).findByIdIs(agent.getSectionTemplateId());
+        verify(embeddingService).getSectionHashes(ids);
     }
 }

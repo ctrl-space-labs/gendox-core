@@ -30,15 +30,14 @@ public interface EmbeddingGroupRepository extends JpaRepository<EmbeddingGroup, 
 
     List<EmbeddingGroup> findBySectionId(UUID sectionId);
 
-    @Query("SELECT eg " +
-            "FROM EmbeddingGroup eg " +
-            "WHERE ((eg.sectionId is not null and eg.sectionId = :sectionId) " +
-            "   OR (eg.messageId is not null and eg.messageId = :messageId)) " +
-            "AND eg.semanticSearchModelId = :semanticSearchModelId")
-    Optional<EmbeddingGroup> findBySectionIdOrMessageIdAndSemanticSearchModel(
-            @Param("sectionId") UUID sectionId,
-            @Param("messageId") UUID messageId,
-            @Param("semanticSearchModelId") UUID semanticSearchModelId);
+    record SectionHash(UUID sectionId, UUID modelId, String hash) {}
+
+    @Query("""
+            select eg.sectionId, eg.semanticSearchModelId, eg.embeddingSha256Hash
+            from EmbeddingGroup eg
+            where eg.sectionId in :sectionIds and eg.embeddingSha256Hash is not null
+            """)
+    List<SectionHash> findSectionHashes(List<UUID> sectionIds);
 
     @Query("SELECT eg FROM EmbeddingGroup eg WHERE eg.sectionId IN :sectionIds")
     List<EmbeddingGroup> findAllBySectionIdIn(@Param("sectionIds") List<UUID> sectionIds);

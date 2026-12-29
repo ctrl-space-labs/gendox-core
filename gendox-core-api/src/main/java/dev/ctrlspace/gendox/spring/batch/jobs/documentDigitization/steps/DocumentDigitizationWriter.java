@@ -14,7 +14,6 @@ import org.springframework.batch.infrastructure.item.ItemWriter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -70,21 +69,8 @@ public class DocumentDigitizationWriter implements ItemWriter<TaskAnswerBatchDTO
 
         if (allNewAnswers.isEmpty()) return;
 
-        List<AnswerCreationDTO> validAnswersToSave = new ArrayList<>();
-
-        for (AnswerCreationDTO dto : allNewAnswers) {
-            UUID docId = dto.getDocumentNode().getId();
-
-            // check if document node exists
-            if (!taskNodeRepository.existsById(docId)) {
-                logger.error("❌ CRITICAL ERROR: Document Node {} is MISSING from DB! Skipping save for its answers.", docId);
-                continue;
-            }
-            validAnswersToSave.add(dto);
-        }
-
-        if (!validAnswersToSave.isEmpty()) {
-            taskEdgeService.createAnswerNodesAndEdges(validAnswersToSave);
-        }
+        // createAnswerNodesAndEdges uses a reference to the document. A missing parent rolls back
+        // this chunk, including its deletions, instead of skipping the replacement after deleting.
+        taskEdgeService.createAnswerNodesAndEdges(allNewAnswers);
     }
 }

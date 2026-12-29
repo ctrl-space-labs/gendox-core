@@ -1,5 +1,8 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.splitter.steps;
 
+import com.amazonaws.AmazonClientException;
+import com.amazonaws.services.s3.AmazonS3;
+import com.amazonaws.services.s3.model.GetObjectMetadataRequest;
 import com.knuddels.jtokkit.api.Encoding;
 import com.knuddels.jtokkit.api.EncodingRegistry;
 import com.knuddels.jtokkit.api.ModelType;
@@ -10,7 +13,6 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.OrganizationWebSite;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.ProjectAgent;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CryptographyUtils;
-import dev.ctrlspace.gendox.gendoxcoreapi.utils.templates.ServiceSelector;
 import dev.ctrlspace.gendox.integrations.gendox.api.model.dto.ContentDTO;
 import dev.ctrlspace.gendox.integrations.gendox.api.services.GendoxAPIIntegrationService;
 import dev.ctrlspace.gendox.spring.batch.utils.JobExecutionParamConstants;
@@ -26,8 +28,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-
 import java.nio.file.Path;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,28 +42,24 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
     Logger logger = LoggerFactory.getLogger(DocumentSplitterProcessor.class);
     @Value("#{jobParameters['skipUnchangedDocs']}")
     protected Boolean skipUnchangedDocs;
-    @Value("#{jobParameters['projectId']}")
-    private String projectIdParam;
+    private ProjectAgent projectAgent;
     @PersistenceContext
     private EntityManager entityManager;
 
-    private ServiceSelector serviceSelector;
+    private final AmazonS3 s3;
     private ProjectAgentService projectAgentService;
-    private ProjectService projectService;
     private DocumentDigitizationService documentDigitizationService;
     private DownloadService downloadService;
     private GendoxAPIIntegrationService gendoxAPIIntegrationService;
     private CryptographyUtils cryptographyUtils;
     private ApiKeyService apiKeyService;
     private OrganizationWebSiteService organizationWebSiteService;
-    private EncodingRegistry encodingRegistry;
 
     private Encoding enc;
 
     @Autowired
-    public DocumentSplitterProcessor(ServiceSelector serviceSelector,
-                                     ProjectAgentService projectAgentService,
-                                     ProjectService projectService,
+    public DocumentSplitterProcessor(ProjectAgentService projectAgentService,
+                                     AmazonS3 s3,
                                      DocumentDigitizationService documentDigitizationService,
                                      DownloadService downloadService,
                                      GendoxAPIIntegrationService gendoxAPIIntegrationService,
@@ -69,21 +68,27 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
                                      OrganizationWebSiteService organizationWebSiteService,
                                      EncodingRegistry encodingRegistry,
                                      SplitFileService splitFileService) {
-        this.serviceSelector = serviceSelector;
+        this.s3 = s3;
         this.projectAgentService = projectAgentService;
-        this.projectService = projectService;
         this.documentDigitizationService = documentDigitizationService;
         this.downloadService = downloadService;
         this.gendoxAPIIntegrationService = gendoxAPIIntegrationService;
         this.cryptographyUtils = cryptographyUtils;
         this.apiKeyService = apiKeyService;
         this.organizationWebSiteService = organizationWebSiteService;
-        this.encodingRegistry = encodingRegistry;
 
         this.enc = encodingRegistry.getEncodingForModel(ModelType.GPT_4O);
         this.splitFileService = splitFileService;
     }
 
+
+    // A project run uses the same settings for every document. Integration runs span projects.
+    @Value("#{jobParameters['projectId']}")
+    void setProjectId(String projectId) {
+        if (projectId != null && !JobExecutionParamConstants.ALL_PROJECTS.equals(projectId)) {
+            projectAgent = projectAgentService.getAgentByProjectId(UUID.fromString(projectId));
+        }
+    }
 
     @Override
     public DocumentSectionDTO process(DocumentInstance instance) throws Exception {
@@ -92,15 +97,15 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
         Path file = null;
 
         try {
-            // TODO DocumentSectionService#splitDocumentAndCreateSections also is splitting the document,
-            //   merge those methods somehow. The challenge is that this job is performant for 1000s of documents,
-            //   by separating the splitting and the writing. While the service method is performant for single documents
-
-            // A stored document is read from one local copy, downloaded fresh under a name of its own,
-            // since downloadToTemp reuses any file already there with the same name
             boolean apiIntegration = isApiIntegration(instance);
-            boolean digitize = !apiIntegration && isAutoDigitized(instance);
+            ProjectAgent agent = projectAgent != null ? projectAgent : projectAgentService.getAgentByDocumentId(instance.getId());
+            boolean digitize = !apiIntegration && agent != null && Boolean.TRUE.equals(agent.getAutoDigitization());
             if (!apiIntegration) {
+                if (Boolean.TRUE.equals(skipUnchangedDocs) && instance.getDocumentSha256Hash() != null
+                        && (digitize || downloadService.isTextFile(downloadService.getFileExtension(instance.getRemoteUrl())))
+                        && matchesS3Checksum(instance)) {
+                    return null;
+                }
                 file = downloadService.downloadToTemp(instance.getRemoteUrl(), tempFilePrefix);
             }
 
@@ -113,7 +118,7 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
             }
 
             // Step 1: Fetch content
-            String fileContent = fetchContent(instance, digitize, file);
+            String fileContent = fetchContent(instance, digitize ? agent : null, file);
 
             // Step 2: Skip unchanged documents if applicable
             if (!hasDocumentChanged(instance, fileContent, fileHash)) {
@@ -129,13 +134,17 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
             instance.setTotalTokens((long)totalTokens);
 
             // Step 3: Split content into sections
-            List<String> contentSections = splitFileService.splitDocument(instance, fileContent);
+            List<String> contentSections = splitFileService.splitContent(agent, fileContent);
 
             return new DocumentSectionDTO(instance, contentSections, true);
 
-        } catch (Exception e) {
-            logger.warn("Error processing document {}: {}", instance.getId(), e.getMessage());
-            return null; // Skip processing on errors
+        } catch (GendoxException e) {
+            // Some uploads have no text representation without auto-digitization.
+            if ("ERROR_IMAGE_FILE_TYPE".equals(e.getErrorCode()) || "ERROR_UNSUPPORTED_FILE_TYPE".equals(e.getErrorCode())) {
+                logger.warn("Skipping unsupported document {}: {}", instance.getId(), e.getMessage());
+                return null;
+            }
+            throw e;
         } finally {
             if (file != null) {
                 // the download and the files made from it, such as a DOCX's PDF
@@ -145,10 +154,10 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
     }
 
     /**
-     * @param digitize whether the content comes from the LLM, page by page
+     * @param digitizingAgent the agent for page-by-page digitization, if enabled
      * @param file     the local copy of a stored document; null for API integration content
      */
-    private String fetchContent(DocumentInstance instance, boolean digitize, @Nullable Path file) throws GendoxException, Exception {
+    private String fetchContent(DocumentInstance instance, @Nullable ProjectAgent digitizingAgent, @Nullable Path file) throws GendoxException, Exception {
         if (isApiIntegration(instance)) {
             UUID organizationId = instance.getOrganizationId();
             String domain = instance.getRemoteUrl();
@@ -170,10 +179,10 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
         }
 
         // Pass it from LLM if the AutoDigitization is enabled for the project, basically the same code as the Digitization Task
-        if (digitize) {
+        if (digitizingAgent != null) {
             return documentDigitizationService.digitizeDocumentToText(
                     instance,
-                    agentOf(instance).getProject(),
+                    digitizingAgent.getProject(),
                     DocumentDigitizationService.DEFAULT_DIGITIZATION_PROMPT,
                     file);
         }
@@ -185,17 +194,27 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
         return "API_INTEGRATION_FILE".equals(instance.getFileType().getName());
     }
 
-    private boolean isAutoDigitized(DocumentInstance instance) {
-        ProjectAgent agent = agentOf(instance);
-        return agent != null && Boolean.TRUE.equals(agent.getAutoDigitization());
-    }
-
-    private @Nullable ProjectAgent agentOf(DocumentInstance instance) {
-        // a run for all agents (integrations) has no agent of its own: use the document's
-        if (projectIdParam == null || JobExecutionParamConstants.ALL_PROJECTS.equals(projectIdParam)) {
-            return projectAgentService.getAgentByDocumentId(instance.getId());
+    /** Only compare byte hashes. A PDF parsed as text is hashed after extraction, and an ETag is not SHA-256. */
+    private boolean matchesS3Checksum(DocumentInstance instance) {
+        String url = instance.getRemoteUrl();
+        if (!url.startsWith("s3://") || url.contains("?") || url.contains("#") || url.contains("%")) {
+            return false;
         }
-        return projectAgentService.getAgentByProjectId(UUID.fromString(projectIdParam));
+        int slash = url.indexOf('/', 5);
+        if (slash < 0) {
+            return false;
+        }
+        var request = new GetObjectMetadataRequest(url.substring(5, slash), url.substring(slash + 1));
+        request.putCustomRequestHeader("x-amz-checksum-mode", "ENABLED");
+        try {
+            Object value = s3.getObjectMetadata(request).getRawMetadataValue("x-amz-checksum-sha256");
+            // Multipart checksums have a part-count suffix and cannot match the digest of the complete file.
+            return value instanceof String hash && hash.length() == 44
+                    && HexFormat.of().formatHex(Base64.getDecoder().decode(hash)).equals(instance.getDocumentSha256Hash());
+        } catch (AmazonClientException | IllegalArgumentException e) {
+            logger.debug("Checksum unavailable for document {}, verifying downloaded bytes", instance.getId(), e);
+            return false;
+        }
     }
 
     /**

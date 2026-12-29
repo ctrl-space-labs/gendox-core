@@ -53,7 +53,6 @@ public class EmbeddingService {
     private AiModelEmbeddingConverter aiModelEmbeddingConverter;
     private DocumentSectionService documentSectionService;
     private AiModelUtils aiModelUtils;
-    private ProjectService projectService;
     private ProvenAiService provenAiService;
     private SearchResultConverter searchResultConverter;
     private DocumentInstanceSectionWithDocumentConverter documentInstanceSectionWithDocumentConverter;
@@ -82,7 +81,6 @@ public class EmbeddingService {
             DocumentSectionService documentSectionService,
             AiModelEmbeddingConverter aiModelEmbeddingConverter,
             AiModelUtils aiModelUtils,
-            ProjectService projectService,
             ProjectAgentService projectAgentService,
             ProvenAiService provenAiService,
             DocumentInstanceSectionWithDocumentConverter documentInstanceSectionWithDocumentConverter,
@@ -100,7 +98,6 @@ public class EmbeddingService {
         this.typeService = typeService;
         this.documentSectionService = documentSectionService;
         this.aiModelUtils = aiModelUtils;
-        this.projectService = projectService;
         this.aiModelEmbeddingConverter = aiModelEmbeddingConverter;
         this.provenAiService = provenAiService;
         this.documentInstanceSectionWithDocumentConverter = documentInstanceSectionWithDocumentConverter;
@@ -128,60 +125,69 @@ public class EmbeddingService {
 
     }
 
-    /**
-     * It creates or update the embedding and the embedding group
-     * Logs to audit logs
-     *
-     * @param embeddingResponse the actual embedding
-     * @param projectId         the project/Agent that is involved
-     * @return
-     * @throws GendoxException
-     */
-
-    public Embedding upsertEmbeddingForText(EmbeddingResponse embeddingResponse, UUID projectId, @Nullable UUID messageId, @Nullable UUID sectionId, UUID semanticSearchModelId, UUID organizationId, String sectionSha256Hash) throws GendoxException {
-
-        // TODO investigate merging Embedding and EmbeddingGroup to one table
-
-        Embedding embedding = null;
-        Optional<EmbeddingGroup> optionalEmbeddingGroup = embeddingGroupRepository.findBySectionIdOrMessageId(sectionId, messageId);
-
-        if (optionalEmbeddingGroup.isPresent()) {
-
-            EmbeddingGroup embeddingGroup = optionalEmbeddingGroup.get();
-            embedding = embeddingRepository.findById(embeddingGroup.getEmbeddingId()).get();
-
-            embedding.setEmbeddingVector(embeddingResponse.getData().get(0).getEmbedding());
-            // the vector may come from a different model than the one it replaces (the agent's model changed)
-            embedding.setSemanticSearchModelId(semanticSearchModelId);
-
-
-            embeddingGroup.setEmbeddingId(embedding.getId());
-            embeddingGroup.setSemanticSearchModelId(semanticSearchModelId);
-            embeddingGroup.setTokenCount((double) embeddingResponse.getUsage().getTotalTokens());
-            embeddingGroup.setGroupingStrategyType(typeService.getGroupingTypeByName("SIMPLE_SECTION").getId());
-            embeddingGroup.setEmbeddingSha256Hash(sectionSha256Hash);
-
-
-            embeddingRepository.save(embedding);
-            embeddingGroupRepository.save(embeddingGroup);
-        } else {
-            embedding = aiModelEmbeddingConverter.toEntity(embeddingResponse);
-            embedding.setSemanticSearchModelId(semanticSearchModelId);
-            embedding.setProjectId(projectId);
-            embedding.setOrganizationId(organizationId);
-            embedding.setSectionId(sectionId);
-            embedding.setMessageId(messageId);
-
-            embedding = createEmbedding(embedding);
-
-
-            EmbeddingGroup group = createEmbeddingGroup(embedding.getId(), Double.valueOf(embeddingResponse.getUsage().getTotalTokens()), messageId, sectionId, projectId, sectionSha256Hash);
-
+    /** Batch writers have no need for the old vector, or for a managed copy of the new one. */
+    @Transactional(rollbackOn = GendoxException.class)
+    public void saveSectionEmbedding(EmbeddingResponse response, UUID projectId, UUID sectionId, UUID modelId,
+                                     UUID organizationId, String hash) throws GendoxException {
+        var existing = embeddingGroupRepository.findBySectionIdOrMessageId(sectionId, null);
+        if (existing.isEmpty()) {
+            insertEmbedding(response, projectId, null, sectionId, modelId, organizationId, hash);
+            return;
         }
 
+        EmbeddingGroup group = existing.get();
+        saveGroup(group, response, modelId, hash);
+        embeddingGroupRepository.flush(); // Apply the same audit user to both rows.
+        String vector = response.getData().get(0).getEmbedding().toString();
+        if (embeddingRepository.updateSectionVector(group.getEmbeddingId(), sectionId, projectId, organizationId,
+                vector, modelId, group.getUpdatedBy()) != 1) {
+            throw new IllegalStateException("Missing embedding for section " + sectionId);
+        }
+    }
+
+    public Embedding upsertEmbeddingForText(EmbeddingResponse response, UUID projectId, @Nullable UUID messageId,
+                                            @Nullable UUID sectionId, UUID modelId, UUID organizationId,
+                                            String hash) throws GendoxException {
+        var existing = embeddingGroupRepository.findBySectionIdOrMessageId(sectionId, messageId);
+        if (existing.isEmpty()) {
+            return insertEmbedding(response, projectId, messageId, sectionId, modelId, organizationId, hash);
+        }
+
+        EmbeddingGroup group = existing.get();
+        Embedding embedding = embeddingRepository.findById(group.getEmbeddingId()).orElseThrow();
+        embedding.setEmbeddingVector(response.getData().get(0).getEmbedding());
+        embedding.setSemanticSearchModelId(modelId);
+        embeddingRepository.save(embedding);
+        saveGroup(group, response, modelId, hash);
         return embedding;
     }
 
+    private Embedding insertEmbedding(EmbeddingResponse response, UUID projectId, UUID messageId, UUID sectionId,
+                                      UUID modelId, UUID organizationId, String hash) throws GendoxException {
+        Embedding embedding = aiModelEmbeddingConverter.toEntity(response);
+        embedding.setSemanticSearchModelId(modelId);
+        embedding.setProjectId(projectId);
+        embedding.setOrganizationId(organizationId);
+        embedding.setSectionId(sectionId);
+        embedding.setMessageId(messageId);
+        embedding = createEmbedding(embedding);
+
+        EmbeddingGroup group = new EmbeddingGroup();
+        group.setId(UUID.randomUUID());
+        group.setEmbeddingId(embedding.getId());
+        group.setSectionId(sectionId);
+        group.setMessageId(messageId);
+        saveGroup(group, response, modelId, hash);
+        return embedding;
+    }
+
+    private void saveGroup(EmbeddingGroup group, EmbeddingResponse response, UUID modelId, String hash) throws GendoxException {
+        group.setSemanticSearchModelId(modelId);
+        group.setTokenCount((double) response.getUsage().getTotalTokens());
+        group.setGroupingStrategyType(typeService.getGroupingTypeByName("SIMPLE_SECTION").getId());
+        group.setEmbeddingSha256Hash(hash);
+        embeddingGroupRepository.save(group);
+    }
 
     public EmbeddingResponse getEmbeddingForMessage(ProjectAgent agent, String value, AiModel aiModel) throws GendoxException {
         return this.getEmbeddingForMessage(agent, Arrays.asList(value), aiModel);
@@ -255,28 +261,6 @@ public class EmbeddingService {
             }
         }
         return rawKey;
-    }
-
-
-    public EmbeddingGroup createEmbeddingGroup(UUID embeddingId, Double tokenCount, UUID message_id, UUID sectionId, UUID projectId, String sectionSha256Hash) throws GendoxException {
-        EmbeddingGroup embeddingGroup = new EmbeddingGroup();
-
-        embeddingGroup.setId(UUID.randomUUID());
-        embeddingGroup.setEmbeddingId(embeddingId);
-        embeddingGroup.setTokenCount(tokenCount);
-        embeddingGroup.setSectionId(sectionId);
-
-        embeddingGroup.setGroupingStrategyType(typeService.getGroupingTypeByName("SIMPLE_SECTION").getId());
-        Project project = projectService.getProjectById(projectId);
-
-        embeddingGroup.setSemanticSearchModelId(project.getProjectAgent().getSemanticSearchModel().getId());
-        embeddingGroup.setMessageId(message_id);
-        embeddingGroup.setEmbeddingSha256Hash(sectionSha256Hash);
-
-
-        embeddingGroup = embeddingGroupRepository.save(embeddingGroup);
-
-        return embeddingGroup;
     }
 
 
@@ -457,8 +441,8 @@ public class EmbeddingService {
 
     }
 
-    public EmbeddingGroup findBySectionOrMessage(UUID sectionId, UUID messageId, UUID semanticSearchModelId) {
-        return embeddingGroupRepository.findBySectionIdOrMessageIdAndSemanticSearchModel(sectionId, messageId, semanticSearchModelId).orElse(null);
+    public List<EmbeddingGroupRepository.SectionHash> getSectionHashes(List<UUID> sectionIds) {
+        return embeddingGroupRepository.findSectionHashes(sectionIds);
     }
 }
 

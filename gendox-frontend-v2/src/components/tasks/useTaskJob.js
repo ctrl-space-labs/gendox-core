@@ -4,7 +4,8 @@ import taskService from 'src/gendox-sdk/taskService'
 import { getErrorMessage } from 'src/utils/errorHandler'
 import { getToken } from 'src/components/agent/useAgent'
 
-const RUNNING = ['STARTING', 'STARTED', 'STOPPING']
+import { followedJob, jobQuery } from './taskJob'
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 // often at first, then less: a long run can take hours
 const intervalAfter = ms => (ms < 60000 ? 2000 : ms < 600000 ? 5000 : 10000)
@@ -21,7 +22,7 @@ export const jobParam = (job, name) => {
 }
 
 /**
- * A task's generation job: POST …/tasks/{t}/execute starts one, GET …/jobs?jobExecutionIdsIn polls it,
+ * A task's generation job: POST …/tasks/{t}/execute starts one, GET …/jobs follows its instance,
  * POST …/jobs/{id}/stop stops it. A job already running when the page opens is picked up again.
  *
  * @param onTick - called on every poll while it runs, to show what is ready so far
@@ -37,27 +38,27 @@ const useTaskJob = ({ organizationId, projectId, taskId, onTick, onFinished }) =
     async (id, first) => {
       const run = ++runRef.current
       const startedAt = Date.now()
-      setJob({ id, status: first?.status ?? 'STARTED', job: first })
+      let current = first
+      setJob(followedJob(first) ?? { id, status: 'STARTED' })
       while (runRef.current === run) {
         await sleep(intervalAfter(Date.now() - startedAt))
         if (runRef.current !== run) return
-        let current
         try {
-          const response = await taskService.getJobsByCriteria(organizationId, projectId, { jobExecutionIdsIn: [id] }, getToken())
+          const response = await taskService.getJobsByCriteria(organizationId, projectId, jobQuery(id, current), getToken())
           current = response.data?.content?.[0]
         } catch {
           continue // a missed poll is not the end of the job
         }
         if (runRef.current !== run) return
-        const status = current?.status?.toUpperCase()
-        if (current && RUNNING.includes(status)) {
-          setJob(j => ({ ...j, status, job: current }))
+        const active = followedJob(current)
+        if (active) {
+          setJob(active)
           callbacks.current.onTick?.()
           continue
         }
         runRef.current++
         setJob(null)
-        callbacks.current.onFinished?.(status ?? 'COMPLETED')
+        callbacks.current.onFinished?.(current?.status?.toUpperCase() ?? 'COMPLETED')
 
         return
       }
@@ -68,13 +69,14 @@ const useTaskJob = ({ organizationId, projectId, taskId, onTick, onFinished }) =
   // a job started earlier, by this page or anyone else, keeps showing until it ends
   useEffect(() => {
     if (!organizationId || !projectId || !taskId) return
+    const initialRun = runRef.current
     let cancelled = false
     taskService
       .getJobsByCriteria(
         organizationId,
         projectId,
         {
-          status: 'STARTED',
+          activeOnly: true,
           matchAllParams: [
             { paramName: 'projectId', paramValue: projectId },
             { paramName: 'taskId', paramValue: taskId }
@@ -84,7 +86,7 @@ const useTaskJob = ({ organizationId, projectId, taskId, onTick, onFinished }) =
       )
       .then(response => {
         const running = response.data?.content?.[0]
-        if (!cancelled && running && idOf(running) != null) follow(idOf(running), running)
+        if (!cancelled && runRef.current === initialRun && followedJob(running)) follow(idOf(running), running)
       })
       .catch(() => {})
 
@@ -124,7 +126,7 @@ const useTaskJob = ({ organizationId, projectId, taskId, onTick, onFinished }) =
     }
   }, [job, organizationId, projectId])
 
-  return { job, running: !!job, stopping: job?.status === 'STOPPING', start, stop }
+  return { job, running: !!job, stopping: job?.status === 'STOPPING', resuming: job?.status === 'RESUMING', start, stop }
 }
 
 export default useTaskJob

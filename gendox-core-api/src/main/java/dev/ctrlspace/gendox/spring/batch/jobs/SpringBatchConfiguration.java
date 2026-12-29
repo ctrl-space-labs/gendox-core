@@ -1,6 +1,7 @@
 package dev.ctrlspace.gendox.spring.batch.jobs;
 
 import org.springframework.core.task.TaskDecorator;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.RunningJobs;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.UniqueInstanceDecider;
 import dev.ctrlspace.gendox.spring.batch.jobs.deepThinking.DeepThinkingJobConfig;
 import dev.ctrlspace.gendox.spring.batch.jobs.demojob.DemoJobConfig;
@@ -15,9 +16,11 @@ import dev.ctrlspace.gendox.spring.batch.services.SplitterBatchService;
 import dev.ctrlspace.gendox.spring.batch.services.TrainingBatchService;
 import dev.ctrlspace.gendox.spring.batch.utils.JobExecutionParamConstants;
 import dev.ctrlspace.gendox.spring.batch.utils.JobUtils;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.job.AbstractJob;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.repository.JobRepository;
@@ -74,6 +77,9 @@ public class SpringBatchConfiguration implements ApplicationRunner {
     private List<Job> jobs;
 
     @Autowired
+    private RunningJobs runningJobs;
+
+    @Autowired
     private JobRepository jobRepository;
 
     @Autowired
@@ -98,6 +104,12 @@ public class SpringBatchConfiguration implements ApplicationRunner {
     private Job demoJob;
     @Autowired
     private SplitterBatchService splitterBatchService;
+
+    /** Here and not in each job, so that no job can miss it. */
+    @PostConstruct
+    void followJobsWhileTheyRun() {
+        jobs.forEach(job -> ((AbstractJob) job).registerJobExecutionListener(runningJobs));
+    }
 
     @Bean
     public TaskExecutor asyncDigitizationLlmCompletionsExecutor(TaskDecorator taskDecorator) {

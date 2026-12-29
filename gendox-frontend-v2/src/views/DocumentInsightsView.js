@@ -635,7 +635,7 @@ const DocumentInsightsView = () => {
                 <div className='run'>
                   <LoaderCircle className='lucide turning' />
                   <b style={{ fontWeight: 500 }} className='hide-l'>
-                    {job.stopping ? 'Stopping…' : 'Generating answers'}
+                    {job.resuming ? 'Resuming…' : job.stopping ? 'Stopping…' : 'Generating answers'}
                   </b>
                   {progress && progress.all > 0 && !target?.regen ? (
                     <>
@@ -649,7 +649,7 @@ const DocumentInsightsView = () => {
                   ) : (
                     <span className='sp' />
                   )}
-                  <button className='btn s' onClick={job.stop} disabled={job.stopping}>
+                  <button className='btn s' onClick={job.stop} disabled={job.stopping || job.resuming}>
                     <Square className='lucide' />
                     Stop
                   </button>

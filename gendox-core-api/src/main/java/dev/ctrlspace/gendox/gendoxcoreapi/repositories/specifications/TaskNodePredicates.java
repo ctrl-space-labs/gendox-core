@@ -168,16 +168,12 @@ public class TaskNodePredicates {
             return null;
         }
 
-        //  ((node_value ->> 'nodeDocumentId')::uuid)
-        SimpleExpression<UUID> docIdUuid =
-                Expressions.template(
-                        UUID.class,                                        // Java type
-                        "cast(function('jsonb_extract_path_text', {0}, {1}) as uuid)",
-                        qTaskNode.nodeValue,
-                        Expressions.constant("nodeDocumentId")
-                );
+        return nodeDocumentIdText().in(documentNodeIds.stream().map(UUID::toString).toList());
+    }
 
-        return docIdUuid.in(documentNodeIds);
+    /** Match idx_nodes_answer_lookup without casting the indexed text expression to UUID. */
+    public static StringExpression nodeDocumentIdText() {
+        return Expressions.stringTemplate("function('jsonb_extract_path_text', {0}, 'nodeDocumentId')", qTaskNode.nodeValue);
     }
 
     private static Predicate nodeValueNodeAnswerIds(List<UUID> answerNodeIds) {

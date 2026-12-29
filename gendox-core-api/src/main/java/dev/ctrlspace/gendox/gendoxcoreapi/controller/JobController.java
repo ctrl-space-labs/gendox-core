@@ -22,7 +22,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
-import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.launch.NoSuchJobExecutionException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -44,7 +43,6 @@ import java.util.concurrent.CompletableFuture;
 public class JobController {
 
     private final JobUtils jobUtils;
-    private final JobOperator jobOperator;
     private final DeepThinkingStepService deepThinkingStepService;
     Logger logger = LoggerFactory.getLogger(JobController.class);
 
@@ -57,13 +55,11 @@ public class JobController {
                          SecurityUtils securityUtils,
                          TaskService taskService,
                          JobUtils jobUtils,
-                         JobOperator jobOperator,
                          DeepThinkingStepService deepThinkingStepService) {
         this.jobService = jobService;
         this.securityUtils = securityUtils;
         this.taskService = taskService;
         this.jobUtils = jobUtils;
-        this.jobOperator = jobOperator;
         this.deepThinkingStepService = deepThinkingStepService;
     }
 
@@ -172,7 +168,7 @@ public class JobController {
         jobService.assertJobExecutionBelongsToProject(jobExecutionId, projectId);
 
         try {
-            jobOperator.stop(jobExecutionId);
+            jobService.stopJob(jobExecutionId);
             logger.info("Stop requested for job execution {}", jobExecutionId);
         } catch (NoSuchJobExecutionException e) {
             throw new GendoxException("JOB_EXECUTION_NOT_FOUND",

@@ -41,6 +41,10 @@ public class BatchJobExecution {
     @Column(name = "last_updated", nullable = true)
     private Instant lastUpdated;
 
+    public boolean isResumeRequested() {
+        return "INTERRUPTED".equals(exitCode);
+    }
+
     @OneToMany(mappedBy = "batchJobExecution")
     private List<BatchJobExecutionParams> batchJobExecutionParams;
 

@@ -1,14 +1,43 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
 import dev.ctrlspace.gendox.gendoxcoreapi.model.AiModel;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.DocumentInstance;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.Project;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.ProjectAgent;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Task;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.PageText;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.*;
 
 class DocumentDigitizationServiceTest {
+
+    @Test
+    void autoDigitizationCanOnlyFallBackToUsableText() throws Exception {
+        DownloadService downloads = mock(DownloadService.class);
+        MessageService messages = mock(MessageService.class);
+        when(messages.createThreadForMessage(any(), any(), any())).thenThrow(new IllegalStateException("unavailable"));
+        var service = new DocumentDigitizationService(downloads, messages, null, null, null, Runnable::run);
+        Project project = new Project();
+        ProjectAgent agent = new ProjectAgent();
+        agent.setUserId(UUID.randomUUID());
+        agent.setCompletionModel(new AiModel());
+        project.setProjectAgent(agent);
+        DocumentInstance document = new DocumentInstance();
+        document.setRemoteUrl("test.txt");
+        when(downloads.readDocumentPages("test.txt", null)).thenReturn(List.of("original"), List.of("  "));
+
+        assertEquals("original", service.digitizeDocumentToText(document, project, "extract", null));
+        assertThrows(CompletionException.class, () -> service.digitizeDocumentToText(document, project, "extract", null));
+    }
 
     @Test
     void shouldUsePrintedPage_nullTask_defaultsToTrue() {

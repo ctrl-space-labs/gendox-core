@@ -1,8 +1,5 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.documentInsights.steps;
 
-import tools.jackson.databind.json.JsonMapper;
-
-import tools.jackson.databind.ObjectMapper;
 import com.knuddels.jtokkit.Encodings;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.decision.DecisionAnswer;
 import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.decision.DecisionRequest;
@@ -37,22 +34,29 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.step.StepExecution;
 import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -131,8 +135,8 @@ class DocumentInsightsProcessorDecisionGroupingTest {
         when(taskService.getTaskById(taskId)).thenReturn(task);
         when(projectService.getProjectById(projectId)).thenReturn(project);
         when(typeService.getTaskNodeTypeByName(TaskNodeTypeConstants.ANSWER)).thenReturn(answerType);
-        when(taskNodeService.findAnswerNodeByDocumentAndQuestionOptional(eq(taskId), eq(documentNodeId), any()))
-                .thenReturn(Optional.empty());
+        when(taskNodeService.findAnswerNodesBatch(eq(taskId), eq(List.of(documentNodeId)), any(), any()))
+                .thenReturn(new PageImpl<>(List.of()));
         when(documentSectionService.getFullNumberedDocumentText(any()))
                 .thenAnswer(invocation -> "Text for " + invocation.getArgument(0));
 
@@ -166,6 +170,32 @@ class DocumentInsightsProcessorDecisionGroupingTest {
                         .map(answer -> answer.getNewAnswer().getNodeValue().getNodeQuestionId())
                         .collect(Collectors.toSet()));
         assertTrue(submittedRequests.stream().allMatch(request -> request.getState() instanceof Map));
+    }
+
+    @Test
+    void aFailedDecisionMustKeepItsOldAnswer() throws Exception {
+        UUID taskId = UUID.randomUUID();
+        TaskNode doc = new TaskNode();
+        doc.setTaskId(taskId);
+        doc.setId(UUID.randomUUID());
+        doc.setDocumentId(UUID.randomUUID());
+        TaskNode question = decisionQuestion(taskId, List.of());
+        TaskNode old = new TaskNode();
+        old.setCreatedAt(Instant.EPOCH);
+        old.setNodeValue(TaskNodeValueDTO.builder().nodeQuestionId(question.getId()).build());
+        ReflectionTestUtils.setField(processor, "reGenerateExistingAnswers", true);
+        ReflectionTestUtils.setField(processor, "now", Instant.now());
+        when(taskNodeService.findAnswerNodesBatch(eq(taskId), eq(List.of(doc.getId())), eq(List.of(question.getId())), any()))
+                .thenReturn(new PageImpl<>(List.of(old)));
+        when(taskService.getTaskById(taskId)).thenReturn(new Task());
+        when(documentSectionService.getFullNumberedDocumentText(any())).thenThrow(new IllegalStateException("no input"));
+        var result = processor.process(TaskDocumentQuestionsDTO.builder().taskId(taskId).documentNode(doc)
+                .questionNodes(new ArrayList<>(List.of(question))).build());
+        assertNull(result);
+        var step = mock(StepExecution.class);
+        when(step.getStatus()).thenReturn(BatchStatus.COMPLETED);
+        processor.afterStep(step);
+        verify(step).setStatus(BatchStatus.FAILED);
     }
 
     private static TaskNode decisionQuestion(UUID taskId, List<UUID> supportingDocumentIds) {

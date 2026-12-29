@@ -5,16 +5,16 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.batch.core.ExitStatus;
-import org.springframework.batch.core.job.parameters.JobParameters;
-import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.core.annotation.BeforeStep;
 import org.springframework.batch.core.configuration.annotation.StepScope;
+import org.springframework.batch.core.job.parameters.JobParameters;
+import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.infrastructure.item.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Sort;
 
 import java.time.Instant;
 import java.util.Iterator;
@@ -33,7 +33,6 @@ public abstract class GendoxJpaPageReader<T> implements ItemStreamReader<T> {
 
     private final Lock lock = new ReentrantLock();
 
-    private JpaRepository<T, ?> repository;
     private Iterator<T> currentPageIterator;
     private Page<T> currentPage;
 
@@ -53,12 +52,9 @@ public abstract class GendoxJpaPageReader<T> implements ItemStreamReader<T> {
         totalItemCounter = -1;
         pageItemCounter = -1;
 
-
         return this.initializeJpaPredicate(stepExecution.getJobParameters());
 
-
     }
-
 
     @Override
     public T read() throws Exception, UnexpectedInputException, ParseException, NonTransientResourceException {
@@ -74,8 +70,8 @@ public abstract class GendoxJpaPageReader<T> implements ItemStreamReader<T> {
 
     @Nullable
     private T readThreadUnsafe() throws GendoxException {
-        //first page or next page
-        if (currentPage == null || !currentPageIterator.hasNext() && currentPage.hasNext()) {
+        // A reader may filter every row of a page. Only the last page ends the step.
+        while (currentPage == null || (!currentPageIterator.hasNext() && currentPage.hasNext())) {
             currentPage = fetchNextPage();
             pageItemCounter = 0;
             currentPageIterator = currentPage.iterator();
@@ -97,7 +93,8 @@ public abstract class GendoxJpaPageReader<T> implements ItemStreamReader<T> {
 
     private Page<T> fetchNextPage() throws GendoxException {
         currentPageIndex++;
-        Pageable pageable = PageRequest.of(currentPageIndex, pageSize);
+        // without an order, the pages overlap as soon as the job writes to the table it reads: some items come twice, others never
+        Pageable pageable = PageRequest.of(currentPageIndex, pageSize, Sort.by("id"));
         return getPageFromRepository(pageable);
     }
 

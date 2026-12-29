@@ -2,14 +2,15 @@ const path = require('path');
 const { test, expect } = require('../../support/workspace');
 const { call, ok, json, projectPath, taskPath, upload, createTask, node } = require('../../support/domain');
 
-const waitForJob = async (api, w, id) => {
+const waitForJob = async (api, w, id, expected = 'COMPLETED') => {
     let job;
     await expect.poll(async () => {
         const jobs = await json(await call(api, w, 'get', `${projectPath(w)}/jobs?jobExecutionIdsIn=${id}`));
         job = jobs.content.find(j => j.jobExecutionId === id);
         return job?.status;
-    }, { timeout: 180_000, intervals: [500, 1000, 2000] }).toMatch(/COMPLETED|FAILED|STOPPED|ABANDONED/);
-    expect(job.status, `Job ${id} finished: ${JSON.stringify(job)}`).toBe('COMPLETED');
+    }, { timeout: 180_000, intervals: [100, 250, 500, 1000] }).toMatch(/COMPLETED|FAILED|STOPPED|ABANDONED/);
+    expect(job.status, `Job ${id} finished: ${JSON.stringify(job)}`).toBe(expected);
+    return job;
 };
 
 test.describe('Scheduled task generation', { tag: '@background' }, () => {
@@ -41,6 +42,42 @@ test.describe('Scheduled task generation', { tag: '@background' }, () => {
         await waitForJob(api, w, id);
         const csv = await ok(await call(api, w, 'get', `${taskPath(w, task.id)}/documents/${document.id}/digitization/export-csv`));
         expect(await csv.text()).toContain('MOCK GEMINI RESPONSE');
+    });
+
+    test('failed digitization preserves the last answer and can be retried after fixing the schema', { tag: '@p1' }, async ({ api, workspace: w }) => {
+        const doc = await upload(api, w, path.resolve(__dirname, '../../fixtures/formats/sample.pdf'), false);
+        const task = await createTask(api, w, 'DOCUMENT_DIGITIZATION');
+        const base = taskPath(w, task.id);
+        const document = await node(api, w, task.id, 'DOCUMENT', { documentMetadata: { documentTitle: doc.title } }, { documentId: doc.id });
+        const generate = async (regenerate, expected) => {
+            const id = await json(await call(api, w, 'post', `${base}/execute`, {
+                documentNodeIds: [document.id], reGenerateExistingAnswers: regenerate,
+            }));
+            return waitForJob(api, w, id, expected);
+        };
+        const setSchema = structure => call(api, w, 'put', `${base}/task-nodes`, {
+            id: document.id, taskId: task.id, documentId: doc.id, nodeType: 'DOCUMENT',
+            nodeValue: { documentMetadata: { documentTitle: doc.title, structure } },
+        }).then(ok);
+        const answers = async () => {
+            const nodes = await json(await call(api, w, 'get', `${base}/task-nodes`));
+            return nodes.content.filter(n => n.nodeType.name === 'ANSWER').map(n => n.id);
+        };
+
+        await generate(false);
+        const original = await answers();
+        expect(original).toHaveLength(1);
+        await generate(false);
+        expect(await answers()).toEqual(original);
+        await setSchema('{broken json');
+        const failed = await generate(true, 'FAILED');
+        expect(failed.resumeRequested).toBe(false);
+        expect(await answers()).toEqual(original);
+        await setSchema('{"type":"object"}');
+        await generate(true);
+        const replaced = await answers();
+        expect(replaced).toHaveLength(1);
+        expect(replaced).not.toEqual(original);
     });
 
     test('invalid job selection is rejected before a background job starts', { tag: '@p1' }, async ({ api, workspace: w }) => {

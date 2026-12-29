@@ -12,10 +12,10 @@ import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.job.builder.FlowBuilder;
 import org.springframework.batch.core.job.builder.JobBuilder;
 import org.springframework.batch.core.job.flow.Flow;
-import org.springframework.batch.core.job.flow.support.SimpleFlow;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -45,6 +45,7 @@ public class SplitterJobConfig {
 
 
     @Bean
+    @Qualifier("autoResume")
     public Job documentSplitterJob(Step documentSplitterStep) {
 
         Flow documentSplitterFlow = new FlowBuilder<Flow>(documentSplitterJobName + "Flow")
@@ -52,22 +53,9 @@ public class SplitterJobConfig {
                 .build();
 
         return new JobBuilder(documentSplitterJobName, jobRepository)
-                .start(uniqueExecutionFlow(documentSplitterFlow))
+                .start(uniqueInstanceDecider.uniqueExecutionFlow(documentSplitterFlow))
                 .end()
                 .build();
-    }
-
-
-    public Flow uniqueExecutionFlow(Flow flow) {
-        FlowBuilder<SimpleFlow> flowBuilder = new FlowBuilder<>("uniqueJobExecutionFlow");
-
-        Flow uniqueExecutionFlow = flowBuilder
-                .start(uniqueInstanceDecider)
-                .on("CONTINUE").to(flow)
-                .from(uniqueInstanceDecider)
-                .on("DUPLICATE_EXECUTION").end("DUPLICATE_EXECUTION")
-                .end();
-        return uniqueExecutionFlow;
     }
 
 

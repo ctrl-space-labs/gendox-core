@@ -81,6 +81,7 @@ services:
     restart: "no"
 
   gendox-core-api:
+    stop_grace_period: 40s
     image: ctrlspacelabs/gendox-core-api:latest
     container_name: gendox-core-api
     volumes:

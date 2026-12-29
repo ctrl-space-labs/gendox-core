@@ -178,9 +178,14 @@ public class DownloadService {
         }
 
 
+        // under its own name only when complete: a download cut short by a shutdown must not be taken for the file
+        Path partialFile = Files.createTempFile(tempDir, prefix, ".part");
         try (InputStream in = resource.getInputStream()) {
             logger.debug("Downloading temp file to: {}", tempFile.toString());
-            Files.copy(in, tempFile, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(in, partialFile, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(partialFile, tempFile, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(partialFile);
         }
 
         logger.debug("Temp file copied to: {} | file size: {}", tempFile.toString(), tempFile.toFile().length());

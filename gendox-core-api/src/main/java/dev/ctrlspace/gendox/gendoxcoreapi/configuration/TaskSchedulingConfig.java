@@ -3,6 +3,8 @@ package dev.ctrlspace.gendox.gendoxcoreapi.configuration;
 import dev.ctrlspace.gendox.gendoxcoreapi.messages.postgres.QueueConsumerService;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.DailyUsageAggregationResultDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.BackendMaintenanceTaskService;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.InterruptedJobsResumer;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.RunningJobs;
 import dev.ctrlspace.gendox.spring.batch.services.SplitterAndTrainingBatchService;
 import net.javacrumbs.shedlock.core.LockProvider;
 import net.javacrumbs.shedlock.provider.jdbctemplate.JdbcTemplateLockProvider;
@@ -15,8 +17,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 import javax.sql.DataSource;
 import java.time.Duration;
@@ -38,7 +42,8 @@ public class TaskSchedulingConfig {
     private static final Duration LOG_HEARTBEAT_INTERVAL = Duration.ofHours(1);
     private Duration fixedDelay;
     private final String documentUploadTopicName;
-
+    private final RunningJobs runningJobs;
+    private final InterruptedJobsResumer interruptedJobsResumer;
 
 
     @Autowired
@@ -46,13 +51,26 @@ public class TaskSchedulingConfig {
                                 @Value("${gendox.maintenance.daily-usage-aggregator.fixed-delay:10s}") Duration fixedDelay,
                                 QueueConsumerService queueConsumerService,
                                 SplitterAndTrainingBatchService splitterAndTrainingBatchService,
-                                @Value("${gendox.topics.document-upload}") String documentUploadTopicName
+                                @Value("${gendox.topics.document-upload}") String documentUploadTopicName,
+                                RunningJobs runningJobs,
+                                InterruptedJobsResumer interruptedJobsResumer
     ) {
         this.backendMaintenanceTaskService = backendMaintenanceTaskService;
         this.fixedDelay = fixedDelay;
         this.queueConsumerService = queueConsumerService;
         this.splitterAndTrainingBatchService = splitterAndTrainingBatchService;
         this.documentUploadTopicName = documentUploadTopicName;
+        this.runningJobs = runningJobs;
+        this.interruptedJobsResumer = interruptedJobsResumer;
+    }
+
+    /**
+     * With virtual threads, Spring Boot's own scheduler runs all fixedDelay tasks on one thread: a task that waits for a
+     * job (autoTrainingJobPoller) would hold back all the others, including the heartbeat of the jobs.
+     */
+    @Bean
+    public ThreadPoolTaskScheduler taskScheduler(ThreadPoolTaskSchedulerBuilder builder) {
+        return builder.build();
     }
 
     @Bean
@@ -87,6 +105,18 @@ public class TaskSchedulingConfig {
         queueConsumerService.pollTopicOnce(documentUploadTopicName,
                 500,
                 splitterAndTrainingBatchService::runSplitterAndTrainingForBatchOfFiles);
+    }
+
+    /** No lock: every server reports its own jobs. */
+    @Scheduled(fixedDelayString = "${gendox.batch-jobs.heartbeat-every}")
+    public void jobsHeartbeat() {
+        runningJobs.heartbeat();
+    }
+
+    @Scheduled(fixedDelayString = "${gendox.batch-jobs.resume-check-every}")
+    @SchedulerLock(name = "InterruptedJobsResumer", lockAtMostFor = "PT5M", lockAtLeastFor = "PT1S")
+    public void resumeInterruptedJobs() {
+        interruptedJobsResumer.resumeInterruptedJobs();
     }
 
 
