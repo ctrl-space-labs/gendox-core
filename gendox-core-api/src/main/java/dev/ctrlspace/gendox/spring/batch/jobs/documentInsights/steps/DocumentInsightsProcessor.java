@@ -120,13 +120,8 @@ public class DocumentInsightsProcessor extends TaskAnswerProcessor implements It
         if (questions.isEmpty()) {
             return null;
         }
-        // One lookup for this document, including on restart when all questions may already be done.
-        List<TaskNode> existing = taskNodeService.findAnswerNodesBatch(documentGroupWithQuestions.getTaskId(),
-                List.of(documentGroupWithQuestions.getDocumentNode().getId()),
-                questions.stream().map(TaskNode::getId).toList(), Pageable.unpaged()).getContent();
-        Set<UUID> answered = existing.stream()
-                .map(answer -> answer.getNodeValue().getNodeQuestionId())
-                .collect(Collectors.toSet());
+        Set<UUID> answered = taskNodeService.getAnsweredQuestionIds(documentGroupWithQuestions.getTaskId(),
+                documentGroupWithQuestions.getDocumentNode().getId());
         questions.removeIf(question -> answered.contains(question.getId()));
         if (questions.isEmpty()) {
             return null;

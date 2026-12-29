@@ -131,8 +131,17 @@ public class ImageUtils {
     public float computeScaleForMinSide(PDPage page, int minSidePx) {
         float wPt = page.getMediaBox().getWidth();   // points (1 pt = 1/72")
         float hPt = page.getMediaBox().getHeight();
-        float shortestPt = Math.min(wPt, hPt);
-        return (float) minSidePx / shortestPt;
+        return (float) pageScale(wPt, hPt, minSidePx);
+    }
+
+    // A very tall or wide page must not allocate an arbitrarily large RGB image.
+    // 16 megapixels leaves room for both the original and the contrast-adjusted raster.
+    public static double pageScale(double width, double height, int minSide) {
+        if (width <= 0 || height <= 0 || !Double.isFinite(width) || !Double.isFinite(height)) {
+            throw new IllegalArgumentException("Invalid page dimensions");
+        }
+        double requested = minSide / Math.min(width, height);
+        return Math.min(requested, Math.sqrt(16_000_000d / (width * height)));
     }
 
     /**

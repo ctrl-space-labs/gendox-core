@@ -6,6 +6,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.Project;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.ProjectAgent;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.Task;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.PageText;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.DocPageToImageOptions;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -37,6 +38,35 @@ class DocumentDigitizationServiceTest {
 
         assertEquals("original", service.digitizeDocumentToText(document, project, "extract", null));
         assertThrows(CompletionException.class, () -> service.digitizeDocumentToText(document, project, "extract", null));
+    }
+
+    @Test
+    void automaticDigitizationRendersBoundedRangesAndKeepsPageOrder() throws Exception {
+        DownloadService downloads = mock(DownloadService.class);
+        Project project = new Project();
+        ProjectAgent agent = new ProjectAgent();
+        agent.setUserId(UUID.randomUUID());
+        agent.setCompletionModel(new AiModel());
+        project.setProjectAgent(agent);
+        DocumentInstance document = new DocumentInstance();
+        document.setRemoteUrl("test.pdf");
+        document.setNumberOfPages(23);
+        when(downloads.getFileExtension("test.pdf")).thenReturn("pdf");
+        when(downloads.isPagedFormat("pdf")).thenReturn(true);
+        when(downloads.printDocumentPages(eq("test.pdf"), isNull(), any())).thenAnswer(call -> {
+            DocPageToImageOptions options = call.getArgument(2);
+            assertTrue(options.getPageTo() - options.getPageFrom() < 8);
+            return java.util.stream.IntStream.rangeClosed(options.getPageFrom(), options.getPageTo())
+                    .mapToObj(page -> "image" + page).toList();
+        });
+        var pages = java.util.stream.IntStream.range(0, 23).mapToObj(page -> new PageText("text" + page, 0)).toList();
+        when(downloads.readDocumentPageTexts(eq("test.pdf"), isNull(), anyInt(), anyInt())).thenAnswer(call ->
+                pages.subList(call.getArgument(2), (int) call.getArgument(3) + 1));
+        MessageService messages = mock(MessageService.class);
+        when(messages.createThreadForMessage(any(), any(), any())).thenThrow(new IllegalStateException("offline"));
+        var service = new DocumentDigitizationService(downloads, messages, null, null, null, Runnable::run);
+        assertEquals(String.join("\n\n", pages.stream().map(PageText::text).toList()),
+                service.digitizeDocumentToText(document, project, "extract", null));
     }
 
     @Test

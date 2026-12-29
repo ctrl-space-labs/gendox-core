@@ -55,10 +55,13 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.stream.Stream;
+import java.util.concurrent.Semaphore;
 
 @Service
 public class DownloadService {
 
+    // Rendering keeps several full-size RGB buffers per worker. Model calls use a separate executor.
+    private final Semaphore pageRenderers = new Semaphore(2, true);
     private final ExcelFileReader excelFileReader;
     private final DocxFileReader docxFileReader;
     private final DocFileReader docFileReader;
@@ -288,11 +291,23 @@ public class DownloadService {
      * @throws IOException
      */
     public List<String> printDocumentPages(String documentUrl, Path filePath, @Nullable DocPageToImageOptions printOptions) throws GendoxException, IOException {
-        // Get the Resource from openResource
+        try {
+            pageRenderers.acquire();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted waiting to render document pages", interrupted);
+        }
+        try {
+            return renderPages(documentUrl, filePath, printOptions);
+        } finally {
+            pageRenderers.release();
+        }
+    }
+
+    private List<String> renderPages(String documentUrl, Path filePath, @Nullable DocPageToImageOptions printOptions)
+            throws GendoxException, IOException {
         Resource resource = openResource(documentUrl);
         String fileExtension = getFileExtension(documentUrl, resource);
-
-
         if (printOptions == null) {
             printOptions = DocPageToImageOptions.builder().build();
         }
@@ -473,6 +488,7 @@ public class DownloadService {
                 } else {
                     // new path (preferred): render directly at the pixel size you need
                     float scale = imageUtils.computeScaleForMinSide(doc.getPage(i), options.getMinSide());
+                    renderer.setSubsamplingAllowed(true);
                     img = renderer.renderImage(i, scale, ImageType.RGB);
                     int w = img.getWidth();
                     int h = img.getHeight();
@@ -581,20 +597,24 @@ public class DownloadService {
      *
      * @param filePath optional local copy from {@link #downloadToTemp}
      */
-    public List<PageText> readDocumentPageTexts(String documentUrl, @Nullable Path filePath) throws GendoxException, IOException {
+    public List<PageText> readDocumentPageTexts(String documentUrl, @Nullable Path filePath, int from, int to)
+            throws GendoxException, IOException {
         Resource resource = openResource(documentUrl);
         String ext = getFileExtension(documentUrl, resource);
 
         if (isPdfFile(ext)) {
-            return PdfPageTextReader.read(resolvePdfPath(documentUrl, resource, filePath));
+            return PdfPageTextReader.read(resolvePdfPath(documentUrl, resource, filePath), from, to);
         } else if (isDocxFile(ext)) {
             // .docx doesn't have native pages. So we print them to PDF so we can get consistent pages for the document
-            return PdfPageTextReader.read(resolveDocxAsPdf(documentUrl, filePath));
+            return PdfPageTextReader.read(resolveDocxAsPdf(documentUrl, filePath), from, to);
         } else if (isPptxFile(ext)) {
             // slide text from POI is the text drawn on the slide
-            return pptxFileReader.readPptxPages(resolveResource(resource, filePath)).stream()
+            return pptxFileReader.readPptxPages(resolveResource(resource, filePath), from, to).stream()
                     .map(text -> new PageText(text, text.replaceAll("\\s", "").length()))
                     .toList();
+        } else if (isDocFile(ext) && from == 0) {
+            String text = readDocContent(resolveResource(resource, filePath));
+            return List.of(new PageText(text, text.length()));
         } else {
             throw new GendoxException("ERROR_UNSUPPORTED_FILE_TYPE", "readDocumentPageTexts not supported for file type: " + ext, HttpStatus.BAD_REQUEST);
         }
@@ -677,9 +697,7 @@ public class DownloadService {
             for (int i = options.getPageFrom(); i <= options.getPageTo(); i++) {
                 XSLFSlide slide = slides.get(i);
 
-                double scale = options.getMinSide() > 0
-                        ? options.getMinSide() / (double) Math.min(dim.width, dim.height)
-                        : 1.0;
+                double scale = ImageUtils.pageScale(dim.width, dim.height, options.getMinSide());
                 int w = (int) (dim.width * scale);
                 int h = (int) (dim.height * scale);
 

@@ -40,7 +40,6 @@ import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.core.task.SyncTaskExecutor;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -134,8 +133,6 @@ class DocumentInsightsProcessorDecisionGroupingTest {
         when(taskService.getTaskById(taskId)).thenReturn(task);
         when(projectService.getProjectById(projectId)).thenReturn(project);
         when(typeService.getTaskNodeTypeByName(TaskNodeTypeConstants.ANSWER)).thenReturn(answerType);
-        when(taskNodeService.findAnswerNodesBatch(eq(taskId), eq(List.of(documentNodeId)), any(), any()))
-                .thenReturn(new PageImpl<>(List.of()));
         when(documentSectionService.getFullNumberedDocumentText(any()))
                 .thenAnswer(invocation -> "Text for " + invocation.getArgument(0));
 
@@ -179,8 +176,6 @@ class DocumentInsightsProcessorDecisionGroupingTest {
         doc.setId(UUID.randomUUID());
         doc.setDocumentId(UUID.randomUUID());
         TaskNode question = decisionQuestion(taskId, List.of());
-        when(taskNodeService.findAnswerNodesBatch(eq(taskId), eq(List.of(doc.getId())), eq(List.of(question.getId())), any()))
-                .thenReturn(new PageImpl<>(List.of()));
         when(taskService.getTaskById(taskId)).thenReturn(new Task());
         when(documentSectionService.getFullNumberedDocumentText(any())).thenThrow(new IllegalStateException("no input"));
         var result = processor.process(TaskDocumentQuestionsDTO.builder().taskId(taskId).documentNode(doc)

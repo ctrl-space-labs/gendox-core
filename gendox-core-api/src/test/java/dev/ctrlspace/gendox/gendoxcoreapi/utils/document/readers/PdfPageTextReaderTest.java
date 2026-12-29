@@ -34,6 +34,8 @@ class PdfPageTextReaderTest {
                 new PageText("OCR layer", 0),
                 new PageText("", 0)
         ), pages);
+        assertEquals(pages.subList(1, 3), PdfPageTextReader.read(pdf, 1, 2));
+        assertEquals(pages.subList(2, 3), PdfPageTextReader.read(pdf, 2, 2));
     }
 
     private static void addPage(PDDocument doc, String text, RenderingMode mode) throws Exception {

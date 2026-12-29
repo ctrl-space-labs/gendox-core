@@ -16,6 +16,7 @@ import org.springframework.data.domain.Pageable;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Repository
@@ -96,6 +97,23 @@ public interface TaskNodeRepository extends JpaRepository<TaskNode, UUID>, Query
             @Param("questionNodeIds") List<UUID> questionNodeIds,
             Pageable pageable
     );
+
+    @Query(value = """
+            select d.* from gendox_core.task_nodes d
+            where d.task_id = :taskId and d.node_type_id = :documentTypeId and d.id in :documentIds
+              and (d.node_value #>> '{documentMetadata,pageFrom}' is not null
+                or d.node_value #>> '{documentMetadata,pageTo}' is not null
+                or d.node_value #>> '{documentMetadata,insightsSummary}' is not null)
+            """, nativeQuery = true)
+    List<TaskNode> findDocumentsWithPageRangeOrSummary(UUID taskId, Long documentTypeId, Collection<UUID> documentIds);
+
+    @Query(value = """
+            select jsonb_extract_path_text(node_value, 'nodeQuestionId')::uuid
+            from gendox_core.task_nodes
+            where task_id = :taskId and node_type_id = :answerTypeId
+              and jsonb_extract_path_text(node_value, 'nodeDocumentId') = :documentId
+            """, nativeQuery = true)
+    Set<UUID> findAnsweredQuestionIds(UUID taskId, Long answerTypeId, String documentId);
 
     @Query(value = """
             SELECT

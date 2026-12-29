@@ -23,10 +23,16 @@ public final class PdfPageTextReader {
 
     /** One entry per page, in page order, including pages with no text. */
     public static List<PageText> read(Path pdfPath) throws IOException {
+        return read(pdfPath, 0, Integer.MAX_VALUE);
+    }
+
+    /** Zero-based inclusive range, matching the rendered images. */
+    public static List<PageText> read(Path pdfPath, int from, int to) throws IOException {
         List<PageText> pages = new ArrayList<>();
         try (PDDocument doc = Loader.loadPDF(pdfPath.toFile())) {
             VisibleCountingStripper stripper = new VisibleCountingStripper();
-            for (int i = 1; i <= doc.getNumberOfPages(); i++) {
+            int end = Math.min(to, doc.getNumberOfPages() - 1);
+            for (int i = from + 1; i <= end + 1; i++) {
                 stripper.setStartPage(i);
                 stripper.setEndPage(i);
                 stripper.visibleCharacters = 0;

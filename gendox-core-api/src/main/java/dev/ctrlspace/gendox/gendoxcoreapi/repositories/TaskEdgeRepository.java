@@ -22,6 +22,10 @@ public interface TaskEdgeRepository extends JpaRepository<TaskEdge, UUID>, Query
             value = "DELETE FROM gendox_core.task_edges e WHERE e.id IN :ids")
     void deleteAllByIds(@Param("ids") List<UUID> ids);
 
+    @Modifying
+    @Query("delete from TaskEdge e where e.fromNode.id in :ids or e.toNode.id in :ids")
+    void deleteConnectedTo(@Param("ids") List<UUID> ids);
+
     @Query("select e.id from TaskEdge e where e.fromNode.id in :fromNodeIds")
     List<UUID> findAllIdsByFromNodeIdIn(@Param("fromNodeIds") List<UUID> fromNodeIds);
     List<TaskEdge> findAllByFromNodeIdIn(List<UUID> fromNodeIds);

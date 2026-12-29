@@ -277,7 +277,7 @@ gendox:
           document-training-step:
             name: documentTrainingStep
             chunk-size: 128
-            pageable-size: 1000
+            pageable-size: 256
     document-splitter:
       job:
         name: documentSplitterJob
@@ -296,7 +296,7 @@ gendox:
           document-insights-step:
             name: documentInsightsStep
             chunk-size: 1
-            pageable-size: 1000
+            pageable-size: 50
     document-digitization:
       job:
         name: documentDigitizationJob
@@ -307,7 +307,7 @@ gendox:
             name: documentDigitizationStep
             chunk-size: 1
             doc-page-chunk-size: 20  # Process docs at batches of 20 pages
-            pageable-size: 1000
+            pageable-size: 50
   user-invitation:
     accept-url-template: /accept-invitation/?email=%s&token=%s
     ttl: 2592000  # 30 days in seconds

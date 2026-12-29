@@ -15,6 +15,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.TaskNodeCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.TaskEdgeRepository;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.TaskNodeRepository;
+import dev.ctrlspace.gendox.gendoxcoreapi.repositories.TaskNodeRepositoryCustom.AnswerRef;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.TaskNodePredicates;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.SecurityUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.TaskNodeTypeConstants;
@@ -322,13 +323,33 @@ public class TaskNodeService {
         return QPageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
     }
 
-    /**
-     * Lightweight alternative to {@link #getTaskNodesByCriteria} that avoids hydrating full
-     * {@code TaskNode} entities. See
-     * {@link dev.ctrlspace.gendox.gendoxcoreapi.repositories.TaskNodeRepositoryCustom#findExistingAnswerNodesLite}.
-     */
-    public List<TaskNode> getExistingAnswerNodesLite(TaskNodeCriteria criteria) {
-        return taskNodeRepository.findExistingAnswerNodesLite(criteria);
+    private static final int ANSWER_BATCH_SIZE = 1000;
+
+    public Set<UUID> getAnsweredQuestionIds(UUID taskId, UUID documentNodeId) {
+        Long answerType = typeService.getTaskNodeTypeByName(TaskNodeTypeConstants.ANSWER).getId();
+        return taskNodeRepository.findAnsweredQuestionIds(taskId, answerType, documentNodeId.toString());
+    }
+
+    public Map<UUID, Set<Integer>> getDigitizedPages(UUID taskId, List<UUID> documentNodeIds) {
+        if (documentNodeIds.isEmpty()) {
+            return Map.of();
+        }
+        var criteria = TaskNodeCriteria.builder().taskId(taskId).documentNodeIds(documentNodeIds)
+                .nodeTypeNames(List.of(TaskNodeTypeConstants.ANSWER)).build();
+        Map<UUID, Set<Integer>> pages = new HashMap<>();
+        UUID after = null;
+        while (true) {
+            var answers = taskNodeRepository.findAnswersAfter(criteria, after, ANSWER_BATCH_SIZE);
+            for (AnswerRef answer : answers) {
+                if (answer.page() != null) {
+                    pages.computeIfAbsent(answer.documentId(), id -> new HashSet<>()).add(answer.page());
+                }
+            }
+            if (answers.size() < ANSWER_BATCH_SIZE) {
+                return pages;
+            }
+            after = answers.getLast().id();
+        }
     }
 
     public Page<DocumentNodeAnswerPagesDTO> getDocumentNodeAnswerPages(UUID taskId, Pageable pageable) {
@@ -395,38 +416,37 @@ public class TaskNodeService {
         }
     }
 
+    /** Returns the last scanned ID when the cleanup step needs another transaction. */
     @Transactional
-    public void clearAnswersForRegeneration(TaskNodeCriteria selection) {
-        TaskNodeCriteria criteria = selection.toBuilder().nodeTypeNames(List.of(TaskNodeTypeConstants.ANSWER)).build();
-        var answersByDocument = getExistingAnswerNodesLite(criteria).stream()
-                .collect(Collectors.groupingBy(answer -> answer.getNodeValue().getNodeDocumentId()));
-        if (answersByDocument.isEmpty()) {
-            return;
+    public Optional<UUID> clearAnswersForRegeneration(TaskNodeCriteria selection, UUID afterId) {
+        var criteria = selection.toBuilder().nodeTypeNames(List.of(TaskNodeTypeConstants.ANSWER)).build();
+        var answers = taskNodeRepository.findAnswersAfter(criteria, afterId, ANSWER_BATCH_SIZE);
+        if (answers.isEmpty()) {
+            return Optional.empty();
         }
 
-        List<UUID> answerIds = new ArrayList<>();
-        var documents = taskNodeRepository.findAll(TaskNodePredicates.build(documentCriteria(selection)));
-        for (TaskNode document : documents) {
-            List<TaskNode> answers = answersByDocument.get(document.getId());
-            if (answers == null) {
-                continue;
-            }
-            TaskDocumentMetadataDTO metadata = document.getNodeValue().getDocumentMetadata();
-            for (TaskNode answer : answers) {
-                Integer page = answer.getNodeValue().getOrder();
-                if (page == null || metadata == null || metadata.includesPage(page)) {
-                    answerIds.add(answer.getId());
-                }
-            }
-            clearInsightSummary(document);
+        // Most documents have neither a page restriction nor a summary to invalidate.
+        var documentIds = answers.stream().map(AnswerRef::documentId).collect(Collectors.toSet());
+        Long documentType = typeService.getTaskNodeTypeByName(TaskNodeTypeConstants.DOCUMENT).getId();
+        Map<UUID, TaskDocumentMetadataDTO> ranges = new HashMap<>();
+        for (TaskNode doc : taskNodeRepository.findDocumentsWithPageRangeOrSummary(
+                selection.getTaskId(), documentType, documentIds)) {
+            var metadata = doc.getNodeValue().getDocumentMetadata();
+            metadata.setInsightsSummary(null);
+            ranges.put(doc.getId(), metadata);
         }
-        // Deleting edges clears the persistence context. Save any summary changes first.
-        taskNodeRepository.flush();
-        for (int start = 0; start < answerIds.size(); start += 1000) {
-            var ids = answerIds.subList(start, Math.min(start + 1000, answerIds.size()));
-            deleteAnswersConnectionEdges(ids);
-            deleteTaskNodesByIds(ids);
+        List<UUID> ids = new ArrayList<>();
+        for (AnswerRef answer : answers) {
+            var range = ranges.get(answer.documentId());
+            if (answer.page() == null || range == null || range.includesPage(answer.page())) {
+                ids.add(answer.id());
+            }
         }
+        if (!ids.isEmpty()) {
+            taskEdgeRepository.deleteConnectedTo(ids);
+            taskNodeRepository.deleteAllByIds(ids);
+        }
+        return answers.size() == ANSWER_BATCH_SIZE ? Optional.of(answers.getLast().id()) : Optional.empty();
     }
 
     private TaskNodeCriteria documentCriteria(TaskNodeCriteria selection) {

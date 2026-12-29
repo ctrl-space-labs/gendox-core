@@ -28,11 +28,16 @@ public class PptxFileReader {
      * Returns extracted text for each slide (0-based order matches slide list and rendered images).
      */
     public List<String> readPptxPages(Resource resource) throws IOException {
+        return readPptxPages(resource, 0, Integer.MAX_VALUE);
+    }
+
+    public List<String> readPptxPages(Resource resource, int from, int to) throws IOException {
         try (InputStream in = resource.getInputStream();
              XMLSlideShow pptx = new XMLSlideShow(in)) {
             List<String> pages = new ArrayList<>();
-            for (XSLFSlide slide : pptx.getSlides()) {
-                pages.add(extractSlideText(slide));
+            var slides = pptx.getSlides();
+            for (int i = from; i <= to && i < slides.size(); i++) {
+                pages.add(extractSlideText(slides.get(i)));
             }
             return pages.isEmpty() ? List.of("") : pages;
         }

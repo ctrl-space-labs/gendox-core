@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Data
@@ -38,5 +39,5 @@ public class TaskDocumentMetadataDTO {
     @JsonIgnore
     private DocumentInstance documentInstance;
     @JsonIgnore
-    private List<TaskNode> existingAnswers;
+    private Set<Integer> digitizedPages;
 }

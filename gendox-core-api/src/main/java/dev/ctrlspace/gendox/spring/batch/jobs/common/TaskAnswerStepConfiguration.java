@@ -10,6 +10,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import java.util.UUID;
+
 @Configuration
 public class TaskAnswerStepConfiguration {
 
@@ -19,11 +21,17 @@ public class TaskAnswerStepConfiguration {
                                          TaskNodeService taskNodeService) {
         return new StepBuilder("clearPreviousAnswersStep", repository)
                 .tasklet((contribution, context) -> {
-                    var params = contribution.getStepExecution().getJobParameters();
-                    if (Boolean.parseBoolean(params.getString(JobExecutionParamConstants.RE_GENERATE_EXISTING_ANSWERS))) {
-                        taskNodeService.clearAnswersForRegeneration(TaskJobParameters.criteria(params));
+                    var step = contribution.getStepExecution();
+                    var params = step.getJobParameters();
+                    if (!Boolean.parseBoolean(params.getString(JobExecutionParamConstants.RE_GENERATE_EXISTING_ANSWERS))) {
+                        return RepeatStatus.FINISHED;
                     }
-                    return RepeatStatus.FINISHED;
+                    var state = step.getExecutionContext();
+                    String lastId = state.getString("lastAnswerId", "");
+                    var next = taskNodeService.clearAnswersForRegeneration(TaskJobParameters.criteria(params),
+                            lastId.isEmpty() ? null : UUID.fromString(lastId));
+                    next.ifPresent(id -> state.putString("lastAnswerId", id.toString()));
+                    return RepeatStatus.continueIf(next.isPresent());
                 }, transactions)
                 .build();
     }

@@ -24,14 +24,12 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.StringJoiner;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 /**
  * Encapsulates the per-page LLM digitization logic so it can be reused by
@@ -324,80 +322,69 @@ public class DocumentDigitizationService {
                                          String prompt,
                                          Path file) throws GendoxException, IOException {
 
-        int totalPages = Optional.ofNullable(documentInstance.getNumberOfPages()).orElse(1);
-        String ext = downloadService.getFileExtension(documentInstance.getRemoteUrl());
-
-        final List<String> images;
-        final List<String> texts;
-        // pages whose text is their own, exact, rather than read from a scan
-        final Set<Integer> textLayerPages;
+        String url = documentInstance.getRemoteUrl();
+        String ext = downloadService.getFileExtension(url);
+        var overrides = buildAutoDigitizationOverrides(project);
+        var output = new StringJoiner("\n\n");
 
         if (downloadService.isPagedFormat(ext)) {
-            List<PageText> pageTexts = downloadService.readDocumentPageTexts(documentInstance.getRemoteUrl(), file);
-            texts = pageTexts.stream().map(PageText::text).toList();
-            textLayerPages = IntStream.range(0, pageTexts.size())
-                    .filter(i -> hasTextLayer(pageTexts.get(i)))
-                    .boxed()
-                    .collect(Collectors.toSet());
-            logger.debug("Doc {}: {} of {} pages have a text layer", documentInstance.getId(), textLayerPages.size(), texts.size());
-            // the same print options as the Digitization task (DocumentDigitizationProcessor), at a lower resolution
-            DocPageToImageOptions printOptions = DocPageToImageOptions.builder()
-                    .minSide(1024)
-                    .imageSharpen(0f)
-                    .pageFrom(0)
-                    .pageTo(totalPages - 1)
-                    .build();
-            images = downloadService.printDocumentPages(documentInstance.getRemoteUrl(), file, printOptions);
-
+            int total = Optional.ofNullable(documentInstance.getNumberOfPages()).orElse(1);
+            for (int first = 0; first < total; first += PAGE_BATCH_SIZE) {
+                int last = Math.min(first + PAGE_BATCH_SIZE, total) - 1;
+                var texts = downloadService.readDocumentPageTexts(url, file, first, last);
+                var options = DocPageToImageOptions.builder().minSide(1024).pageFrom(first).pageTo(last).build();
+                var images = downloadService.printDocumentPages(url, file, options);
+                List<CompletableFuture<String>> batch = new ArrayList<>();
+                for (int page = first; page <= last; page++) {
+                    int index = page - first;
+                    PageText text = index < texts.size() ? texts.get(index) : null;
+                    batch.add(digitizeAsync(documentInstance, prompt, overrides, page, total,
+                            text == null ? null : text.text(), text != null && hasTextLayer(text), images.get(index)));
+                }
+                appendPages(batch, output);
+            }
         } else if (downloadService.isImageFile(ext)) {
-            images = List.of(downloadService.readDocumentImageToBase64(documentInstance.getRemoteUrl(), file));
-            texts  = List.of();
-            textLayerPages = Set.of();
-            totalPages = 1;
-
+            String image = downloadService.readDocumentImageToBase64(url, file);
+            appendPages(List.of(digitizeAsync(documentInstance, prompt, overrides, 0, 1, null, false, image)), output);
         } else {
-            images = List.of();
-            texts  = downloadService.readDocumentPages(documentInstance.getRemoteUrl(), file);
-            textLayerPages = IntStream.range(0, texts.size()).boxed().collect(Collectors.toSet());
-            totalPages = texts.size();
+            var texts = downloadService.readDocumentPages(url, file);
+            List<CompletableFuture<String>> batch = new ArrayList<>();
+            for (int i = 0; i < texts.size(); i++) {
+                batch.add(digitizeAsync(documentInstance, prompt, overrides, i, texts.size(), texts.get(i), true, null));
+            }
+            appendPages(batch, output);
         }
+        return output.toString();
+    }
 
-        final int finalTotalPages = totalPages;
-        CompletionRuntimeOverridesDTO overrides = buildAutoDigitizationOverrides(project);
+    // Keep at most one range of rendered pages per splitter worker while the model is busy.
+    private static final int PAGE_BATCH_SIZE = 8;
 
-        // Submit all pages to the shared LLM executor pool — same pattern as the Digitization job
-        List<CompletableFuture<String>> futures = IntStream.range(0, finalTotalPages)
-                .mapToObj(i -> {
-                    String pageImage = (!images.isEmpty() && i < images.size()) ? images.get(i) : null;
-                    String pageText  = (!texts.isEmpty()  && i < texts.size())  ? texts.get(i)  : null;
-                    return CompletableFuture.supplyAsync(() -> {
-                        try {
-                            return digitizePageToText(prompt, documentInstance, overrides,
-                                    i, finalTotalPages, pageText, textLayerPages.contains(i), pageImage);
-                        } catch (GendoxException e) {
-                            throw new GendoxRuntimeException(e.getHttpStatus(), e.getErrorCode(), e.getMessage(), e);
-                        }
-                    }, asyncDigitizationLlmCompletionsExecutor)
-                    .handle((result, throwable) -> {
-                        if (throwable != null) {
-                            // keep the page's extracted text, if any, rather than lose the page
-                            logger.error("digitizeDocumentToText failed on page {} of doc {}: ",
-                                    i + 1, documentInstance.getId(), throwable);
-                            if (!StringUtils.hasText(pageText)) {
-                                throw new CompletionException(throwable);
-                            }
-                            return pageText;
-                        }
-                        return result;
-                    });
-                })
-                .collect(Collectors.toList());
+    private CompletableFuture<String> digitizeAsync(DocumentInstance document, String prompt,
+                                                     CompletionRuntimeOverridesDTO overrides, int index, int total,
+                                                     String text, boolean exact, String image) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return digitizePageToText(prompt, document, overrides, index, total, text, exact, image);
+            } catch (GendoxException e) {
+                throw new GendoxRuntimeException(e.getHttpStatus(), e.getErrorCode(), e.getMessage(), e);
+            }
+        }, asyncDigitizationLlmCompletionsExecutor).exceptionally(failure -> {
+            logger.error("Failed to digitize page {} of document {}", index + 1, document.getId(), failure);
+            if (!StringUtils.hasText(text)) {
+                throw new CompletionException(failure);
+            }
+            return text;
+        });
+    }
 
-        // Join in page order so the concatenated text is correctly sequenced
-        return futures.stream()
-                .map(CompletableFuture::join)
-                .filter(Objects::nonNull)
-                .collect(Collectors.joining("\n\n"));
+    private void appendPages(List<CompletableFuture<String>> batch, StringJoiner output) {
+        for (var future : batch) {
+            String page = future.join();
+            if (page != null) {
+                output.add(page);
+            }
+        }
     }
 
     /**

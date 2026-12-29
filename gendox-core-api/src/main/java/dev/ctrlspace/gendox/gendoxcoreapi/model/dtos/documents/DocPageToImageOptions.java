@@ -16,7 +16,7 @@ public class DocPageToImageOptions {
     private int pageFrom = 0;          // inclusive, 0-based
 
     @Builder.Default
-    private Integer pageTo = null;     // exclusive; if null -> totalPages
+    private Integer pageTo = null;     // inclusive; defaults to the last page
 
     @Builder.Default
     private int minSide = 768;         // a scanned page whose image is no bigger is sent as the original scan
@@ -45,7 +45,7 @@ public class DocPageToImageOptions {
 
         DocPageToImageOptions withDefaults = b.build();
 
-        if (withDefaults.pageFrom < 0 || withDefaults.pageTo < 0 || withDefaults.pageFrom > withDefaults.pageTo || withDefaults.pageTo > totalPages) {
+        if (withDefaults.pageFrom < 0 || withDefaults.pageTo < 0 || withDefaults.pageFrom > withDefaults.pageTo || withDefaults.pageTo >= totalPages) {
             throw new IllegalArgumentException(
                     "Invalid page range: from(inclusive)=" + withDefaults.pageFrom + " to(inclusive)=" + withDefaults.pageTo + " total=" + totalPages);
         }

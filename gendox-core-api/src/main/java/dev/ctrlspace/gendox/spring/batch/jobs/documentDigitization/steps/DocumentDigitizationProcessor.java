@@ -3,6 +3,7 @@ package dev.ctrlspace.gendox.spring.batch.jobs.documentDigitization.steps;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxRuntimeException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.DocPageToImageOptions;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.PageText;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.TaskAnswerProcessor;
@@ -84,10 +85,6 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
         DocumentInstance documentInstance = documentMetadata.getDocumentInstance();
 
 
-        Set<Integer> donePageNums = documentMetadata.getExistingAnswers().stream()
-                .map(n -> n.getNodeValue().getOrder() - 1)
-                .collect(Collectors.toSet());
-
         Integer totalPagesRaw = documentInstance.getNumberOfPages();
         int totalPages = (totalPagesRaw != null && totalPagesRaw > 0) ? totalPagesRaw : 1;
 
@@ -111,7 +108,7 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
         }
 
         List<Integer> pagesToProcess = IntStream.rangeClosed(startPage, endPage)
-                .filter(i -> !donePageNums.contains(i))
+                .filter(i -> !documentMetadata.getDigitizedPages().contains(i + 1))
                 .boxed()
                 .toList();
 
@@ -150,10 +147,6 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
 
-        // Release large image data eagerly before the writer step to reduce heap pressure.
-        content.images().clear();
-        content.texts().clear();
-
         logger.debug("Processing document node: {}, instance id: {}, prompt: {}",
                 documentNode.getId(), documentInstance.getId(), promptPreview);
 
@@ -182,45 +175,43 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
             Path tempFilePath = downloadService.downloadToTemp(
                     documentInstance.getRemoteUrl(), "digitization-instance-id-" + stepExecution.getJobExecution().getJobInstance().getId());
 
-            List<String> images = new ArrayList<>();
-            List<String> texts = new ArrayList<>();
+            int first = pagesToProcess.getFirst();
+            int last = pagesToProcess.getLast();
+            List<String> images = List.of();
+            List<String> texts = List.of();
             try {
                 if (loadImages) {
                     DocPageToImageOptions printOptions = DocPageToImageOptions.builder()
                             .minSide(2560) // highest quality possible // TODO reevaluate how the digitization params are going to be passed, this is very expensive for some models
                             .imageSharpen(0f)
-                            .pageFrom(Collections.min(pagesToProcess))
-                            .pageTo(Collections.max(pagesToProcess))
+                            .pageFrom(first)
+                            .pageTo(last)
                             .build();
-                    images.addAll(downloadService.printDocumentPages(
-                            documentInstance.getRemoteUrl(), tempFilePath, printOptions));
+                    images = downloadService.printDocumentPages(documentInstance.getRemoteUrl(), tempFilePath, printOptions);
                 }
 
                 if (loadTexts) {
-                    texts.addAll(downloadService.readDocumentPages(
-                            documentInstance.getRemoteUrl(), tempFilePath));
+                    texts = downloadService.readDocumentPageTexts(documentInstance.getRemoteUrl(), tempFilePath, first, last)
+                            .stream().map(PageText::text).toList();
                 }
             } catch (InvalidPasswordException e) {
                 logger.warn("Skipping password-protected PDF {}", documentInstance.getId());
                 return null;
             }
 
-            int pageOffset = pagesToProcess.isEmpty() ? 0 : Collections.min(pagesToProcess);
-            return new PageContent(images, texts, pageOffset);
+            return new PageContent(images, texts, first);
 
-        } else if (downloadService.isImageFile(ext)) {
-            if (loadImages) {
-                String singleImage = downloadService.readDocumentImageToBase64(documentInstance.getRemoteUrl());
-                return new PageContent(new ArrayList<>(List.of(singleImage)), new ArrayList<>(), 0);
-            }
-            return new PageContent(new ArrayList<>(), new ArrayList<>(), 0);
-
-        } else {
-            List<String> texts = loadTexts
-                    ? downloadService.readDocumentPages(documentInstance.getRemoteUrl())
-                    : new ArrayList<>();
-            return new PageContent(new ArrayList<>(), texts, 0);
         }
+
+        if (downloadService.isImageFile(ext)) {
+            List<String> images = loadImages
+                    ? List.of(downloadService.readDocumentImageToBase64(documentInstance.getRemoteUrl()))
+                    : List.of();
+            return new PageContent(images, List.of(), 0);
+        }
+
+        List<String> texts = loadTexts ? downloadService.readDocumentPages(documentInstance.getRemoteUrl()) : List.of();
+        return new PageContent(List.of(), texts, 0);
     }
 
     private CompletableFuture<AnswerCreationDTO> getCompletionAnswerFuture(String prompt,
@@ -235,19 +226,9 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
             if (stepExecution.getJobExecution().isStopping()) {
                 return null; // the pages already started are saved, the rest are left for the next run
             }
-            String pageImage = null;
-            if (!pageImages.isEmpty()) {
-                // printDocumentPages returns only the requested slice [pageFrom..pageTo], so
-                // subtract the slice offset to get the position within the returned list.
-                int idx = pageIndex - pageOffset;
-                pageImage = (idx >= 0 && idx < pageImages.size()) ? pageImages.get(idx) : null;
-            }
-            String pageText = null;
-            if (!pageTexts.isEmpty()) {
-                // readDocumentPages returns all pages, so pageIndex maps directly (clamped for safety).
-                int idx = Math.min(pageIndex, pageTexts.size() - 1);
-                pageText = pageTexts.get(idx);
-            }
+            int index = pageIndex - pageOffset;
+            String pageImage = index < pageImages.size() ? pageImages.get(index) : null;
+            String pageText = index < pageTexts.size() ? pageTexts.get(index) : null;
 
             String responseText;
             try {

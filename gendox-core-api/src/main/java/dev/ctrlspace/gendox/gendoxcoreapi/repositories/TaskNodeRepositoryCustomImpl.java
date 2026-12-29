@@ -1,16 +1,9 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.repositories;
 
-import com.querydsl.core.Tuple;
-import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.QTaskNode;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.TaskNode;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.Type;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.TaskNodeCriteria;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskNodeValueDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.repositories.specifications.TaskNodePredicates;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,8 +15,6 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class TaskNodeRepositoryCustomImpl implements TaskNodeRepositoryCustom {
 
-    private static final Logger logger = LoggerFactory.getLogger(TaskNodeRepositoryCustomImpl.class);
-
     private final JPAQueryFactory queryFactory;
 
     @Autowired
@@ -32,33 +23,19 @@ public class TaskNodeRepositoryCustomImpl implements TaskNodeRepositoryCustom {
     }
 
     @Override
-    public List<TaskNode> findExistingAnswerNodesLite(TaskNodeCriteria criteria) {
-        logger.trace("Fetching existing answer nodes (lite) by criteria: {}", criteria);
-        QTaskNode qTaskNode = QTaskNode.taskNode;
-        NumberExpression<Integer> orderExpr = TaskNodePredicates.nodeOrder();
-
-        var documentId = TaskNodePredicates.nodeDocumentIdText();
-        List<Tuple> rows = queryFactory
-                .select(qTaskNode.id, qTaskNode.createdAt, qTaskNode.nodeType.name, documentId, orderExpr)
-                .from(qTaskNode)
-                .where(TaskNodePredicates.build(criteria))
-                .fetch();
-
-        return rows.stream()
-                .map(row -> {
-                    TaskNode node = new TaskNode();
-                    node.setId(row.get(qTaskNode.id));
-                    node.setCreatedAt(row.get(qTaskNode.createdAt));
-
-                    Type nodeType = new Type();
-                    nodeType.setName(row.get(qTaskNode.nodeType.name));
-                    node.setNodeType(nodeType);
-
-                    node.setNodeValue(TaskNodeValueDTO.builder()
-                            .nodeDocumentId(UUID.fromString(row.get(documentId)))
-                            .order(row.get(orderExpr)).build());
-                    return node;
-                })
+    public List<AnswerRef> findAnswersAfter(TaskNodeCriteria criteria, UUID afterId, int limit) {
+        QTaskNode node = QTaskNode.taskNode;
+        var document = TaskNodePredicates.nodeDocumentIdText();
+        var page = TaskNodePredicates.nodeOrder();
+        // An offset would skip rows as each committed batch disappears.
+        return queryFactory.select(node.id, document, page)
+                .from(node)
+                .where(TaskNodePredicates.build(criteria), document.isNotNull(),
+                        afterId == null ? null : node.id.gt(afterId))
+                .orderBy(node.id.asc())
+                .limit(limit)
+                .fetch().stream()
+                .map(row -> new AnswerRef(row.get(node.id), UUID.fromString(row.get(document)), row.get(page)))
                 .toList();
     }
 }

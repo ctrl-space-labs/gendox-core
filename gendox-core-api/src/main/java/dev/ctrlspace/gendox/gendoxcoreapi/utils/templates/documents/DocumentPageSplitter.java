@@ -1,9 +1,7 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.utils.templates.documents;
 
-import com.knuddels.jtokkit.Encodings;
 import com.knuddels.jtokkit.api.Encoding;
 import com.knuddels.jtokkit.api.EncodingRegistry;
-import com.knuddels.jtokkit.api.IntArrayList;
 import com.knuddels.jtokkit.api.ModelType;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.DocumentSplitterConstants;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.templates.ServiceName;
@@ -29,11 +27,14 @@ public class DocumentPageSplitter implements DocumentSplitter {
     @Value("${gendox.documents.page-separator-template}")
     private String pageSeparatorTemplate;
 
+    private final Encoding enc;
+
+    public DocumentPageSplitter(EncodingRegistry registry) {
+        this.enc = registry.getEncodingForModel(ModelType.TEXT_EMBEDDING_3_SMALL);
+    }
+
     @Override
     public List<String> split(String document) {
-
-        EncodingRegistry registry = Encodings.newDefaultEncodingRegistry();
-        Encoding enc = registry.getEncodingForModel(ModelType.TEXT_EMBEDDING_3_SMALL);
 
         // 1. Split the document into sections using the pageSeparatorTemplate and capture page numbers
         List<Section> sections = splitDocumentIntoSections(document);

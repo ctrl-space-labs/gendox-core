@@ -1,8 +1,8 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.documentDigitization.steps;
 
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
+import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.PageText;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskDocumentMetadataDTO;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskNodeValueDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.core.BatchStatus;
@@ -14,8 +14,9 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
@@ -31,13 +32,13 @@ class DocumentDigitizationTest {
     private final JobExecution job = new JobExecution(1L, new JobInstance(1L, "digitization"),
             new JobParametersBuilder().addString("taskId", UUID.randomUUID().toString()).toJobParameters());
 
-    private TaskDocumentMetadataDTO input(TaskNode... existing) {
+    private TaskDocumentMetadataDTO input(Integer... existing) {
         node.setId(UUID.randomUUID());
         node.setTaskId(UUID.randomUUID());
         node.setDocumentId(UUID.randomUUID());
         document.setNumberOfPages(2);
         document.setRemoteUrl("test.pdf");
-        return TaskDocumentMetadataDTO.builder().existingAnswers(List.of(existing)).taskNode(node).documentInstance(document).taskNodeId(node.getId()).build();
+        return TaskDocumentMetadataDTO.builder().digitizedPages(Set.of(existing)).taskNode(node).documentInstance(document).taskNodeId(node.getId()).build();
     }
 
     @Test
@@ -66,14 +67,12 @@ class DocumentDigitizationTest {
         document.setNumberOfPages(46);
         input.setPageFrom(6);
         when(nodes.getTaskDocumentMetadataByCriteria(any(), any())).thenReturn(new PageImpl<>(List.of(input)));
-        var answer = oldAnswer(26);
-        answer.getNodeValue().setNodeDocumentId(input.getTaskNodeId());
-        when(nodes.getExistingAnswerNodesLite(any())).thenReturn(List.of(answer));
-        assertThat(reader.read().getExistingAnswers()).isEmpty();
-        assertThat(reader.read().getExistingAnswers()).containsExactly(answer);
+        when(nodes.getDigitizedPages(any(), any())).thenReturn(Map.of(node.getId(), Set.of(26)));
+        assertThat(reader.read().getDigitizedPages()).containsExactly(26);
+        assertThat(reader.read().getDigitizedPages()).containsExactly(26);
         assertThat(reader.read().getPageFrom()).isEqualTo(46);
         assertThat(reader.read()).isNull();
-        verify(nodes).getExistingAnswerNodesLite(any());
+        verify(nodes).getDigitizedPages(any(), eq(List.of(node.getId())));
     }
 
     @Test
@@ -114,6 +113,38 @@ class DocumentDigitizationTest {
     }
 
     @Test
+    void textAndImageUseTheSamePageOnRestart() throws Exception {
+        var processor = processor();
+        Task task = new Task();
+        task.setUsePrintedPage(true);
+        task.setUsePageText(true);
+        setField(processor, "task", task);
+        when(downloads.printDocumentPages(any(), any(), any())).thenReturn(List.of("image2"));
+        when(downloads.readDocumentPageTexts(any(), any(), eq(1), eq(1))).thenReturn(List.of(new PageText("text2", 5)));
+        when(digitization.digitizePage(any(), any(), any(), any(), any(), anyInt(), anyInt(), any(), any()))
+                .thenReturn("ok");
+        processor.process(input(1));
+        verify(digitization).digitizePage(any(), any(), any(), any(), any(), eq(1), eq(2), eq("text2"), eq("image2"));
+    }
+
+    @Test
+    void plainTextAnswersSurviveReadOnlyPageLists() throws Exception {
+        var processor = processor();
+        var input = input();
+        document.setNumberOfPages(1);
+        document.setRemoteUrl("test.txt");
+        Task task = new Task();
+        task.setUsePageText(true);
+        setField(processor, "task", task);
+        when(downloads.getFileExtension("test.txt")).thenReturn("txt");
+        when(downloads.readDocumentPages("test.txt")).thenReturn(List.of("text"));
+        when(digitization.digitizePage(any(), any(), any(), any(), any(), eq(0), eq(1), eq("text"), isNull()))
+                .thenReturn("answer");
+
+        assertThat(processor.process(input).getNewAnswers()).hasSize(1);
+    }
+
+    @Test
     void partialDigitizationWritesOnlyThePageThatSucceeded() throws Exception {
         var processor = processor();
         when(digitization.digitizePage(any(), any(), any(), any(), any(), anyInt(), anyInt(), any(), any()))
@@ -126,21 +157,12 @@ class DocumentDigitizationTest {
         assertThat(step.getStatus()).isEqualTo(BatchStatus.STOPPED);
     }
 
-    private TaskNode oldAnswer(int order) {
-        TaskNode old = new TaskNode();
-        old.setId(UUID.randomUUID());
-        old.setCreatedAt(Instant.EPOCH);
-        old.setNodeValue(TaskNodeValueDTO.builder().order(order).build());
-        return old;
-    }
-
     @Test
     void restartSkipsCommittedPagesAndCountsFailedPages() throws Exception {
         var processor = processor();
-        TaskNode saved = oldAnswer(1);
         when(digitization.digitizePage(any(), any(), any(), any(), any(), anyInt(), anyInt(), any(), any()))
                 .thenThrow(new IllegalStateException("model error"));
-        var result = processor.process(input(saved));
+        var result = processor.process(input(1));
         verify(digitization).digitizePage(any(), any(), any(), any(), any(), eq(1), anyInt(), any(), any());
         assertThat(result).isNull(); // no replacement, no write, no progress credited
         var step = new StepExecution(1L, "digitize", job);

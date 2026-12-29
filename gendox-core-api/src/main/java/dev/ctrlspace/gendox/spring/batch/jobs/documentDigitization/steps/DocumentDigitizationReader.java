@@ -1,7 +1,6 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.documentDigitization.steps;
 
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
-import dev.ctrlspace.gendox.gendoxcoreapi.model.TaskNode;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.TaskNodeCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskDocumentMetadataDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.TaskNodeService;
@@ -21,10 +20,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 @Component
 @StepScope
@@ -62,22 +59,14 @@ public class DocumentDigitizationReader extends GendoxJpaPageReader<TaskDocument
             return new PageImpl<>(List.of(), pageable, documentsPage.getTotalElements());
         }
 
-        // A single lookup for the reader page. Each worker receives only its own range, even if the
-        // reader has moved on to the next page before processing finishes.
-        var answers = taskNodeService.getExistingAnswerNodesLite(TaskNodeCriteria.builder()
-                .taskId(criteria.getTaskId()).nodeTypeNames(List.of("ANSWER")).documentNodeIds(ids).build());
-        var byDocument = answers.stream()
-                .filter(answer -> answer.getNodeValue().getOrder() != null)
-                .collect(Collectors.groupingBy(answer -> answer.getNodeValue().getNodeDocumentId(),
-                        Collectors.groupingBy(answer -> answer.getNodeValue().getOrder())));
-
+        var byDocument = taskNodeService.getDigitizedPages(criteria.getTaskId(), ids);
         List<TaskDocumentMetadataDTO> documentPageChunks = new ArrayList<>();
         for (TaskDocumentMetadataDTO dto : documentsPage.getContent()) {
             if (dto.getDocumentInstance() == null) {
                 logger.warn("Skipping document node {}: its document no longer exists", dto.getTaskNodeId());
                 continue;
             }
-            Map<Integer, List<TaskNode>> byPage = byDocument.getOrDefault(dto.getTaskNodeId(), Map.of());
+            Set<Integer> digitized = byDocument.getOrDefault(dto.getTaskNodeId(), Set.of());
             Integer rawPages = dto.getDocumentInstance().getNumberOfPages();
             int totalDocumentPages = (rawPages != null && rawPages > 0) ? rawPages : 1;
             int pageStartIndex = dto.getPageFrom() == null ? 1 : Math.max(1, dto.getPageFrom());
@@ -93,9 +82,7 @@ public class DocumentDigitizationReader extends GendoxJpaPageReader<TaskDocument
                 chunkDto.setPageFrom(i);
                 int chunkEnd = Math.min(i + docPageChunkSize - 1, pageEndIndex);
                 chunkDto.setPageTo(chunkEnd);
-                chunkDto.setExistingAnswers(IntStream.rangeClosed(i, chunkEnd)
-                        .mapToObj(page -> byPage.getOrDefault(page, List.of()))
-                        .flatMap(List::stream).toList());
+                chunkDto.setDigitizedPages(digitized);
                 documentPageChunks.add(chunkDto);
             }
 
