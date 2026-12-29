@@ -60,6 +60,12 @@ public class DocumentDigitizationBatchService {
         }
 
 
+        if (criteria.getPageFrom() != null) {
+            paramsBuilder.addLong(JobExecutionParamConstants.PAGE_FROM, criteria.getPageFrom().longValue());
+        }
+        if (criteria.getPageTo() != null) {
+            paramsBuilder.addLong(JobExecutionParamConstants.PAGE_TO, criteria.getPageTo().longValue());
+        }
         paramsBuilder.addString(JobExecutionParamConstants.TASK_ID, task.getId().toString());
         paramsBuilder.addString(JobExecutionParamConstants.NOW, Instant.now().toString());
         paramsBuilder.addString(JobExecutionParamConstants.PROJECT_ID, task.getProjectId().toString());

@@ -138,7 +138,7 @@ const DigitizationView = () => {
       load()
       if (status === 'COMPLETED') toast.success('Digitizing finished')
       else if (status === 'STOPPED') toast('Digitizing stopped')
-      else toast.error('Digitization was incomplete. Some pages may be missing or show earlier text. Check the page dates.')
+      else toast.error('Digitization was incomplete. You can retry the missing pages.')
     }
   })
 
@@ -238,7 +238,7 @@ const DigitizationView = () => {
   const digitizeAll = () =>
     ask({
       title: selected.size ? `Digitize ${plural(selected.size, 'document')} again?` : 'Digitize everything again?',
-      text: 'Every page is read again and its text replaced. This can’t be undone.',
+      text: 'Existing text for the requested pages is deleted first. Pages that fail will be blank.',
       label: selected.size ? 'Digitize again' : 'Digitize all',
       onOk: () => generate({ documentNodeIds: [...selected], reGenerateExistingAnswers: true })
     })

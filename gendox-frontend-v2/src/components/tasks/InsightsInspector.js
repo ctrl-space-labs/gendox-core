@@ -225,7 +225,7 @@ const InsightsInspector = ({ view, ctx }) => {
                 !running && (
                   <button
                     className='btn primary'
-                    onClick={() => generate({ documentNodeIds: [doc.id], questionNodeIds: [question.id], reGenerateExistingAnswers: true })}
+                    onClick={() => generate({ documentNodeIds: [doc.id], questionNodeIds: [question.id], reGenerateExistingAnswers: false })}
                   >
                     <Sparkles className='lucide' />
                     Generate
@@ -327,9 +327,9 @@ const InsightsInspector = ({ view, ctx }) => {
             onClick={() =>
               ask({
                 title: 'Generate this answer again?',
-                text: `The answer to “${questionLabel(question)}” for ${doc.name} is replaced.`,
+                text: `This deletes the answer to “${questionLabel(question)}” for ${doc.name} first. If generation fails, the answer will be blank.`,
                 label: 'Generate again',
-                danger: false,
+                danger: true,
                 onOk: () => generate({ documentNodeIds: [doc.id], questionNodeIds: [question.id], reGenerateExistingAnswers: true })
               })
             }
@@ -648,11 +648,11 @@ const DocumentPane = ({ view, doc, ctx, head }) => {
             ask({
               title: `Generate answers for ${doc.name}?`,
               text: answered
-                ? `Its ${plural(answered, 'answer')} are replaced${answered < questions.length ? ' and the missing ones written' : ''}.`
+                ? 'This deletes all answers for this document first. Questions that fail will be blank.'
                 : `${plural(questions.length, 'answer')} will be written.`,
               label: 'Generate',
-              danger: false,
-              onOk: () => generate({ documentNodeIds: [doc.id], questionNodeIds: [], reGenerateExistingAnswers: true })
+              danger: !!answered,
+              onOk: () => generate({ documentNodeIds: [doc.id], questionNodeIds: [], reGenerateExistingAnswers: !!answered })
             })
           }
         >

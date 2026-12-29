@@ -18,19 +18,38 @@ test.describe('Scheduled task generation', { tag: '@background' }, () => {
         test.setTimeout(240_000);
         const doc = await upload(api, w);
         const task = await createTask(api, w);
-        const document = await node(api, w, task.id, 'DOCUMENT', { documentMetadata: { documentTitle: doc.title } }, { documentId: doc.id });
+        const document = await node(api, w, task.id, 'DOCUMENT', {
+            documentMetadata: { documentTitle: doc.title, insightsSummary: { answerText: 'Previous summary' } },
+        }, { documentId: doc.id });
         const question = await node(api, w, task.id, 'QUESTION', { questionTitle: 'Method', message: 'Describe least squares', order: 1, insightConfig: { version: 1, answerMode: 'GENERATED_TEXT' } });
-        const id = await json(await call(api, w, 'post', `${taskPath(w, task.id)}/execute`, { documentNodeIds: [document.id], questionNodeIds: [question.id], reGenerateExistingAnswers: false }));
-        await waitForJob(api, w, id);
-        const answers = await json(await call(api, w, 'post', `${taskPath(w, task.id)}/answers/batch`, { documentNodeIds: [document.id], questionNodeIds: [question.id] }));
-        expect(answers.content.length).toBeGreaterThan(0);
-        expect(JSON.stringify(answers.content)).toContain('MOCK GEMINI RESPONSE');
-        const csv = await ok(await call(api, w, 'get', `${taskPath(w, task.id)}/insights/export-csv`));
+        const other = await node(api, w, task.id, 'QUESTION', { questionTitle: 'Context', message: 'Describe the context', order: 2, insightConfig: { version: 1, answerMode: 'GENERATED_TEXT' } });
+        const base = taskPath(w, task.id);
+        const generate = async (questionNodeIds, reGenerateExistingAnswers) => {
+            const id = await json(await call(api, w, 'post', `${base}/execute`, {
+                documentNodeIds: [document.id], questionNodeIds, reGenerateExistingAnswers,
+            }));
+            await waitForJob(api, w, id);
+        };
+        const answer = async questionId => {
+            const result = await json(await call(api, w, 'post', `${base}/answers/batch`, {
+                documentNodeIds: [document.id], questionNodeIds: [questionId],
+            }));
+            expect(result.content).toHaveLength(1);
+            return result.content[0];
+        };
+        expect(document.nodeValue.documentMetadata.insightsSummary.answerText).toBe('Previous summary');
+        await generate([], false);
+        const nodes = await json(await call(api, w, 'get', `${base}/task-nodes`));
+        expect(nodes.content.find(n => n.id === document.id).nodeValue.documentMetadata.insightsSummary).toBeFalsy();
+        const first = await answer(question.id);
+        const untouched = await answer(other.id);
+        expect(JSON.stringify(first)).toContain('MOCK GEMINI RESPONSE');
+        const csv = await ok(await call(api, w, 'get', `${base}/insights/export-csv`));
         expect(await csv.text()).toContain('MOCK GEMINI RESPONSE');
-        const again = await json(await call(api, w, 'post', `${taskPath(w, task.id)}/execute`, { documentNodeIds: [document.id], questionNodeIds: [question.id], reGenerateExistingAnswers: true }));
-        await waitForJob(api, w, again);
-        const regenerated = await json(await call(api, w, 'post', `${taskPath(w, task.id)}/answers/batch`, { documentNodeIds: [document.id], questionNodeIds: [question.id] }));
-        expect(regenerated.content.length).toBe(answers.content.length);
+
+        await generate([question.id], true);
+        expect((await answer(question.id)).id).not.toBe(first.id);
+        expect((await answer(other.id)).id).toBe(untouched.id);
     });
 
     test('Insights summarizes available answers even when another document has no sections', { tag: '@p1' }, async ({ api, workspace: w }) => {
@@ -56,6 +75,19 @@ test.describe('Scheduled task generation', { tag: '@background' }, () => {
         const nodes = await json(await call(api, w, 'get', `${base}/task-nodes`));
         const doc = nodes.content.find(n => n.id === first.id);
         expect(doc.nodeValue.documentMetadata.insightsSummary).toBeTruthy();
+
+        // Without sections, regeneration cannot produce a replacement answer or summary.
+        const source = await json(await call(api, w, 'get', `/documents/${ready.id}`));
+        for (const section of source.documentInstanceSections) {
+            await ok(await call(api, w, 'delete', `/documents/${ready.id}/sections/${section.id}`));
+        }
+        const again = await json(await call(api, w, 'post', `${base}/execute`, {
+            documentNodeIds: [first.id], questionNodeIds: [question.id], reGenerateExistingAnswers: true,
+        }));
+        await waitForJob(api, w, again, 'FAILED');
+        const after = await json(await call(api, w, 'get', `${base}/task-nodes`));
+        expect(after.content.filter(n => n.nodeType.name === 'ANSWER')).toHaveLength(0);
+        expect(after.content.find(n => n.id === first.id).nodeValue.documentMetadata.insightsSummary).toBeFalsy();
     });
 
     test('Document Digitization processes a PDF with the mock model and exports the output', { tag: '@p2' }, async ({ api, workspace: w }) => {
@@ -69,7 +101,7 @@ test.describe('Scheduled task generation', { tag: '@background' }, () => {
         expect(await csv.text()).toContain('MOCK GEMINI RESPONSE');
     });
 
-    test('failed digitization preserves the last answer and can be retried after fixing the schema', { tag: '@p1' }, async ({ api, workspace: w }) => {
+    test('failed digitization clears old text on regeneration and a normal retry fills the gap', { tag: '@p1' }, async ({ api, workspace: w }) => {
         const doc = await upload(api, w, path.resolve(__dirname, '../../fixtures/formats/sample.pdf'), false);
         const task = await createTask(api, w, 'DOCUMENT_DIGITIZATION');
         const base = taskPath(w, task.id);
@@ -97,9 +129,9 @@ test.describe('Scheduled task generation', { tag: '@background' }, () => {
         await setSchema('{broken json');
         const failed = await generate(true, 'FAILED');
         expect(failed.resumeRequested).toBe(false);
-        expect(await answers()).toEqual(original);
+        expect(await answers()).toEqual([]);
         await setSchema('{"type":"object"}');
-        await generate(true);
+        await generate(false);
         const replaced = await answers();
         expect(replaced).toHaveLength(1);
         expect(replaced).not.toEqual(original);

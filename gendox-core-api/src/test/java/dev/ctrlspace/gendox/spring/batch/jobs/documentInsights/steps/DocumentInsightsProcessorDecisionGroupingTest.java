@@ -44,7 +44,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -94,7 +93,6 @@ class DocumentInsightsProcessorDecisionGroupingTest {
                 messageLocalContextConverter,
                 jobService,
                 new SyncTaskExecutor());
-        ReflectionTestUtils.setField(processor, "reGenerateExistingAnswers", false);
         ReflectionTestUtils.setField(processor, "maxDecisionInputTokens", 30_000);
     }
 
@@ -174,20 +172,15 @@ class DocumentInsightsProcessorDecisionGroupingTest {
     }
 
     @Test
-    void aFailedDecisionMustKeepItsOldAnswer() throws Exception {
+    void aFailedDecisionCountsAsMissingWithoutBlockingSummaries() throws Exception {
         UUID taskId = UUID.randomUUID();
         TaskNode doc = new TaskNode();
         doc.setTaskId(taskId);
         doc.setId(UUID.randomUUID());
         doc.setDocumentId(UUID.randomUUID());
         TaskNode question = decisionQuestion(taskId, List.of());
-        TaskNode old = new TaskNode();
-        old.setCreatedAt(Instant.EPOCH);
-        old.setNodeValue(TaskNodeValueDTO.builder().nodeQuestionId(question.getId()).build());
-        ReflectionTestUtils.setField(processor, "reGenerateExistingAnswers", true);
-        ReflectionTestUtils.setField(processor, "now", Instant.now());
         when(taskNodeService.findAnswerNodesBatch(eq(taskId), eq(List.of(doc.getId())), eq(List.of(question.getId())), any()))
-                .thenReturn(new PageImpl<>(List.of(old)));
+                .thenReturn(new PageImpl<>(List.of()));
         when(taskService.getTaskById(taskId)).thenReturn(new Task());
         when(documentSectionService.getFullNumberedDocumentText(any())).thenThrow(new IllegalStateException("no input"));
         var result = processor.process(TaskDocumentQuestionsDTO.builder().taskId(taskId).documentNode(doc)

@@ -79,7 +79,6 @@ public class InsightsSummaryProcessor extends BatchItemProcessor implements Item
     @Override
     public InsightDocumentAnswersWithSummaryDTO process(TaskDocumentQuestionsDTO documentGroupWithQuestions) throws Exception {
 
-        // The answers writer invalidates summaries only for documents with new answers.
         if (documentGroupWithQuestions.getDocumentNode().getNodeValue().getDocumentMetadata() != null &&
                 documentGroupWithQuestions.getDocumentNode().getNodeValue().getDocumentMetadata().getInsightsSummary() != null) {
             logger.trace("DocumentId: {} already has an insights summary, skipping.",

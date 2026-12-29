@@ -3,6 +3,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.InsightDocumentAns
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskAnswerBatchDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskDocumentQuestionsDTO;
 import org.springframework.core.task.TaskDecorator;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.TaskAnswerWriter;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.UniqueInstanceDecider;
 import dev.ctrlspace.gendox.spring.batch.jobs.documentInsights.steps.*;
 import org.springframework.batch.core.job.Job;
@@ -41,11 +42,12 @@ public class DocumentInsightsJobConfig {
 
     @Bean
     @Qualifier("autoResume")
-    public Job documentInsightsJob(Step documentInsightsStep,
+    public Job documentInsightsJob(Step clearPreviousAnswersStep, Step documentInsightsStep,
                                    Step insightsSummaryStep) {
 
         Flow documentInsightsFlow = new FlowBuilder<Flow>(documentInsightsJobName + "Flow")
-                .start(documentInsightsStep)
+                .start(clearPreviousAnswersStep)
+                .next(documentInsightsStep)
                 .next(insightsSummaryStep)
                 .build();
 
@@ -58,7 +60,7 @@ public class DocumentInsightsJobConfig {
     @Bean
     public Step documentInsightsStep(DocumentInsightsReader reader,
                                      DocumentInsightsProcessor processor,
-                                     DocumentInsightsWriter writer,
+                                     TaskAnswerWriter writer,
                                      TaskExecutor asyncBatchInsightsExecutor,
                                      PlatformTransactionManager platformTransactionManager) {
 

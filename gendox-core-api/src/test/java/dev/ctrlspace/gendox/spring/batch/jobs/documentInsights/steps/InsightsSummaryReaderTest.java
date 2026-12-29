@@ -17,6 +17,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +28,6 @@ import static org.mockito.Mockito.when;
 class InsightsSummaryReaderTest {
     @Mock private TaskNodeService taskNodeService;
     @Mock private TaskService taskService;
-    @Mock private InsightsUtils insightsUtils;
 
     private InsightsSummaryReader reader;
     private UUID taskId;
@@ -35,10 +35,11 @@ class InsightsSummaryReaderTest {
 
     @BeforeEach
     void setUp() {
-        reader = new InsightsSummaryReader(taskNodeService, taskService, insightsUtils);
+        reader = new InsightsSummaryReader(taskNodeService, taskService);
         taskId = UUID.randomUUID();
         jobParameters = new JobParametersBuilder()
                 .addString(JobExecutionParamConstants.TASK_ID, taskId.toString())
+                .addString(JobExecutionParamConstants.QUESTION_NODE_IDS, "[\"" + UUID.randomUUID() + "\"]")
                 .toJobParameters();
     }
 
@@ -52,25 +53,24 @@ class InsightsSummaryReaderTest {
         Page<TaskDocumentQuestionsDTO> result = reader.getPageFromRepository(PageRequest.of(0, 10));
 
         assertThat(result).isEmpty();
-        verifyNoInteractions(insightsUtils, taskNodeService);
+        verifyNoInteractions(taskNodeService);
     }
 
     @Test
     void readsDocumentsWhenSummarizationIsEnabled() throws Exception {
         Task task = new Task();
         task.setSummarizationEnabled(true);
-        TaskNodeCriteria criteria = new TaskNodeCriteria();
+        TaskNodeCriteria criteria = TaskNodeCriteria.builder()
+                .taskId(taskId).documentNodeIds(List.of()).questionNodeIds(List.of()).build();
         Pageable pageable = PageRequest.of(0, 10);
         Page<TaskDocumentQuestionsDTO> expected = Page.empty(pageable);
 
         when(taskService.getTaskById(taskId)).thenReturn(task);
-        when(insightsUtils.fromJobParamsToTaskNodeCriteria(jobParameters, taskId.toString())).thenReturn(criteria);
         when(taskNodeService.getDocumentsGroupedWithQuestions(criteria, pageable)).thenReturn(expected);
 
         reader.initializeJpaPredicate(jobParameters);
         Page<TaskDocumentQuestionsDTO> result = reader.getPageFromRepository(pageable);
 
         assertThat(result).isSameAs(expected);
-        assertThat(criteria.getQuestionNodeIds()).isEmpty();
     }
 }

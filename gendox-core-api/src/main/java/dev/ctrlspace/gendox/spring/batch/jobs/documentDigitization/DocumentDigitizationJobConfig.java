@@ -6,7 +6,7 @@ import org.springframework.core.task.TaskDecorator;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.UniqueInstanceDecider;
 import dev.ctrlspace.gendox.spring.batch.jobs.documentDigitization.steps.DocumentDigitizationProcessor;
 import dev.ctrlspace.gendox.spring.batch.jobs.documentDigitization.steps.DocumentDigitizationReader;
-import dev.ctrlspace.gendox.spring.batch.jobs.documentDigitization.steps.DocumentDigitizationWriter;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.TaskAnswerWriter;
 import dev.ctrlspace.gendox.spring.batch.jobs.documentDigitization.steps.TempFileCleanupListener;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.step.Step;
@@ -43,10 +43,11 @@ public class DocumentDigitizationJobConfig {
 
     @Bean
     @Qualifier("autoResume")
-    public Job documentDigitizationJob(Step documentDigitizationStep) {
+    public Job documentDigitizationJob(Step clearPreviousAnswersStep, Step documentDigitizationStep) {
 
         Flow documentDigitizationFlow = new FlowBuilder<Flow>(documentDigitizationJobName + "Flow")
-                .start(documentDigitizationStep)
+                .start(clearPreviousAnswersStep)
+                .next(documentDigitizationStep)
                 .build();
 
         return new JobBuilder(documentDigitizationJobName, jobRepository)
@@ -58,7 +59,7 @@ public class DocumentDigitizationJobConfig {
     @Bean
     public Step documentDigitizationStep(DocumentDigitizationReader documentDigitizationReader,
                                          DocumentDigitizationProcessor documentDigitizationProcessor,
-                                         DocumentDigitizationWriter documentDigitizationWriter,
+                                         TaskAnswerWriter writer,
                                          TempFileCleanupListener tempFileCleanupListener,
                                          TaskExecutor asyncBatchDigitizationExecutor,
                                          PlatformTransactionManager transactionManager) {
@@ -67,7 +68,7 @@ public class DocumentDigitizationJobConfig {
                 .<TaskDocumentMetadataDTO, TaskAnswerBatchDTO>chunk(chunkSize, transactionManager)
                 .reader(documentDigitizationReader)
                 .processor(documentDigitizationProcessor)
-                .writer(documentDigitizationWriter)
+                .writer(writer)
                 .taskExecutor(asyncBatchDigitizationExecutor)
                 .listener(tempFileCleanupListener)
                 .build();

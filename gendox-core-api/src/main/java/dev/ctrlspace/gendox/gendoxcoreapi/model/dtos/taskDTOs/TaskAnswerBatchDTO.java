@@ -1,6 +1,5 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs;
 
-import dev.ctrlspace.gendox.gendoxcoreapi.model.TaskNode;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -15,5 +14,4 @@ import java.util.List;
 @Builder(toBuilder = true)
 public class TaskAnswerBatchDTO {
     List<AnswerCreationDTO> newAnswers = new ArrayList<>();
-    List<TaskNode> answersToDelete = new ArrayList<>();
 }

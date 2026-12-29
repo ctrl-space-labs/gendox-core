@@ -233,7 +233,7 @@ const DocumentInsightsView = () => {
       load()
       if (status === 'COMPLETED') toast.success('Answers generated')
       else if (status === 'STOPPED') toast('Generating stopped')
-      else toast.error('Generation was incomplete. Some answers may be missing or from an earlier run. Open an answer to check its date.')
+      else toast.error('Generation was incomplete. Use “Generate missing” to retry unanswered questions.')
     }
   })
 
@@ -398,8 +398,8 @@ const DocumentInsightsView = () => {
     ask({
       title: selected.size ? `Regenerate ${plural(selected.size, 'document')}?` : 'Regenerate every answer?',
       text: selected.size
-        ? 'Every answer in the selected rows is replaced, including ones you have checked. This can’t be undone.'
-        : 'Every answer in the task is replaced, including ones you have checked. This can’t be undone.',
+        ? 'This deletes all answers in the selected rows, including checked answers, before generating new ones. Failed answers will be blank.'
+        : 'This deletes all answers in the task, including checked answers, before generating new ones. Failed answers will be blank.',
       label: selected.size ? 'Regenerate' : 'Regenerate all',
       onOk: () => generate({ documentNodeIds: [...selected], questionNodeIds: [], reGenerateExistingAnswers: true })
     })

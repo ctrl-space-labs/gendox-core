@@ -76,13 +76,31 @@ class DocumentDigitizationTest {
         verify(nodes).getExistingAnswerNodesLite(any());
     }
 
+    @Test
+    void requestedPagesAreLimitedToTheDocumentRange() throws Exception {
+        var reader = new DocumentDigitizationReader(nodes);
+        reader.setPageSize(10);
+        setField(reader, "docPageChunkSize", 20);
+        var params = new JobParametersBuilder(job.getJobParameters())
+                .addLong("pageFrom", 3L).addLong("pageTo", 5L).toJobParameters();
+        reader.beforeStep(new StepExecution(1L, "step", new JobExecution(2L, job.getJobInstance(), params)));
+        var input = input();
+        document.setNumberOfPages(10);
+        input.setPageFrom(4);
+        input.setPageTo(7);
+        when(nodes.getTaskDocumentMetadataByCriteria(any(), any())).thenReturn(new PageImpl<>(List.of(input)));
+        var range = reader.read();
+        assertThat(range.getPageFrom()).isEqualTo(4);
+        assertThat(range.getPageTo()).isEqualTo(5);
+        assertThat(reader.read()).isNull();
+    }
+
     private DocumentDigitizationProcessor processor() {
         var processor = new DocumentDigitizationProcessor(mock(TaskService.class),
                 mock(ProjectService.class), downloads, digitization, Runnable::run);
         setField(processor, "task", new Task());
         setField(processor, "project", new Project());
         processor.beforeStep(new StepExecution(1L, "digitize", job));
-        setField(processor, "now", Instant.now());
         when(downloads.getFileExtension(anyString())).thenReturn("pdf");
         when(downloads.isPagedFormat("pdf")).thenReturn(true);
         return processor;
@@ -96,15 +114,11 @@ class DocumentDigitizationTest {
     }
 
     @Test
-    void partialRegenerationReplacesOnlyThePageThatSucceeded() throws Exception {
+    void partialDigitizationWritesOnlyThePageThatSucceeded() throws Exception {
         var processor = processor();
-        setField(processor, "reGenerateExistingAnswers", true);
-        TaskNode first = oldAnswer(1);
-        TaskNode second = oldAnswer(2);
         when(digitization.digitizePage(any(), any(), any(), any(), any(), anyInt(), anyInt(), any(), any()))
                 .thenReturn("replacement").thenThrow(new IllegalStateException("model error"));
-        var result = processor.process(input(first, second));
-        assertThat(result.getAnswersToDelete()).containsExactly(first);
+        var result = processor.process(input());
         assertThat(result.getNewAnswers()).hasSize(1);
         var step = new StepExecution(1L, "digitize", job);
         step.setStatus(BatchStatus.STOPPED);
@@ -121,15 +135,12 @@ class DocumentDigitizationTest {
     }
 
     @Test
-    void regenerateKeepsACommittedPageAndAnOldPageWhoseReplacementFailed() throws Exception {
+    void restartSkipsCommittedPagesAndCountsFailedPages() throws Exception {
         var processor = processor();
-        setField(processor, "reGenerateExistingAnswers", true);
         TaskNode saved = oldAnswer(1);
-        saved.setCreatedAt(Instant.now().plusSeconds(10));
-        TaskNode old = oldAnswer(2);
         when(digitization.digitizePage(any(), any(), any(), any(), any(), anyInt(), anyInt(), any(), any()))
                 .thenThrow(new IllegalStateException("model error"));
-        var result = processor.process(input(saved, old));
+        var result = processor.process(input(saved));
         verify(digitization).digitizePage(any(), any(), any(), any(), any(), eq(1), anyInt(), any(), any());
         assertThat(result).isNull(); // no replacement, no write, no progress credited
         var step = new StepExecution(1L, "digitize", job);

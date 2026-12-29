@@ -28,6 +28,10 @@ public class TaskDocumentMetadataDTO {
     private List<UUID> supportingDocumentIds = new ArrayList<>(); // ids of supporting documents linked to this document or Question used in insights task
     private CompletionAnswerSummary insightsSummary; // used in Documents analysed by Insights Job
 
+    public boolean includesPage(int page) {
+        return (pageFrom == null || page >= pageFrom) && (pageTo == null || page <= pageTo);
+    }
+
     //// fields used in Digitization Job
     @JsonIgnore
     private TaskNode taskNode;

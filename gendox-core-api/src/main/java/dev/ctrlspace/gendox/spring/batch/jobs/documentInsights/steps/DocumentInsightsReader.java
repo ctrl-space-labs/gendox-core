@@ -4,9 +4,8 @@ import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.TaskNodeCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskDocumentQuestionsDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.TaskNodeService;
-import dev.ctrlspace.gendox.gendoxcoreapi.services.TaskService;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.GendoxJpaPageReader;
-import dev.ctrlspace.gendox.spring.batch.utils.JobExecutionParamConstants;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.TaskJobParameters;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.batch.core.ExitStatus;
@@ -17,11 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 
-import java.util.List;
-import java.util.UUID;
 
 @Component
 @StepScope
@@ -30,20 +25,16 @@ public class DocumentInsightsReader extends GendoxJpaPageReader<TaskDocumentQues
     private static final Logger logger = LoggerFactory.getLogger(DocumentInsightsReader.class);
     private TaskNodeCriteria criteria;
     private final TaskNodeService taskNodeService;
-    private final InsightsUtils insightsUtils;
 
     @Autowired
-    public DocumentInsightsReader(TaskNodeService taskNodeService, InsightsUtils insightsUtils) {
+    public DocumentInsightsReader(TaskNodeService taskNodeService) {
         this.taskNodeService = taskNodeService;
-        this.insightsUtils = insightsUtils;
     }
 
 
     @Override
     protected ExitStatus initializeJpaPredicate(JobParameters jobParameters) {
-        String taskId = jobParameters.getString(JobExecutionParamConstants.TASK_ID);
-        assert taskId != null;
-        criteria = insightsUtils.fromJobParamsToTaskNodeCriteria(jobParameters, taskId);
+        criteria = TaskJobParameters.criteria(jobParameters);
 
         logger.debug("DocumentInsightsReader initialized with criteria: {}", criteria);
 

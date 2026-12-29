@@ -382,6 +382,61 @@ public class TaskNodeService {
         taskNodeRepository.deleteAllByIds(taskNodeIds);
     }
 
+    @Transactional
+    public void clearInsightSummary(TaskNode document) {
+        TaskDocumentMetadataDTO metadata = document.getNodeValue().getDocumentMetadata();
+        if (metadata != null && metadata.getInsightsSummary() != null) {
+            // The reader may have loaded this document in an earlier chunk.
+            TaskNode current = getTaskNodeById(document.getId());
+            TaskDocumentMetadataDTO currentMetadata = current.getNodeValue().getDocumentMetadata();
+            if (currentMetadata != null) {
+                currentMetadata.setInsightsSummary(null);
+            }
+        }
+    }
+
+    @Transactional
+    public void clearAnswersForRegeneration(TaskNodeCriteria selection) {
+        TaskNodeCriteria criteria = selection.toBuilder().nodeTypeNames(List.of(TaskNodeTypeConstants.ANSWER)).build();
+        var answersByDocument = getExistingAnswerNodesLite(criteria).stream()
+                .collect(Collectors.groupingBy(answer -> answer.getNodeValue().getNodeDocumentId()));
+        if (answersByDocument.isEmpty()) {
+            return;
+        }
+
+        List<UUID> answerIds = new ArrayList<>();
+        var documents = taskNodeRepository.findAll(TaskNodePredicates.build(documentCriteria(selection)));
+        for (TaskNode document : documents) {
+            List<TaskNode> answers = answersByDocument.get(document.getId());
+            if (answers == null) {
+                continue;
+            }
+            TaskDocumentMetadataDTO metadata = document.getNodeValue().getDocumentMetadata();
+            for (TaskNode answer : answers) {
+                Integer page = answer.getNodeValue().getOrder();
+                if (page == null || metadata == null || metadata.includesPage(page)) {
+                    answerIds.add(answer.getId());
+                }
+            }
+            clearInsightSummary(document);
+        }
+        // Deleting edges clears the persistence context. Save any summary changes first.
+        taskNodeRepository.flush();
+        for (int start = 0; start < answerIds.size(); start += 1000) {
+            var ids = answerIds.subList(start, Math.min(start + 1000, answerIds.size()));
+            deleteAnswersConnectionEdges(ids);
+            deleteTaskNodesByIds(ids);
+        }
+    }
+
+    private TaskNodeCriteria documentCriteria(TaskNodeCriteria selection) {
+        return TaskNodeCriteria.builder()
+                .taskId(selection.getTaskId())
+                .nodeTypeNames(List.of(TaskNodeTypeConstants.DOCUMENT))
+                .nodeIds(selection.getDocumentNodeIds())
+                .build();
+    }
+
     public void deleteAnswerTaskNodes(Page<TaskNode> taskNodes) {
         List<UUID> nodeIdsToDelete = taskNodes.stream()
                 .map(TaskNode::getId)
@@ -633,22 +688,12 @@ public class TaskNodeService {
     }
 
     public Page<TaskDocumentQuestionsDTO> getDocumentsGroupedWithQuestions(TaskNodeCriteria criteria, Pageable pageable) {
-        List<UUID> documentNodeIdsFilter = criteria.getDocumentNodeIds();
-        if (documentNodeIdsFilter != null && documentNodeIdsFilter.isEmpty()) {
-            documentNodeIdsFilter = null; // treat empty as null for query
-        }
-
         List<UUID> questionNodeIdsFilter = criteria.getQuestionNodeIds();
         if (questionNodeIdsFilter != null && questionNodeIdsFilter.isEmpty()) {
             questionNodeIdsFilter = null;
         }
 
-        TaskNodeCriteria documentsCriteria = TaskNodeCriteria.builder()
-                .taskId(criteria.getTaskId())
-                .nodeTypeNames(List.of(TaskNodeTypeConstants.DOCUMENT))
-                .nodeIds(documentNodeIdsFilter)
-                .build();
-
+        TaskNodeCriteria documentsCriteria = documentCriteria(criteria);
         Page<TaskNode> documents = taskNodeRepository.findAll(TaskNodePredicates.build(documentsCriteria), pageable);
 
 
@@ -680,7 +725,7 @@ public class TaskNodeService {
     public Page<TaskDocumentMetadataDTO> getTaskDocumentMetadataByCriteria(TaskNodeCriteria criteria, Pageable pageable) throws GendoxException {
         logger.trace("Fetching task document metadata by criteria: {}", criteria);
 
-        Page<TaskNode> nodesPage = taskNodeRepository.findAll(TaskNodePredicates.build(criteria), pageable);
+        Page<TaskNode> nodesPage = taskNodeRepository.findAll(TaskNodePredicates.build(documentCriteria(criteria)), pageable);
         Map<UUID, DocumentInstance> documentsById = getDocumentsById(nodesPage);
 
         List<TaskDocumentMetadataDTO> metadataList = nodesPage.stream()

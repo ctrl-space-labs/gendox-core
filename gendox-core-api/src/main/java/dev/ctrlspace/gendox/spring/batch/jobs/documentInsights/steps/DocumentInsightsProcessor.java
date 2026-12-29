@@ -125,7 +125,6 @@ public class DocumentInsightsProcessor extends TaskAnswerProcessor implements It
                 List.of(documentGroupWithQuestions.getDocumentNode().getId()),
                 questions.stream().map(TaskNode::getId).toList(), Pageable.unpaged()).getContent();
         Set<UUID> answered = existing.stream()
-                .filter(this::alreadyAnswered)
                 .map(answer -> answer.getNodeValue().getNodeQuestionId())
                 .collect(Collectors.toSet());
         questions.removeIf(question -> answered.contains(question.getId()));
@@ -149,7 +148,7 @@ public class DocumentInsightsProcessor extends TaskAnswerProcessor implements It
                 decisionQuestions, documentGroupWithQuestions, task, answerNodeType);
 
         if (llmQuestions.isEmpty()) {
-            return answers(questions.size(), decisionAnswers, existing);
+            return answers(questions.size(), decisionAnswers);
         }
         documentGroupWithQuestions.setQuestionNodes(new ArrayList<>(llmQuestions));
         CompletionRuntimeOverridesDTO overrides = taskService.buildDefaultCompletionOverrides(task);
@@ -223,7 +222,7 @@ public class DocumentInsightsProcessor extends TaskAnswerProcessor implements It
 
         newAnswers.addAll(decisionAnswers);
 
-        return answers(questions.size(), newAnswers, existing);
+        return answers(questions.size(), newAnswers);
     }
 
     private boolean isDecisionQuestion(TaskNode question) {

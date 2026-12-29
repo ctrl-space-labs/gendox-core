@@ -347,7 +347,7 @@ const DigitizationReader = ({ doc, tab, ctx }) => {
       again
         ? {
             title: `Digitize ${doc.name} again?`,
-            text: `${doc.pages ? `All ${doc.pages} pages are` : 'Every page is'} read again and their text replaced.`,
+            text: 'Existing text for the requested pages is deleted first. Pages that fail will be blank.',
             label: 'Digitize again',
             onOk: () => generate({ documentNodeIds: [doc.id], reGenerateExistingAnswers: true })
           }

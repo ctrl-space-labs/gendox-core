@@ -6,7 +6,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.TaskNodeCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskDocumentMetadataDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.TaskNodeService;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.GendoxJpaPageReader;
-import dev.ctrlspace.gendox.spring.batch.utils.JobExecutionParamConstants;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.TaskJobParameters;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.batch.core.ExitStatus;
@@ -18,9 +18,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -48,32 +45,7 @@ public class DocumentDigitizationReader extends GendoxJpaPageReader<TaskDocument
 
     @Override
     protected ExitStatus initializeJpaPredicate(JobParameters jobParameters) {
-        String taskId = jobParameters.getString(JobExecutionParamConstants.TASK_ID);
-        assert taskId != null;
-        criteria = new TaskNodeCriteria();
-        criteria.setTaskId(UUID.fromString(taskId));
-        criteria.setNodeTypeNames(List.of("DOCUMENT"));
-
-        ObjectMapper mapper = JsonMapper.shared();
-
-        // Deserialize documentNodeIds list from JSON string
-        String documentNodeIdsJson = jobParameters.getString(JobExecutionParamConstants.DOCUMENT_NODE_IDS);
-        if (documentNodeIdsJson != null && !documentNodeIdsJson.isBlank()) {
-            try {
-                List<UUID>  documentNodeIds = mapper.readValue(
-                        documentNodeIdsJson,
-                        new TypeReference<List<UUID>>() {
-                        }
-                );
-                criteria.setNodeIds(documentNodeIds);
-            } catch (Exception e) {
-                throw new RuntimeException("Failed to deserialize documentNodeIds JSON", e);
-            }
-        } else {
-            logger.warn("No documentNodeIds provided in job parameters");
-        }
-
-
+        criteria = TaskJobParameters.criteria(jobParameters);
         return null;
     }
 
@@ -110,6 +82,12 @@ public class DocumentDigitizationReader extends GendoxJpaPageReader<TaskDocument
             int totalDocumentPages = (rawPages != null && rawPages > 0) ? rawPages : 1;
             int pageStartIndex = dto.getPageFrom() == null ? 1 : Math.max(1, dto.getPageFrom());
             int pageEndIndex = dto.getPageTo() == null ? totalDocumentPages : Math.min(dto.getPageTo(), totalDocumentPages);
+            if (criteria.getPageFrom() != null) {
+                pageStartIndex = Math.max(pageStartIndex, criteria.getPageFrom());
+            }
+            if (criteria.getPageTo() != null) {
+                pageEndIndex = Math.min(pageEndIndex, criteria.getPageTo());
+            }
             for (int i = pageStartIndex; i <= pageEndIndex; i += docPageChunkSize) {
                 TaskDocumentMetadataDTO chunkDto = dto.toBuilder().build();
                 chunkDto.setPageFrom(i);
