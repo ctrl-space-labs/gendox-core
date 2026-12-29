@@ -116,24 +116,33 @@ public class AiModelUtils {
      */
     static CompletionResponse askWithRetry(AiModel aiModel, boolean streamed, int attempts, long delayMs,
                                            CompletionCall call) throws GendoxException {
-        for (int attempt = 1; ; attempt++) {
+        // at least one call, also when the setting is missing or zero
+        int maxAttempts = Math.max(attempts, 1);
+        RestClientResponseException lastError = null;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
                 return call.ask();
             } catch (RestClientResponseException e) {
-                if (streamed || attempt >= attempts || !isTransient(e.getStatusCode())) {
+                if (streamed || !isTransient(e.getStatusCode())) {
                     throw e;
                 }
+                lastError = e;
+            }
+            if (attempt < maxAttempts) {
                 long waitMs = delayMs * (long) Math.pow(3, attempt - 1);
                 logger.warn("Completion from {} failed with {}; call {} of {} in {} ms",
-                        aiModel.getModel(), e.getStatusCode().value(), attempt + 1, attempts, waitMs);
+                        aiModel.getModel(), lastError.getStatusCode().value(), attempt + 1, maxAttempts, waitMs);
                 try {
                     Thread.sleep(waitMs);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
-                    throw e;
+                    throw lastError;
                 }
             }
         }
+        logger.warn("Completion from {} failed with {} after {} call(s)",
+                aiModel.getModel(), lastError.getStatusCode().value(), maxAttempts);
+        throw lastError;
     }
 
     private static boolean isTransient(HttpStatusCode status) {

@@ -38,8 +38,11 @@ import org.springframework.integration.annotation.Poller;
 import org.springframework.messaging.Message;
 
 import java.io.File;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 
 @Configuration
@@ -115,7 +118,8 @@ public class IntegrationConfiguration {
 
 
                 Map<ProjectIntegrationDTO, List<IntegratedFileDTO>> map = (Map<ProjectIntegrationDTO, List<IntegratedFileDTO>>) message.getPayload();
-                Boolean hasNewFiles = false;
+                // only projects with auto-processing on; the others wait for Process now, as with an upload
+                Set<UUID> projectsToProcess = new LinkedHashSet<>();
 
                 for (Map.Entry<ProjectIntegrationDTO, List<IntegratedFileDTO>> entry : map.entrySet()) {
                     ProjectIntegrationDTO projectIntegrationDTO = entry.getKey();
@@ -125,7 +129,9 @@ public class IntegrationConfiguration {
                         Project project = projectService.getProjectById(projectIntegrationDTO.getProjectId());
 
                         for (IntegratedFileDTO file : integratedFilesDTO) {
-                            hasNewFiles = true;
+                            if (Boolean.TRUE.equals(project.getAutoTraining())) {
+                                projectsToProcess.add(project.getId());
+                            }
                             try {
                                 // handle uploaded files
                                 if (file.getMultipartFile() != null) {
@@ -176,14 +182,14 @@ public class IntegrationConfiguration {
 
                 }
 
-                if (hasNewFiles) {
+                for (UUID projectId : projectsToProcess) {
                     try {
-                        logger.debug("Starting splitter and training jobs");
-                        JobExecution splitterAndTrainingJobExecution = splitterAndTrainingBatchService.runSplitterAndTraining();
+                        logger.debug("Starting splitter and training jobs for project: {}", projectId);
+                        JobExecution splitterAndTrainingJobExecution = splitterAndTrainingBatchService.runSplitterAndTraining(projectId);
                         logger.debug("Splitter and training job status: {}", splitterAndTrainingJobExecution.getStatus());
                     } catch (Exception e) {
-                        logger.error("Error handling integration message: {}", e.getMessage(), e);
-                        throw new RuntimeException(e);
+                        // the other projects still run
+                        logger.error("Splitter and training could not run for project {}: {}", projectId, e.getMessage(), e);
                     }
                 }
 

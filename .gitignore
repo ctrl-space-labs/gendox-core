@@ -139,3 +139,8 @@ gendox-workspace/
 *.certSigningRequest
 *.mobileprovision
 *.provisionprofile
+
+# Local dev test findings
+.ai/dev-findings-list-*.md
+.ai/dev-test-findings-*.md
+.Rhistory

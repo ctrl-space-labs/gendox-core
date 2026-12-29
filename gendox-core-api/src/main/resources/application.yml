@@ -301,12 +301,12 @@ gendox:
       job:
         name: documentDigitizationJob
         thread-pool-size: 1
-        llm-completion-executor-pool-size: 8
+        llm-completion-executor-pool-size: 80
         steps:
           document-digitization-step:
             name: documentDigitizationStep
             chunk-size: 1
-            doc-page-chunk-size: 20  # Process docs at batches of 20 pages
+            doc-page-chunk-size: 80
             pageable-size: 50
   user-invitation:
     accept-url-template: /accept-invitation/?email=%s&token=%s
