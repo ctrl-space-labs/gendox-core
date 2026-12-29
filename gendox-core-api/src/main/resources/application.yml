@@ -287,12 +287,12 @@ gendox:
       job:
         name: documentDigitizationJob
         thread-pool-size: 1     # Process books 2-by-2, each book runs in parallel multiple pages
-        llm-completion-executor-pool-size: 8     # Run 10 LLM completions in parallel for 10 pages
+        llm-completion-executor-pool-size: 80     # Run up to 80 LLM completions in parallel, one per page
         steps:
           document-digitization-step:
             name: documentDigitizationStep
             chunk-size: 1
-            doc-page-chunk-size: 20  # Process docs at batches of 20 pages
+            doc-page-chunk-size: 80  # Process docs at batches of 80 pages
             pageable-size: 1000
   user-invitation:
     accept-url-template: /accept-invitation/?email=%s&token=%s
