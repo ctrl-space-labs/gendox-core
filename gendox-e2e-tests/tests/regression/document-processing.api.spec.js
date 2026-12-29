@@ -2,6 +2,7 @@ const fs = require('fs');
 const { test, expect } = require('../../support/workspace');
 const { call, ok, json, projectPath } = require('../../support/domain');
 const documents = require('../../page-objects/apis/documents');
+const { getSectionEmbedding } = require('../../page-objects/apis/embeddingsProject');
 
 /**
  * Processing turns an uploaded document into sections (splitter job) and makes those sections
@@ -21,9 +22,9 @@ const setAutomaticProcessing = async (api, w, on) => {
 };
 
 // A text file of its own, so each document has a name and content no other test shares.
-const uploadText = async (api, w, testInfo, name) => {
+const uploadText = async (api, w, testInfo, name, extraText = '') => {
     const file = testInfo.outputPath(`${name}.txt`);
-    fs.writeFileSync(file, `${name}\n\nThe method of least squares fits a line to measured points (${name}).\n`);
+    fs.writeFileSync(file, `${name}\n\nThe method of least squares fits a line to measured points (${name}). ${extraText}\n`);
     await ok(await documents.uploadDocument(api, w.ownerToken, w.organizationId, w.projectId, file));
     const listing = await json(await call(api, w, 'get', `${projectPath(w)}/documents?size=100`));
     const document = listing.content.find(d => d.title === name);
@@ -62,11 +63,11 @@ const expectSplit = (api, w, document) =>
 test.describe('Document processing', { tag: ['@background', '@p1'] }, () => {
     test('rerunning the splitter keeps unchanged sections and training makes them searchable', async ({ api, workspace: w }, testInfo) => {
         await setAutomaticProcessing(api, w, false);
-        // Each document is a separate chunk. The same project settings must work across workers.
-        const docs = [];
-        for (const name of ['reprocess', 'second', 'third']) {
-            docs.push(await uploadText(api, w, testInfo, name));
-        }
+        const docs = [
+            await uploadText(api, w, testInfo, 'reprocess'),
+            await uploadText(api, w, testInfo, 'second'),
+            await uploadText(api, w, testInfo, 'literal-token', '<|endoftext|>'),
+        ];
         const [doc] = docs;
         const run = async (jobName, name, previous = 0) => {
             const base = projectPath(w);
@@ -99,6 +100,18 @@ test.describe('Document processing', { tag: ['@background', '@p1'] }, () => {
         }));
         await run('TRAINING', 'documentTrainingJob', rerun);
         expect((await searchableIds(api, w)).has(doc.id)).toBe(true);
+    });
+
+    test('concurrent first writes for a section return the same embedding', async ({ api, workspace: w }, testInfo) => {
+        await setAutomaticProcessing(api, w, false);
+        const doc = await uploadText(api, w, testInfo, 'concurrent');
+        await ok(await call(api, w, 'get', `${projectPath(w)}/splitting/training?jobName=SPLITTER&projectId=${w.projectId}`));
+        await expectSplit(api, w, doc);
+        const { documentInstanceSections } = await json(await call(api, w, 'get', `/documents/${doc.id}`));
+        const embed = async () => json(await getSectionEmbedding(api, w.ownerToken, w.projectId, documentInstanceSections[0].id));
+        const [first, second] = await Promise.all([embed(), embed()]);
+        expect(first.id).toBeTruthy();
+        expect(second.id).toBe(first.id);
     });
 
     test('with automatic processing on, an uploaded document becomes searchable with no further action', async ({ api, workspace: w }, testInfo) => {

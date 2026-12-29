@@ -10,6 +10,7 @@ import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.springframework.batch.core.configuration.annotation.StepScope;
+import org.springframework.batch.infrastructure.item.ItemProcessor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Component;
@@ -22,7 +23,7 @@ import java.util.stream.IntStream;
 
 @Component
 @StepScope
-public class DocumentDigitizationProcessor extends TaskAnswerProcessor<TaskDocumentMetadataDTO> {
+public class DocumentDigitizationProcessor extends TaskAnswerProcessor implements ItemProcessor<TaskDocumentMetadataDTO, TaskAnswerBatchDTO> {
 
     private static final Logger logger = org.slf4j.LoggerFactory.getLogger(DocumentDigitizationProcessor.class);
     private final DownloadService downloadService;
@@ -126,7 +127,7 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor<TaskDocum
 
         PageContent content = loadPageContent(documentInstance, pagesToProcess, task);
         if (content == null) {
-            return answers(pagesToProcess.size(), List.of(), existingNodes, TaskNodeValueDTO::getOrder);
+            return answers(pagesToProcess.size(), List.of(), existingNodes);
         }
 
         String digitizationPrompt = DocumentDigitizationService.composeDigitizationPrompt(
@@ -160,7 +161,7 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor<TaskDocum
         logger.debug("Processing document node: {}, instance id: {}, prompt: {}",
                 documentNode.getId(), documentInstance.getId(), promptPreview);
 
-        return answers(pagesToProcess.size(), newAnswers, existingNodes, TaskNodeValueDTO::getOrder);
+        return answers(pagesToProcess.size(), newAnswers, existingNodes);
     }
 
     private record PageContent(List<String> images, List<String> texts, int pageOffset) {}

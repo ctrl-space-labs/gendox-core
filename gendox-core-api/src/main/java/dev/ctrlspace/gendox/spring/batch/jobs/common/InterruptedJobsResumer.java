@@ -20,13 +20,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
-/**
- * Continues the job runs that a shutdown, deploy or crash interrupted (see {@link RunningJobs}).
- * <p>
- * To continue is a Spring Batch restart: a new execution of the same job instance, with the same parameters. Steps that
- * completed are skipped; the interrupted step reads its items from the beginning and its processor skips the ones that
- * are already done. Only jobs qualified with {@code autoResume} are restarted.
- */
+/** Recovers abandoned executions and restarts eligible jobs with their original parameters. */
 @Component
 public class InterruptedJobsResumer {
 
@@ -67,7 +61,7 @@ public class InterruptedJobsResumer {
     }
 
     public void resumeInterruptedJobs() {
-        // this server's own runs come first: after a pause (sleep, lost database) they would look dead
+        // Refresh local timestamps before scanning for stale rows after a JVM or database pause.
         runningJobs.heartbeat();
 
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
@@ -112,7 +106,7 @@ public class InterruptedJobsResumer {
         logger.warn("Closed job execution {} after losing its heartbeat, resume={}", execution.getId(), resume);
     }
 
-    /** The job itself may be what kills the server, e.g. a file that takes all the memory. */
+    /** Limit restart loops when the same input repeatedly crashes a worker. */
     private boolean keepsDyingWithoutProgress(JobExecution execution) {
         return jobRepository.getJobExecutions(execution.getJobInstance()).stream()
                 .limit(MAX_DEATHS_WITHOUT_PROGRESS)
@@ -128,7 +122,7 @@ public class InterruptedJobsResumer {
             return;
         }
         if (!uniqueInstanceDecider.findRunningInSameProject(execution).isEmpty()) {
-            return; // it would be skipped as a duplicate; the next check tries again
+            return; // Retry after the competing execution finishes.
         }
         JobExecution resumed;
         try {

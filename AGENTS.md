@@ -196,7 +196,9 @@ Swagger UI is available at `/api-documentation` when the server is running.
 Long-running maintenance work on the data (re-encryption, a backfill, a migration that SQL alone cannot do) is a Spring Batch job, not a script or a one-off endpoint. `secretsReencryptJob` (`spring/batch/jobs/secretsReencrypt/`) is the example to copy.
 
 - A chunk-oriented step (reader, writer, a commit per chunk), safe to stop and to run again.
-- All jobs report a heartbeat. To resume automatically after shutdown or a crash, mark the job bean with `@Qualifier("autoResume")` and ensure it can reread its interrupted step and skip completed work. User stops stay stopped.
+- `SpringBatchConfiguration` attaches `RunningJobs` to every job. Each instance sends heartbeats only for its own executions. `InterruptedJobsResumer` checks the shared job repository under ShedLock.
+- Mark a restartable job bean with `@Qualifier("autoResume")` only if its interrupted step can reread input and skip committed work. Spring injects those beans into `RunningJobs`. Manual stops and ordinary processing failures stay closed.
+- During the first rollout of heartbeat recovery, drain jobs on pre-heartbeat instances before starting the new version. All workers need the same database and access to the same input files.
 - The job's config class is added to the `@ComponentScan` of `SpringBatchConfiguration`.
 - Two ways to start it. An endpoint for platform administrators calls `jobOperator.start(...)`, and the job runs in the background. Or from the command line, where the application starts, runs the one job and exits (code 0 when the job completed):
 

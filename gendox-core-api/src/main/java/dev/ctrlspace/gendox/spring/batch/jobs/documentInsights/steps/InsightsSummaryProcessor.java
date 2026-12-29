@@ -1,45 +1,44 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.documentInsights.steps;
 
-import tools.jackson.databind.json.JsonMapper;
-
-
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 import com.knuddels.jtokkit.api.EncodingRegistry;
-import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionRuntimeOverridesDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.TaskNodeCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.constants.TaskNodeTypeConstants;
-import org.jetbrains.annotations.Nullable;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.BatchItemProcessor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.util.json.schema.JsonSchemaGenerator;
 import org.springframework.batch.core.configuration.annotation.StepScope;
+import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.infrastructure.item.ItemProcessor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.*;
 
-
 @Component
 @StepScope
-public class InsightsSummaryProcessor implements ItemProcessor<TaskDocumentQuestionsDTO, InsightDocumentAnswersWithSummaryDTO> {
+public class InsightsSummaryProcessor extends BatchItemProcessor implements ItemProcessor<TaskDocumentQuestionsDTO, InsightDocumentAnswersWithSummaryDTO> {
 
     private static final Logger logger = LoggerFactory.getLogger(InsightsSummaryProcessor.class);
 
-    @Value("#{jobParameters['reGenerateExistingAnswers'] == 'true'}")
-    private Boolean reGenerateExistingAnswers;
+    @Override
+    public void beforeStep(StepExecution step) {
+        var context = step.getJobExecution().getExecutionContext();
+        recordMissing(context.getInt(DocumentInsightsProcessor.MISSING_ANSWERS, 0));
+    }
 
     private final CompletionService completionService;
     private final ProjectService projectService;
@@ -80,8 +79,7 @@ public class InsightsSummaryProcessor implements ItemProcessor<TaskDocumentQuest
     @Override
     public InsightDocumentAnswersWithSummaryDTO process(TaskDocumentQuestionsDTO documentGroupWithQuestions) throws Exception {
 
-        // if already has summary and not reGenerateExistingAnswers, skip
-        // the summaries are deleted in the Writer before this step runs
+        // The answers writer invalidates summaries only for documents with new answers.
         if (documentGroupWithQuestions.getDocumentNode().getNodeValue().getDocumentMetadata() != null &&
                 documentGroupWithQuestions.getDocumentNode().getNodeValue().getDocumentMetadata().getInsightsSummary() != null) {
             logger.trace("DocumentId: {} already has an insights summary, skipping.",
@@ -127,7 +125,7 @@ public class InsightsSummaryProcessor implements ItemProcessor<TaskDocumentQuest
     }
 
 
-    private CompletionAnswerSummary getDocumentAnswerSummary(TaskDocumentQuestionsDTO documentGroupWithQuestions, Task task, Project project, CompletionRuntimeOverridesDTO overrides) {
+    private CompletionAnswerSummary getDocumentAnswerSummary(TaskDocumentQuestionsDTO documentGroupWithQuestions, Task task, Project project, CompletionRuntimeOverridesDTO overrides) throws Exception {
         TaskNodeCriteria allAnswersForDocumentCriteria = TaskNodeCriteria.builder()
                 .taskId(documentGroupWithQuestions.getTaskId())
                 .nodeTypeNames(List.of("ANSWER"))
@@ -225,37 +223,13 @@ public class InsightsSummaryProcessor implements ItemProcessor<TaskDocumentQuest
         message.setUpdatedBy(project.getProjectAgent().getUserId());
         message = messageService.createMessage(message);
 
-        CompletionAnswerSummary completionQuestionResponse = getCompletionSummary(message, project, documentGroupWithQuestions.getDocumentNode(), overrides);
-        return completionQuestionResponse;
-    }
-
-
-    private @Nullable CompletionAnswerSummary getCompletionSummary(Message message, Project project, TaskNode documentNode, CompletionRuntimeOverridesDTO overrides) {
-        CompletionAnswerSummary answer;
-        List<Message> response = null;
         try {
-            response = completionService.getCompletion(message, new ArrayList<>(), project, buildResponseSchema(new ParameterizedTypeReference<CompletionAnswerSummary>() {
-            }), overrides);
-            answer = objectMapper.readValue(response.getLast().getValue(), CompletionAnswerSummary.class);
-        } catch (GendoxException e) {
-            logger.warn("Error getting completion for message: {}, error: {}", message.getId(), e.getMessage());
-            logger.warn("Skipping summarizing answers dor documentId: {}",
-                    documentNode.getDocumentId());
-            return null;
-
-        } catch (JacksonException | IllegalArgumentException e) {
-            logger.warn("Error converting Json completion to GroupedQuestionAnswers, message: {}, error: {}", message.getId(), e.getMessage());
-            logger.warn("Response Completion message is: {}", response.getLast().getValue());
-            logger.warn("Skipping processing documentId: {}",
-                    documentNode.getDocumentId());
-            return null;
-        } catch (Exception e) {
-            logger.warn("Unexpected error during completion for message: {}, error: {}", message.getId(), e.getMessage());
+            var schema = buildResponseSchema(new ParameterizedTypeReference<CompletionAnswerSummary>() {});
+            var response = completionService.getCompletion(message, new ArrayList<>(), project, schema, overrides);
+            return objectMapper.readValue(response.getLast().getValue(), CompletionAnswerSummary.class);
+        } catch (Exception failure) {
+            recordFailure(documentGroupWithQuestions.getDocumentNode().getId(), failure);
             return null;
         }
-        return answer;
     }
-
-
 }
-

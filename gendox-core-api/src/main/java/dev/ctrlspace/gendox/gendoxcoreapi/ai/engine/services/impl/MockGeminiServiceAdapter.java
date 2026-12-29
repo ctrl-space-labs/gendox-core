@@ -205,6 +205,13 @@ public class MockGeminiServiceAdapter implements AiModelApiAdapterService {
                 }
             }
             mockContent = structured.toString();
+        } else if (responseJsonSchema != null) {
+            var fields = responseJsonSchema.path("schema").path("properties");
+            if (fields.has("answerText") && fields.has("answerFlagEnum") && fields.has("answerValue")) {
+                mockContent = JsonNodeFactory.instance.objectNode()
+                        .put("answerText", "Mock summary of available answers")
+                        .put("answerValue", "Mock summary").put("answerFlagEnum", "OK").toString();
+            }
         }
 
         return CompletionResponse.builder()

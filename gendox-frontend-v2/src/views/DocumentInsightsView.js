@@ -233,7 +233,7 @@ const DocumentInsightsView = () => {
       load()
       if (status === 'COMPLETED') toast.success('Answers generated')
       else if (status === 'STOPPED') toast('Generating stopped')
-      else toast.error('Generating ended with an error. Some answers may be missing.')
+      else toast.error('Generation was incomplete. Some answers may be missing or from an earlier run. Open an answer to check its date.')
     }
   })
 

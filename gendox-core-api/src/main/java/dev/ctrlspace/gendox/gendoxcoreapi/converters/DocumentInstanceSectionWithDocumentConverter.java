@@ -62,7 +62,7 @@ public class DocumentInstanceSectionWithDocumentConverter implements GendoxConve
         }
         List<UUID> sectionIds = documentInstanceSections.stream().map(DocumentInstanceSection::getId).toList();
         Map<UUID, EmbeddingGroup> embeddingGroupBySectionId = embeddingGroupRepository.findAllBySectionIdIn(sectionIds).stream()
-                .collect(Collectors.toMap(EmbeddingGroup::getSectionId, Function.identity()));
+                .collect(Collectors.toMap(EmbeddingGroup::getSectionId, Function.identity(), (newest, older) -> newest));
         Map<UUID, String> aiModelNameById = new HashMap<>();
 
         List<DocumentInstanceSectionDTO> documentInstanceSectionDTOs = new ArrayList<>();

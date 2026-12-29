@@ -1,5 +1,6 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.training.steps;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.ai.engine.model.dtos.generic.EmbeddingResponse;
 import dev.ctrlspace.gendox.gendoxcoreapi.converters.DocumentSectionCriteriaJobParamsConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
@@ -12,6 +13,8 @@ import dev.ctrlspace.gendox.gendoxcoreapi.services.ProjectAgentService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CryptographyUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.DocumentUtils;
 import org.junit.jupiter.api.Test;
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.step.StepExecution;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -21,8 +24,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -45,6 +49,7 @@ class DocumentInstanceSectionProcessorTest {
         DocumentUtils documentUtils = mock(DocumentUtils.class);
 
         ProjectAgent agent = new ProjectAgent();
+        agent.setProject(new Project());
         agent.setSectionTemplateId(UUID.randomUUID());
         agent.setSemanticSearchModel(new AiModel());
         agent.getSemanticSearchModel().setId(UUID.randomUUID());
@@ -55,7 +60,8 @@ class DocumentInstanceSectionProcessorTest {
         when(documentUtils.extractDocumentNameFromUrl(any())).thenReturn("report");
         when(cryptographyUtils.calculateSHA256(anyString())).thenReturn("hash");
         when(embeddingService.getEmbeddingForMessage(any(ProjectAgent.class), anyString(), any()))
-                .thenThrow(new GendoxException("EMBEDDING_FAILED", "rate limited", HttpStatus.TOO_MANY_REQUESTS));
+                .thenThrow(new GendoxException("EMBEDDING_FAILED", "rate limited", HttpStatus.TOO_MANY_REQUESTS))
+                .thenReturn(mock(EmbeddingResponse.class));
 
         DocumentInstance document = new DocumentInstance();
         document.setId(UUID.randomUUID());
@@ -79,13 +85,19 @@ class DocumentInstanceSectionProcessorTest {
         var ids = List.of(section.getId(), other.getId());
         when(embeddingService.getSectionHashes(ids)).thenReturn(List.of(
                 new SectionHash(section.getId(), agent.getSemanticSearchModel().getId(), "hash"),
+                new SectionHash(section.getId(), agent.getSemanticSearchModel().getId(), "old hash"),
                 new SectionHash(other.getId(), UUID.randomUUID(), "hash")));
 
         var inputs = reader.getPageFromRepository(PageRequest.of(0, 10)).getContent();
         var processor = new DocumentInstanceSectionProcessor(embeddingService, cryptographyUtils, documentUtils);
         assertNull(processor.process(inputs.getFirst()));
         // The text is identical, but the second embedding belongs to an old model.
-        assertThrows(GendoxException.class, () -> processor.process(inputs.getLast()));
+        assertNull(processor.process(inputs.getLast()));
+        assertNotNull(processor.process(inputs.getLast()));
+        var step = mock(StepExecution.class);
+        when(step.getStatus()).thenReturn(BatchStatus.COMPLETED);
+        assertEquals("PARTIAL", processor.afterStep(step).getExitCode());
+        verify(step).setStatus(BatchStatus.FAILED);
         verify(projectAgentService).getAgentByDocumentId(document.getId());
         verify(templateRepository).findByIdIs(agent.getSectionTemplateId());
         verify(embeddingService).getSectionHashes(ids);

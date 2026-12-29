@@ -21,12 +21,7 @@ import java.util.Iterator;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
-/**
- * A common JPA Reader for Spring Batch jobs. Generics are used to describe the input and output types.
- * Each Reader will get a Params object what will include at least the period of time to read from the DB.
- * <p>
- * Different Gendox Readers will just extend this one to provide, reader-specific implementation.
- */
+/** Page through a stable sort order. On restart each processor filters previously completed items. */
 @StepScope
 public abstract class GendoxJpaPageReader<T> implements ItemStreamReader<T> {
     Logger logger = LoggerFactory.getLogger(getClass());
@@ -93,7 +88,7 @@ public abstract class GendoxJpaPageReader<T> implements ItemStreamReader<T> {
 
     private Page<T> fetchNextPage() throws GendoxException {
         currentPageIndex++;
-        // without an order, the pages overlap as soon as the job writes to the table it reads: some items come twice, others never
+        // Break ties in the job-specific sort order so a row cannot appear on two pages.
         Pageable pageable = PageRequest.of(currentPageIndex, pageSize, Sort.by("id"));
         return getPageFromRepository(pageable);
     }

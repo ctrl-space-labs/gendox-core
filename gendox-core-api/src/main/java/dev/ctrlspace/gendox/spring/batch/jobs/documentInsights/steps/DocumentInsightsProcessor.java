@@ -23,8 +23,11 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.util.json.schema.JsonSchemaGenerator;
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.configuration.annotation.StepScope;
 import org.springframework.batch.core.step.StepExecution;
+import org.springframework.batch.infrastructure.item.ItemProcessor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -43,10 +46,9 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
-
 @Component
 @StepScope
-public class DocumentInsightsProcessor extends TaskAnswerProcessor<TaskDocumentQuestionsDTO> {
+public class DocumentInsightsProcessor extends TaskAnswerProcessor implements ItemProcessor<TaskDocumentQuestionsDTO, TaskAnswerBatchDTO> {
 
     private static final Logger logger = LoggerFactory.getLogger(DocumentInsightsProcessor.class);
     private final JobService jobService;
@@ -100,6 +102,17 @@ public class DocumentInsightsProcessor extends TaskAnswerProcessor<TaskDocumentQ
         this.asyncInsightsLlmCompletionsExecutor = asyncInsightsLlmCompletionsExecutor;
     }
 
+    static final String MISSING_ANSWERS = "missingInsightAnswers";
+
+    @Override
+    public ExitStatus afterStep(StepExecution step) {
+        // Let summaries run on the saved answers. Keep the count if the summary step is restarted.
+        if (step.getStatus() == BatchStatus.COMPLETED) {
+            step.getJobExecution().getExecutionContext().putInt(MISSING_ANSWERS, failureCount());
+        }
+        return null;
+    }
+
     @Override
     public TaskAnswerBatchDTO process(TaskDocumentQuestionsDTO documentGroupWithQuestions) throws Exception {
 
@@ -136,7 +149,7 @@ public class DocumentInsightsProcessor extends TaskAnswerProcessor<TaskDocumentQ
                 decisionQuestions, documentGroupWithQuestions, task, answerNodeType);
 
         if (llmQuestions.isEmpty()) {
-            return answers(questions.size(), decisionAnswers, existing, TaskNodeValueDTO::getNodeQuestionId);
+            return answers(questions.size(), decisionAnswers, existing);
         }
         documentGroupWithQuestions.setQuestionNodes(new ArrayList<>(llmQuestions));
         CompletionRuntimeOverridesDTO overrides = taskService.buildDefaultCompletionOverrides(task);
@@ -210,7 +223,7 @@ public class DocumentInsightsProcessor extends TaskAnswerProcessor<TaskDocumentQ
 
         newAnswers.addAll(decisionAnswers);
 
-        return answers(questions.size(), newAnswers, existing, TaskNodeValueDTO::getNodeQuestionId);
+        return answers(questions.size(), newAnswers, existing);
     }
 
     private boolean isDecisionQuestion(TaskNode question) {
@@ -280,7 +293,7 @@ public class DocumentInsightsProcessor extends TaskAnswerProcessor<TaskDocumentQ
                 .build();
         String serializedInput = objectMapper.writeValueAsString(request);
         Encoding encoding = encodingRegistry.getEncodingForModel(ModelType.GPT_4O);
-        if (encoding.countTokens(serializedInput) > maxDecisionInputTokens) {
+        if (encoding.countTokensOrdinary(serializedInput) > maxDecisionInputTokens) {
             return questions.stream()
                     .map(question -> decisionAnswerNode(question, group, answerNodeType,
                             "The decision document and questions are too large for the selected decision model context window.",
@@ -825,7 +838,7 @@ public class DocumentInsightsProcessor extends TaskAnswerProcessor<TaskDocumentQ
     }
 
     private static int countQuestionTokens(Encoding enc, String text, Page<DocumentInstance> supportingDocuments) {
-        int qTokens = enc.countTokens(text);
+        int qTokens = enc.countTokensOrdinary(text);
         // If it isn't int, we should be rich :)
         qTokens += (int) supportingDocuments.stream()
                 .mapToLong(doc -> doc.getTotalTokens() == null ? 0L : doc.getTotalTokens())
@@ -885,7 +898,7 @@ public class DocumentInsightsProcessor extends TaskAnswerProcessor<TaskDocumentQ
         int currentTokens = 0;
 
         for (DocumentInstanceSection section : sections) {
-            int sectionTokens = enc.encode(section.getSectionValue()).size();
+            int sectionTokens = enc.countTokensOrdinary(section.getSectionValue());
 
             // if adding this section would overflow the 100k-token budget, flush
             if (currentTokens + sectionTokens > task.getMaxSectionsChunkTokens() && !currentGroup.isEmpty()) {

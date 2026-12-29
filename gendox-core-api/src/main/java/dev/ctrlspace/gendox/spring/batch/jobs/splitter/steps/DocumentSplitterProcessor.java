@@ -1,8 +1,5 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.splitter.steps;
 
-import com.amazonaws.AmazonClientException;
-import com.amazonaws.services.s3.AmazonS3;
-import com.amazonaws.services.s3.model.GetObjectMetadataRequest;
 import com.knuddels.jtokkit.api.Encoding;
 import com.knuddels.jtokkit.api.EncodingRegistry;
 import com.knuddels.jtokkit.api.ModelType;
@@ -15,6 +12,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CryptographyUtils;
 import dev.ctrlspace.gendox.integrations.gendox.api.model.dto.ContentDTO;
 import dev.ctrlspace.gendox.integrations.gendox.api.services.GendoxAPIIntegrationService;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.BatchItemProcessor;
 import dev.ctrlspace.gendox.spring.batch.utils.JobExecutionParamConstants;
 import jakarta.annotation.Nullable;
 import jakarta.persistence.EntityManager;
@@ -29,14 +27,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
 @Component
 @StepScope
-public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance, DocumentSectionDTO> {
+public class DocumentSplitterProcessor extends BatchItemProcessor implements ItemProcessor<DocumentInstance, DocumentSectionDTO> {
 
     private final SplitFileService splitFileService;
     Logger logger = LoggerFactory.getLogger(DocumentSplitterProcessor.class);
@@ -46,7 +42,6 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
     @PersistenceContext
     private EntityManager entityManager;
 
-    private final AmazonS3 s3;
     private ProjectAgentService projectAgentService;
     private DocumentDigitizationService documentDigitizationService;
     private DownloadService downloadService;
@@ -59,7 +54,6 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
 
     @Autowired
     public DocumentSplitterProcessor(ProjectAgentService projectAgentService,
-                                     AmazonS3 s3,
                                      DocumentDigitizationService documentDigitizationService,
                                      DownloadService downloadService,
                                      GendoxAPIIntegrationService gendoxAPIIntegrationService,
@@ -68,7 +62,6 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
                                      OrganizationWebSiteService organizationWebSiteService,
                                      EncodingRegistry encodingRegistry,
                                      SplitFileService splitFileService) {
-        this.s3 = s3;
         this.projectAgentService = projectAgentService;
         this.documentDigitizationService = documentDigitizationService;
         this.downloadService = downloadService;
@@ -92,7 +85,15 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
 
     @Override
     public DocumentSectionDTO process(DocumentInstance instance) throws Exception {
-        logger.trace("Start processing document: {}", instance.getId());
+        try {
+            return split(instance);
+        } catch (Exception failure) {
+            recordFailure(instance.getId(), failure);
+            return null;
+        }
+    }
+
+    private DocumentSectionDTO split(DocumentInstance instance) throws Exception {
         String tempFilePrefix = "splitter-" + UUID.randomUUID();
         Path file = null;
 
@@ -103,7 +104,7 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
             if (!apiIntegration) {
                 if (Boolean.TRUE.equals(skipUnchangedDocs) && instance.getDocumentSha256Hash() != null
                         && (digitize || downloadService.isTextFile(downloadService.getFileExtension(instance.getRemoteUrl())))
-                        && matchesS3Checksum(instance)) {
+                        && downloadService.matchesChecksum(instance.getRemoteUrl(), instance.getDocumentSha256Hash())) {
                     return null;
                 }
                 file = downloadService.downloadToTemp(instance.getRemoteUrl(), tempFilePrefix);
@@ -130,7 +131,7 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
             entityManager.detach(instance);
 
             // using gpt-4o encoding for token counting - not perfect but good enough approximation for all models
-            int totalTokens = enc.countTokens(fileContent);
+            int totalTokens = enc.countTokensOrdinary(fileContent);
             instance.setTotalTokens((long)totalTokens);
 
             // Step 3: Split content into sections
@@ -192,29 +193,6 @@ public class DocumentSplitterProcessor implements ItemProcessor<DocumentInstance
 
     private static boolean isApiIntegration(DocumentInstance instance) {
         return "API_INTEGRATION_FILE".equals(instance.getFileType().getName());
-    }
-
-    /** Only compare byte hashes. A PDF parsed as text is hashed after extraction, and an ETag is not SHA-256. */
-    private boolean matchesS3Checksum(DocumentInstance instance) {
-        String url = instance.getRemoteUrl();
-        if (!url.startsWith("s3://") || url.contains("?") || url.contains("#") || url.contains("%")) {
-            return false;
-        }
-        int slash = url.indexOf('/', 5);
-        if (slash < 0) {
-            return false;
-        }
-        var request = new GetObjectMetadataRequest(url.substring(5, slash), url.substring(slash + 1));
-        request.putCustomRequestHeader("x-amz-checksum-mode", "ENABLED");
-        try {
-            Object value = s3.getObjectMetadata(request).getRawMetadataValue("x-amz-checksum-sha256");
-            // Multipart checksums have a part-count suffix and cannot match the digest of the complete file.
-            return value instanceof String hash && hash.length() == 44
-                    && HexFormat.of().formatHex(Base64.getDecoder().decode(hash)).equals(instance.getDocumentSha256Hash());
-        } catch (AmazonClientException | IllegalArgumentException e) {
-            logger.debug("Checksum unavailable for document {}, verifying downloaded bytes", instance.getId(), e);
-            return false;
-        }
     }
 
     /**

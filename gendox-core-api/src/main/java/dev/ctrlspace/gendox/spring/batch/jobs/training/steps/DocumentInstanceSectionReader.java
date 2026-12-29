@@ -27,14 +27,13 @@ import org.springframework.stereotype.Component;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.List;
 
 @Component
 @StepScope
 public class DocumentInstanceSectionReader extends GendoxJpaPageReader<DocumentInstanceSectionReader.TrainingSection> {
 
     public record TrainingSection(DocumentInstanceSection section, ProjectAgent agent, String template, String knownHash) {}
-    private record SectionModel(UUID sectionId, UUID modelId) {}
 
     @Value("#{jobParameters['skipKnownEmbeddings']}")
     private Boolean skipKnownEmbeddings;
@@ -102,23 +101,56 @@ public class DocumentInstanceSectionReader extends GendoxJpaPageReader<DocumentI
         logger.trace("Is virtual thread? {}", Thread.currentThread().isVirtual());
         PageRequest sortedPageRequest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort.and(pageable.getSort()));
         Page<DocumentInstanceSection> sections = documentSectionService.getAllSections(criteria, sortedPageRequest);
-        Map<SectionModel, String> hashes = Boolean.TRUE.equals(skipKnownEmbeddings) && sections.hasContent()
-                ? embeddingService.getSectionHashes(sections.stream().map(DocumentInstanceSection::getId).toList())
-                    .stream().collect(Collectors.toMap(h -> new SectionModel(h.sectionId(), h.modelId()), SectionHash::hash))
-                : Map.of();
-
-        // Bound lookups and their lifetime to one page. Workers never depend on a mutable "current page".
-        Map<UUID, ProjectAgent> agents = new HashMap<>();
+        if (sections.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        Map<UUID, SectionHash> hashes = loadSectionHashes(sections);
+        Map<UUID, ProjectAgent> documentAgents = new HashMap<>();
         Map<UUID, String> templates = new HashMap<>();
-        UUID projectId = criteria.getProjectId() == null ? null : UUID.fromString(criteria.getProjectId());
+        ProjectAgent projectAgent = getProjectAgent();
+
         return sections.map(section -> {
-            ProjectAgent agent = projectId == null
-                    ? agents.computeIfAbsent(section.getDocumentInstance().getId(), projectAgentService::getAgentByDocumentId)
-                    : agents.computeIfAbsent(projectId, projectAgentService::getAgentByProjectId);
-            String template = templates.computeIfAbsent(agent.getSectionTemplateId(), id -> templateRepository.findByIdIs(id).getText());
-            String knownHash = hashes.get(new SectionModel(section.getId(), agent.getSemanticSearchModel().getId()));
+            ProjectAgent agent = projectAgent;
+            if (agent == null) {
+                UUID documentId = section.getDocumentInstance().getId();
+                agent = documentAgents.computeIfAbsent(documentId, projectAgentService::getAgentByDocumentId);
+            }
+            String template = templates.computeIfAbsent(agent.getSectionTemplateId(), this::loadTemplate);
+            String knownHash = matchingHash(hashes.get(section.getId()), agent);
             return new TrainingSection(section, agent, template, knownHash);
         });
+    }
+
+    private ProjectAgent getProjectAgent() {
+        if (criteria.getProjectId() == null) {
+            return null;
+        }
+        return projectAgentService.getAgentByProjectId(UUID.fromString(criteria.getProjectId()));
+    }
+
+    private String loadTemplate(UUID templateId) {
+        return templateRepository.findByIdIs(templateId).getText();
+    }
+
+    private Map<UUID, SectionHash> loadSectionHashes(Page<DocumentInstanceSection> sections) {
+        if (!Boolean.TRUE.equals(skipKnownEmbeddings)) {
+            return Map.of();
+        }
+
+        List<UUID> ids = sections.map(DocumentInstanceSection::getId).getContent();
+        Map<UUID, SectionHash> bySection = new HashMap<>();
+        for (SectionHash hash : embeddingService.getSectionHashes(ids)) {
+            // The repository returns the newest group first, just like the writer.
+            bySection.putIfAbsent(hash.sectionId(), hash);
+        }
+        return bySection;
+    }
+
+    private String matchingHash(SectionHash stored, ProjectAgent agent) {
+        if (stored == null || !agent.getSemanticSearchModel().getId().equals(stored.modelId())) {
+            return null;
+        }
+        return stored.hash();
     }
 
     @Override

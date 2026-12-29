@@ -18,12 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/**
- * One run per task, or per project for jobs without a task. A run that starts while an earlier one is going ends as DUPLICATE_EXECUTION;
- * of runs started at the same moment, the earliest goes ahead.
- * <p>
- * A run whose server died does not block its project for long: {@link InterruptedJobsResumer} closes it.
- */
+/** For the same project and task, the lower execution ID wins a simultaneous start. */
 @Component
 public class UniqueInstanceDecider implements JobExecutionDecider {
 
@@ -47,7 +42,6 @@ public class UniqueInstanceDecider implements JobExecutionDecider {
 
     @Override
     public FlowExecutionStatus decide(JobExecution jobExecution, StepExecution stepExecution) {
-        // only a run started before this one counts: a later one sees this run and skips itself
         boolean duplicate = findRunningInSameProject(jobExecution).stream()
                 .anyMatch(other -> other.getJobExecutionId() < jobExecution.getId());
         if (duplicate) {
@@ -58,16 +52,14 @@ public class UniqueInstanceDecider implements JobExecutionDecider {
         return new FlowExecutionStatus("CONTINUE");
     }
 
-    /** The runs of the same job and project that are going, also those on other servers. */
+    /** Query shared metadata so running jobs on other instances also count. */
     List<BatchJobExecution> findRunningInSameProject(JobExecution jobExecution) {
         String jobName = jobExecution.getJobInstance().getJobName();
         String projectId = jobExecution.getJobParameters().getString(JobExecutionParamConstants.PROJECT_ID);
-        // if projectId exists in parameters, filter by projectId
         if (projectId != null) {
             return batchJobExecutionRepository.findRunningInProject(
                     jobName, JobUtils.RUNNING_STATUSES, projectId, jobExecution.getJobParameters().getString(JobExecutionParamConstants.TASK_ID));
         }
-        // if no projectId, just filter by job name and status
         return batchJobExecutionRepository.findJobExecutionByJobNameAndStatus(jobName, JobUtils.RUNNING_STATUSES);
     }
 }

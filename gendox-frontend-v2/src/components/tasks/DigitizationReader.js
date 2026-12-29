@@ -27,7 +27,7 @@ import { getToken } from 'src/components/agent/useAgent'
 import Markdown from 'src/components/chat/Markdown'
 import Empty from 'src/components/ui/Empty'
 import Menu from 'src/components/ui/Menu'
-import { plural } from 'src/components/knowledge/documentUtils'
+import { formatDateTime, plural } from 'src/components/knowledge/documentUtils'
 
 const STEP = 8 // pages shown at a time
 const ALL = 2147483647
@@ -59,13 +59,15 @@ const Marked = ({ text, find }) => {
 }
 
 /** One digitized page: rendered Markdown or its source, or JSON formatted or raw */
-const PageView = ({ n, text, state, format, find }) => {
+const PageView = ({ n, page, state, format, find }) => {
+  const text = page?.text
   const json = useMemo(() => (text ? parseJson(text) : null), [text])
 
   return (
     <section className='pg' data-n={n}>
       <div className='pg-h'>
         <b>Page {n}</b>
+        {page?.updatedAt && <span className='faint sm'>{formatDateTime(page.updatedAt)}</span>}
         {state === 'done' && <span className='faint sm'>{json ? 'JSON' : 'Markdown'}</span>}
         <span className='sp' />
         {state === 'done' && (
@@ -266,7 +268,7 @@ const Setup = ({ doc, ctx, onSaved }) => {
  */
 const DigitizationReader = ({ doc, tab, ctx }) => {
   const { organizationId, projectId, taskId, full, toggleFull, close, step, setTab, ask, generate, running, busy, href, reload } = ctx
-  const [pages, setPages] = useState(null) // Map page number → text
+  const [pages, setPages] = useState(null)
   const [from, setFrom] = useState(1)
   const [format, setFormat] = useState('formatted')
   const [query, setQuery] = useState('')
@@ -287,7 +289,9 @@ const DigitizationReader = ({ doc, tab, ctx }) => {
       )
       .then(response => {
         const map = new Map()
-        ;(response.data?.content ?? []).forEach(node => map.set(node.nodeValue?.order || 0, node.nodeValue?.message || ''))
+        for (const node of response.data?.content ?? []) {
+          map.set(node.nodeValue?.order, { text: node.nodeValue?.message || '', updatedAt: node.updatedAt ?? node.createdAt })
+        }
         setPages(map)
       })
       .catch(error => {
@@ -313,7 +317,7 @@ const DigitizationReader = ({ doc, tab, ctx }) => {
   const stateOf = n => (pages?.has(n) ? 'done' : busy ? 'running' : 'missing')
   const shown = find
     ? [...(pages ?? new Map()).entries()]
-        .filter(([, text]) => text.toLowerCase().includes(find.toLowerCase()))
+        .filter(([, page]) => page.text.toLowerCase().includes(find.toLowerCase()))
         .map(([n]) => n)
         .sort((a, b) => a - b)
         .slice(0, 40)
@@ -499,7 +503,7 @@ const DigitizationReader = ({ doc, tab, ctx }) => {
                         )
                       )}
                       {shown.map(n => (
-                        <PageView key={n} n={n} text={pages.get(n)} state={stateOf(n)} format={format} find={find} />
+                        <PageView key={n} n={n} page={pages.get(n)} state={stateOf(n)} format={format} find={find} />
                       ))}
                       {!find && to < last && (
                         <button className='btn s more' onClick={() => go(to + 1)}>

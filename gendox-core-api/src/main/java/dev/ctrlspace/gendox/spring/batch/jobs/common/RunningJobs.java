@@ -23,26 +23,27 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class RunningJobs implements JobExecutionListener, SmartLifecycle {
 
-    /** Exit status of a run that its server, and not its user, brought to an end: it is going to be continued. */
+    /** Recovery can restart an interrupted execution. An explicit user stop stays stopped. */
     public static final ExitStatus INTERRUPTED = new ExitStatus("INTERRUPTED");
 
     private static final Logger logger = LoggerFactory.getLogger(RunningJobs.class);
 
     private static final String SHUTDOWN_EXECUTION = "shutdownExecutionId";
-    private final ObjectProvider<Job> jobs;
+    private final ObjectProvider<Job> resumableJobs;
     private final JobRepository jobRepository;
     private final TransactionTemplate transactions;
     private final BatchJobExecutionRepository batchJobExecutionRepository;
 
-    private final Set<JobExecution> executions = ConcurrentHashMap.newKeySet();
-    private volatile boolean serverRunning;
+    private final Set<JobExecution> localExecutions = ConcurrentHashMap.newKeySet();
+    // SmartLifecycle.stop() can race with beforeJob() on a worker thread.
+    private volatile boolean lifecycleRunning;
 
-    public RunningJobs(@Qualifier("autoResume") ObjectProvider<Job> jobs,
+    public RunningJobs(@Qualifier("autoResume") ObjectProvider<Job> resumableJobs,
                        BatchJobExecutionRepository batchJobExecutionRepository,
                        JobRepository jobRepository, TransactionTemplate transactions) {
         this.jobRepository = jobRepository;
         this.transactions = transactions;
-        this.jobs = jobs;
+        this.resumableJobs = resumableJobs;
         this.batchJobExecutionRepository = batchJobExecutionRepository;
     }
 
@@ -50,8 +51,8 @@ public class RunningJobs implements JobExecutionListener, SmartLifecycle {
     public void beforeJob(JobExecution execution) {
         // Replace the initial JVM-local timestamp immediately, before the first scheduled heartbeat.
         batchJobExecutionRepository.heartbeat(List.of(execution.getId()));
-        executions.add(execution);
-        if (!serverRunning) {
+        localExecutions.add(execution);
+        if (!lifecycleRunning) {
             interrupt(execution);
         }
     }
@@ -61,7 +62,7 @@ public class RunningJobs implements JobExecutionListener, SmartLifecycle {
         if (execution.getStatus() == BatchStatus.STOPPED && stoppedForShutdown(execution)) {
             execution.setExitStatus(INTERRUPTED);
         }
-        executions.remove(execution);
+        localExecutions.remove(execution);
     }
 
     // Spring copies the context on restart. A boolean would also resume a subsequent user stop.
@@ -69,30 +70,30 @@ public class RunningJobs implements JobExecutionListener, SmartLifecycle {
         return execution.getExecutionContext().getLong(SHUTDOWN_EXECUTION, -1) == execution.getId();
     }
 
-    /** Also passes a stop that was asked through another server on to the run itself. */
+    /** Refresh this JVM’s executions and apply stop requests submitted to any instance. */
     public void heartbeat() {
-        // a run that lost the database never reached afterJob
-        executions.removeIf(execution -> !execution.isRunning());
-        if (executions.isEmpty()) {
+        // An execution can fail before Spring calls afterJob.
+        localExecutions.removeIf(execution -> !execution.isRunning());
+        if (localExecutions.isEmpty()) {
             return;
         }
 
-        List<Long> ids = executions.stream().map(JobExecution::getId).toList();
+        List<Long> ids = localExecutions.stream().map(JobExecution::getId).toList();
         batchJobExecutionRepository.heartbeat(ids);
         List<Long> stopped = batchJobExecutionRepository.findStoppedOrStoppingIds(ids);
-        executions.stream()
+        localExecutions.stream()
                 .filter(execution -> execution.isRunning() && stopped.contains(execution.getId()))
                 .forEach(execution -> execution.setStatus(BatchStatus.STOPPING));
     }
 
     @Override
     public void start() {
-        serverRunning = true;
+        lifecycleRunning = true;
     }
 
     @Override
     public boolean isRunning() {
-        return serverRunning;
+        return lifecycleRunning;
     }
 
     /** Spring waits for the callback up to spring.lifecycle.timeout-per-shutdown-phase. */
@@ -101,7 +102,7 @@ public class RunningJobs implements JobExecutionListener, SmartLifecycle {
         stop();
         Thread.startVirtualThread(() -> {
             try {
-                while (!executions.isEmpty()) {
+                while (!localExecutions.isEmpty()) {
                     Thread.sleep(100);
                 }
             } catch (InterruptedException e) {
@@ -114,17 +115,16 @@ public class RunningJobs implements JobExecutionListener, SmartLifecycle {
 
     @Override
     public void stop() {
-        serverRunning = false;
-        for (JobExecution execution : executions) {
+        lifecycleRunning = false;
+        for (JobExecution execution : localExecutions) {
             if (execution.isRunning() && !execution.isStopping()) {
                 interrupt(execution);
             }
         }
     }
 
-    /** Only opt in jobs that can safely reread a partially completed step. */
     boolean canContinue(JobExecution execution) {
-        return jobs.stream()
+        return resumableJobs.stream()
                 .filter(job -> job.getName().equals(execution.getJobInstance().getJobName()))
                 .anyMatch(Job::isRestartable);
     }

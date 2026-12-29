@@ -33,6 +33,31 @@ test.describe('Scheduled task generation', { tag: '@background' }, () => {
         expect(regenerated.content.length).toBe(answers.content.length);
     });
 
+    test('Insights summarizes available answers even when another document has no sections', { tag: '@p1' }, async ({ api, workspace: w }) => {
+        const project = await json(await call(api, w, 'get', projectPath(w)));
+        await ok(await call(api, w, 'put', projectPath(w), { ...project, autoTraining: false }));
+        const ready = await upload(api, w);
+        const pending = await upload(api, w, path.resolve(__dirname, '../../fixtures/formats/sample.pdf'), false);
+        const task = await json(await call(api, w, 'post', taskPath(w), {
+            projectId: w.projectId, type: 'DOCUMENT_INSIGHTS', title: 'Partial insights', summarizationEnabled: true,
+            completionModel: project.projectAgent.completionModel, maxToken: 700, temperature: 0.1, topP: 1,
+        }));
+        const addDoc = doc => node(api, w, task.id, 'DOCUMENT', { documentMetadata: { documentTitle: doc.title } }, { documentId: doc.id });
+        const first = await addDoc(ready);
+        const second = await addDoc(pending);
+        const question = await node(api, w, task.id, 'QUESTION', {
+            questionTitle: 'Method', message: 'Describe least squares', order: 1, insightConfig: { version: 1, answerMode: 'GENERATED_TEXT' },
+        });
+        const base = taskPath(w, task.id);
+        const id = await json(await call(api, w, 'post', `${base}/execute`, {
+            documentNodeIds: [first.id, second.id], questionNodeIds: [question.id], reGenerateExistingAnswers: false,
+        }));
+        await waitForJob(api, w, id, 'FAILED');
+        const nodes = await json(await call(api, w, 'get', `${base}/task-nodes`));
+        const doc = nodes.content.find(n => n.id === first.id);
+        expect(doc.nodeValue.documentMetadata.insightsSummary).toBeTruthy();
+    });
+
     test('Document Digitization processes a PDF with the mock model and exports the output', { tag: '@p2' }, async ({ api, workspace: w }) => {
         test.setTimeout(240_000);
         const doc = await upload(api, w, path.resolve(__dirname, '../../fixtures/formats/sample.pdf'));

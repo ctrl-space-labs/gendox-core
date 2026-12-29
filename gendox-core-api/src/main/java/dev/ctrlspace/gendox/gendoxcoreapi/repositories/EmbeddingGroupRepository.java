@@ -16,6 +16,15 @@ import java.util.UUID;
 @Repository
 public interface EmbeddingGroupRepository extends JpaRepository<EmbeddingGroup, UUID>, QuerydslPredicateExecutor<EmbeddingGroup> {
 
+    // Writers lock the existing section even when it has no embedding group yet.
+    @Query(value = """
+            select s.id from gendox_core.document_instance_sections s
+            join gendox_core.project_documents p on p.document_id = s.document_instance_id
+            where s.id = :sectionId and p.project_id = :projectId
+            for no key update of s
+            """, nativeQuery = true)
+    Optional<UUID> lockSection(UUID sectionId, UUID projectId);
+
     @Query("SELECT eg.sectionId FROM EmbeddingGroup eg WHERE eg.embeddingId = :embeddingId")
     UUID findSectionIdByEmbeddingId(@Param("embeddingId") UUID embeddingId);
 
@@ -24,7 +33,8 @@ public interface EmbeddingGroupRepository extends JpaRepository<EmbeddingGroup, 
     @Query("SELECT eg " +
             "FROM EmbeddingGroup eg " +
             "WHERE (eg.sectionId is not null and eg.sectionId = :sectionId) " +
-            "   OR (eg.messageId is not null and eg.messageId = :messageId)")
+            "   OR (eg.messageId is not null and eg.messageId = :messageId) " +
+            "ORDER BY eg.updatedAt DESC NULLS LAST, eg.id LIMIT 1")
     Optional<EmbeddingGroup> findBySectionIdOrMessageId(@Param("sectionId") UUID sectionId, @Param("messageId") UUID messageId);
 
 
@@ -35,11 +45,12 @@ public interface EmbeddingGroupRepository extends JpaRepository<EmbeddingGroup, 
     @Query("""
             select eg.sectionId, eg.semanticSearchModelId, eg.embeddingSha256Hash
             from EmbeddingGroup eg
-            where eg.sectionId in :sectionIds and eg.embeddingSha256Hash is not null
+            where eg.sectionId in :sectionIds
+            order by eg.updatedAt desc nulls last, eg.id
             """)
     List<SectionHash> findSectionHashes(List<UUID> sectionIds);
 
-    @Query("SELECT eg FROM EmbeddingGroup eg WHERE eg.sectionId IN :sectionIds")
+    @Query("SELECT eg FROM EmbeddingGroup eg WHERE eg.sectionId IN :sectionIds ORDER BY eg.updatedAt DESC NULLS LAST, eg.id")
     List<EmbeddingGroup> findAllBySectionIdIn(@Param("sectionIds") List<UUID> sectionIds);
 
     @Modifying

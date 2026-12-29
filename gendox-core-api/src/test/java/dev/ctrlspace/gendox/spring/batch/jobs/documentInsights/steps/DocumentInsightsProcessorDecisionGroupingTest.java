@@ -35,6 +35,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.job.JobInstance;
+import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.data.domain.PageImpl;
@@ -55,8 +58,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -192,10 +193,14 @@ class DocumentInsightsProcessorDecisionGroupingTest {
         var result = processor.process(TaskDocumentQuestionsDTO.builder().taskId(taskId).documentNode(doc)
                 .questionNodes(new ArrayList<>(List.of(question))).build());
         assertNull(result);
-        var step = mock(StepExecution.class);
-        when(step.getStatus()).thenReturn(BatchStatus.COMPLETED);
-        processor.afterStep(step);
-        verify(step).setStatus(BatchStatus.FAILED);
+        var job = new JobExecution(1L,
+                new JobInstance(1L, "insights"),
+                new JobParameters());
+        var step = new StepExecution(1L, "answers", job);
+        step.setStatus(BatchStatus.COMPLETED);
+        assertNull(processor.afterStep(step));
+        assertEquals(BatchStatus.COMPLETED, step.getStatus());
+        assertEquals(1, job.getExecutionContext().getInt("missingInsightAnswers"));
     }
 
     private static TaskNode decisionQuestion(UUID taskId, List<UUID> supportingDocumentIds) {

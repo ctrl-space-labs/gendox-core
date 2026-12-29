@@ -14,6 +14,7 @@ import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobRestartException;
+import org.springframework.batch.core.step.StepExecution;
 import org.springframework.data.domain.PageImpl;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -21,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -106,6 +108,19 @@ class SplitterAndTrainingBatchServiceTest {
         when(splitter.runAutoSplitter(eq(first), any(), eq(true))).thenReturn(failed);
         service.runSplitterAndTraining(first);
         verify(training, never()).runAutoTraining(any(), any());
+    }
+
+    @Test
+    void aPartialSplitTrainsValidDocumentsAndReportsTheFailure() throws Exception {
+        JobExecution failed = execution(BatchStatus.FAILED, ExitStatus.FAILED);
+        var step = mock(StepExecution.class);
+        when(step.getExitStatus()).thenReturn(new ExitStatus("PARTIAL"));
+        when(failed.getStepExecutions()).thenReturn(Set.of(step));
+        when(splitter.runAutoSplitter(eq(first), any(), eq(true))).thenReturn(failed);
+
+        var result = service.runSplitterAndTrainingForBatchOfFiles(batch(first));
+        verify(training).runAutoTraining(eq(first), any());
+        assertThat(result.failedIds()).containsExactly(1L);
     }
 
     @Test

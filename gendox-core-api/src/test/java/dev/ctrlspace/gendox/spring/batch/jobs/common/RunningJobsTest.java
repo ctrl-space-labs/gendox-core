@@ -116,6 +116,16 @@ class RunningJobsTest {
     }
 
     @Test
+    void onlyLocalExecutionsReceiveHeartbeats() {
+        JobExecution local = started(9L, JOB);
+        runningJobs.heartbeat();
+        verify(repository, times(2)).heartbeat(List.of(9L));
+        runningJobs.afterJob(local);
+        runningJobs.heartbeat();
+        verify(repository, times(2)).heartbeat(any());
+    }
+
+    @Test
     void aRunThatEndedWithoutTellingHasNoHeartbeat() {
         // the database was gone when it wanted to save its end
         started(7L, JOB).setStatus(BatchStatus.FAILED);

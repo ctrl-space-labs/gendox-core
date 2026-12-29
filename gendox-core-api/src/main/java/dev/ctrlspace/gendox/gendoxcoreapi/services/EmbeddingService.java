@@ -125,11 +125,19 @@ public class EmbeddingService {
 
     }
 
+    private Optional<EmbeddingGroup> groupForUpdate(UUID projectId, UUID sectionId, UUID messageId) {
+        if (sectionId != null) {
+            embeddingGroupRepository.lockSection(sectionId, projectId)
+                    .orElseThrow(() -> new IllegalStateException("Section no longer belongs to project: " + sectionId));
+        }
+        return embeddingGroupRepository.findBySectionIdOrMessageId(sectionId, messageId);
+    }
+
     /** Batch writers have no need for the old vector, or for a managed copy of the new one. */
     @Transactional(rollbackOn = GendoxException.class)
     public void saveSectionEmbedding(EmbeddingResponse response, UUID projectId, UUID sectionId, UUID modelId,
                                      UUID organizationId, String hash) throws GendoxException {
-        var existing = embeddingGroupRepository.findBySectionIdOrMessageId(sectionId, null);
+        var existing = groupForUpdate(projectId, sectionId, null);
         if (existing.isEmpty()) {
             insertEmbedding(response, projectId, null, sectionId, modelId, organizationId, hash);
             return;
@@ -145,10 +153,11 @@ public class EmbeddingService {
         }
     }
 
+    @Transactional(rollbackOn = GendoxException.class)
     public Embedding upsertEmbeddingForText(EmbeddingResponse response, UUID projectId, @Nullable UUID messageId,
                                             @Nullable UUID sectionId, UUID modelId, UUID organizationId,
                                             String hash) throws GendoxException {
-        var existing = embeddingGroupRepository.findBySectionIdOrMessageId(sectionId, messageId);
+        var existing = groupForUpdate(projectId, sectionId, messageId);
         if (existing.isEmpty()) {
             return insertEmbedding(response, projectId, messageId, sectionId, modelId, organizationId, hash);
         }
@@ -407,7 +416,7 @@ public class EmbeddingService {
         List<SectionDistanceDTO> nearestEmbeddings = findNearestEmbeddings(messageEmbedding, projectId, pageable);
 
         Map<UUID, Double> sectionsDistances = nearestEmbeddings.stream()
-                .collect(Collectors.toMap(SectionDistanceDTO::getSectionsId, SectionDistanceDTO::getDistance));
+                .collect(Collectors.toMap(SectionDistanceDTO::getSectionsId, SectionDistanceDTO::getDistance, Math::min));
 
         List<DocumentInstanceSection> allSections = documentSectionService.getSectionsBySectionsIn(projectId, sectionsDistances.keySet());
 

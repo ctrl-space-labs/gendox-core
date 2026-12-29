@@ -138,7 +138,7 @@ const DigitizationView = () => {
       load()
       if (status === 'COMPLETED') toast.success('Digitizing finished')
       else if (status === 'STOPPED') toast('Digitizing stopped')
-      else toast.error('Digitizing ended with an error. Some pages may be missing.')
+      else toast.error('Digitization was incomplete. Some pages may be missing or show earlier text. Check the page dates.')
     }
   })
 

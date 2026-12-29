@@ -15,6 +15,7 @@ spring:
   task:
     scheduling:
       pool:
+        # Scheduled polls can wait for a batch job. Keep threads available for heartbeat and recovery.
         size: 10
   mail:
     host: ${GENDOX_SPRING_EMAIL_HOST:no-env-variable}
@@ -263,11 +264,9 @@ gendox:
 
   batch-jobs:
     default-start-days: 365
-    # a server reports that its job runs are alive this often
     heartbeat-every: PT30S
-    # a run without a sign of life for this long lost its server: it is closed and continued; several heartbeats long
+    # Close executions after five minutes without a heartbeat. Only recent interruptions can restart.
     abandoned-after: PT5M
-    # a run that lost its server longer ago than this is only closed, not continued
     resume-within: P3D
     resume-check-every: PT1M
     document-training:
@@ -286,7 +285,7 @@ gendox:
         steps:
           document-splitter-step:
             name: documentSplitterStep
-            chunk-size: 1     # a document may include a paid digitization: save each one as soon as it is ready
+            chunk-size: 10
             pageable-size: 1000
     document-insights:
       job:
@@ -301,8 +300,8 @@ gendox:
     document-digitization:
       job:
         name: documentDigitizationJob
-        thread-pool-size: 1     # Process books 2-by-2, each book runs in parallel multiple pages
-        llm-completion-executor-pool-size: 8     # Run 10 LLM completions in parallel for 10 pages
+        thread-pool-size: 1
+        llm-completion-executor-pool-size: 8
         steps:
           document-digitization-step:
             name: documentDigitizationStep

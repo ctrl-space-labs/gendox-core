@@ -45,7 +45,7 @@ public class DocumentPageSplitter implements DocumentSplitter {
             Section currentSection = sections.get(i);
             String mergedContent = currentSection.getContent();
             List<Integer> mergedPages = new ArrayList<>(currentSection.getPagesIncluded());
-            int currentTokens = enc.encode(mergedContent).size();
+            int currentTokens = enc.countTokensOrdinary(mergedContent);
             i += 1;
 
             // 2. Merge the next section to the current one based on the specified logic
@@ -53,7 +53,7 @@ public class DocumentPageSplitter implements DocumentSplitter {
             while (continueMerging && i < sections.size()) {
                 Section nextSection = sections.get(i);
                 String nextContent = nextSection.getContent();
-                int nextTokens = enc.encode(nextContent).size();
+                int nextTokens = enc.countTokensOrdinary(nextContent);
                 int totalTokens = currentTokens + nextTokens;
 
                 boolean shouldMerge = false;
@@ -184,7 +184,7 @@ public class DocumentPageSplitter implements DocumentSplitter {
 
         while (accumulatedTokens < tokensToRemove && idx >= 0) {
             String line = lines.get(idx);
-            int lineTokens = enc.encode(line).size();
+            int lineTokens = enc.countTokensOrdinary(line);
             accumulatedTokens += lineTokens;
             currentTokens -= lineTokens;
             newContentLines.remove(idx);

@@ -45,7 +45,9 @@ const useTaskJob = ({ organizationId, projectId, taskId, onTick, onFinished }) =
         if (runRef.current !== run) return
         try {
           const response = await taskService.getJobsByCriteria(organizationId, projectId, jobQuery(id, current), getToken())
-          current = response.data?.content?.[0]
+          const latest = response.data?.content?.[0]
+          if (!latest?.status) continue
+          current = latest
         } catch {
           continue // a missed poll is not the end of the job
         }
@@ -58,7 +60,7 @@ const useTaskJob = ({ organizationId, projectId, taskId, onTick, onFinished }) =
         }
         runRef.current++
         setJob(null)
-        callbacks.current.onFinished?.(current?.status?.toUpperCase() ?? 'COMPLETED')
+        callbacks.current.onFinished?.(current.status.toUpperCase())
 
         return
       }
@@ -69,6 +71,7 @@ const useTaskJob = ({ organizationId, projectId, taskId, onTick, onFinished }) =
   // a job started earlier, by this page or anyone else, keeps showing until it ends
   useEffect(() => {
     if (!organizationId || !projectId || !taskId) return
+    setJob(null)
     const initialRun = runRef.current
     let cancelled = false
     taskService
@@ -102,8 +105,7 @@ const useTaskJob = ({ organizationId, projectId, taskId, onTick, onFinished }) =
         const response = await taskService.executeTaskByType(organizationId, projectId, taskId, { taskId, ...criteria }, getToken())
         const id = typeof response.data === 'object' ? idOf(response.data) : response.data
         if (id == null) {
-          // started without telling us which job: show it as done on the next refresh
-          callbacks.current.onFinished?.('COMPLETED')
+          toast.error('Unable to track this job. Refresh to check its status.')
 
           return
         }

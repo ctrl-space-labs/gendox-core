@@ -4,6 +4,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.services.EmbeddingService;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.CryptographyUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.DocumentUtils;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.templates.agents.EmbeddingTemplateAuthor;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.BatchItemProcessor;
 import dev.ctrlspace.gendox.spring.batch.jobs.training.steps.DocumentInstanceSectionReader.TrainingSection;
 import org.springframework.batch.core.configuration.annotation.StepScope;
 import org.springframework.batch.infrastructure.item.ItemProcessor;
@@ -11,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @StepScope
-public class DocumentInstanceSectionProcessor implements ItemProcessor<TrainingSection, SectionEmbeddingDTO> {
+public class DocumentInstanceSectionProcessor extends BatchItemProcessor implements ItemProcessor<TrainingSection, SectionEmbeddingDTO> {
 
     private final EmbeddingService embeddingService;
     private final CryptographyUtils cryptographyUtils;
@@ -27,6 +28,15 @@ public class DocumentInstanceSectionProcessor implements ItemProcessor<TrainingS
 
     @Override
     public SectionEmbeddingDTO process(TrainingSection input) throws Exception {
+        try {
+            return embed(input);
+        } catch (Exception failure) {
+            recordFailure(input.section().getId(), failure);
+            return null;
+        }
+    }
+
+    private SectionEmbeddingDTO embed(TrainingSection input) throws Exception {
         var section = input.section();
         String title = documentUtils.extractDocumentNameFromUrl(section.getDocumentInstance().getRemoteUrl());
         String value = author.sectionValueForEmbedding(section, title, input.template());

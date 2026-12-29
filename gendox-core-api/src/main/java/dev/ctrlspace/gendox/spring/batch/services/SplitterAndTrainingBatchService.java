@@ -9,6 +9,7 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.TimePeriodDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.DocumentCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.criteria.ProjectCriteria;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.ProjectService;
+import dev.ctrlspace.gendox.spring.batch.jobs.common.BatchItemProcessor;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.InterruptedJobsResumer.JobResumed;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.UniqueInstanceDecider;
 import dev.ctrlspace.gendox.spring.batch.utils.JobExecutionParamConstants;
@@ -88,7 +89,7 @@ public class SplitterAndTrainingBatchService {
         return runTrainingAfter(splitterExecution, projectId, timePeriod);
     }
 
-    /** For a splitter that continues after an interruption: the thread that waited to train after it is gone. */
+    /** A restarted splitter no longer has the original caller waiting to launch training. */
     @Async
     @EventListener
     public void runTrainingAfter(JobResumed event) throws
@@ -110,21 +111,25 @@ public class SplitterAndTrainingBatchService {
             InvalidJobParametersException, JobRestartException, InterruptedException, GendoxException {
 
         jobUtils.waitForJobCompletion(splitterExecution);
-        if (splitterExecution.getStatus() != BatchStatus.COMPLETED || isDuplicate(splitterExecution)) {
+        boolean partial = splitterExecution.getStatus() == BatchStatus.FAILED
+                && splitterExecution.getStepExecutions().stream()
+                .anyMatch(step -> BatchItemProcessor.PARTIAL.equals(step.getExitStatus().getExitCode()));
+        if (!partial && (splitterExecution.getStatus() != BatchStatus.COMPLETED || isDuplicate(splitterExecution))) {
             logger.info("Splitter job ended as {}, training is skipped", splitterExecution.getExitStatus().getExitCode());
             return splitterExecution;
         }
-        logger.info("Splitter job completed successfully with status: {}", splitterExecution.getStatus());
+        logger.info("Splitter job finished with status: {}", splitterExecution.getStatus());
 
         logger.info("Starting training job...");
         JobExecution trainingExecution = trainingBatchService.runAutoTraining(projectId, timePeriod);
         jobUtils.waitForJobCompletion(trainingExecution);
         logger.info("Training job ended with status: {}", trainingExecution.getStatus());
 
-        return trainingExecution;
+        // A successful training run must not acknowledge uploads that failed to split.
+        return partial && !isDuplicate(trainingExecution) ? splitterExecution : trainingExecution;
     }
 
-    /** A run already in progress may have read its documents before this upload. Only those messages need retrying. */
+    /** Retry uploads that arrived after a running job selected its input. */
     public BatchResult runSplitterAndTrainingForBatchOfFiles(List<QueueMessage> batch) {
         logger.info("Received {} messages from topic {}", batch.size(), documentUploadTopicName);
         List<Long> retry = new ArrayList<>();

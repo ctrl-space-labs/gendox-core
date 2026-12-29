@@ -44,6 +44,20 @@ class MockGeminiServiceAdapterTest {
     }
 
     @Test
+    void insightSummariesReturnTheRequestedFields() {
+        var schema = JsonNodeFactory.instance.objectNode();
+        var properties = schema.putObject("schema").putObject("properties");
+        properties.putObject("answerText");
+        properties.putObject("answerValue");
+        properties.putObject("answerFlagEnum");
+        var user = AiModelMessage.builder().role("user").content("Summarize the answers").build();
+        var response = adapter.askCompletion(List.of(user), "Test", model, params, "", List.of(), "auto", schema);
+        String json = response.getChoices().getFirst().getMessage().getContent();
+        assertTrue(json.contains("answerText"));
+        assertTrue(json.contains("answerFlagEnum"));
+    }
+
+    @Test
     void noRequiredSearchKeepsTheExistingCannedAnswer() {
         var result = adapter.askCompletion(List.of(AiModelMessage.builder().role("user").content("Hello").build()),
                 "Test", model, params, "", List.of(), "required", null);

@@ -1,5 +1,9 @@
 package dev.ctrlspace.gendox.gendoxcoreapi.services;
 
+import com.amazonaws.AmazonClientException;
+import com.amazonaws.services.s3.AmazonS3;
+import com.amazonaws.services.s3.model.GetObjectMetadataRequest;
+
 import com.fasterxml.uuid.Generators;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.DocPageToImageOptions;
@@ -62,6 +66,9 @@ public class DownloadService {
     private final WordToPdfConverter wordToPdfConverter;
     Logger logger = LoggerFactory.getLogger(DownloadService.class);
 
+
+    @Autowired(required = false)
+    private AmazonS3 s3;
 
     private ResourceLoader resourceLoader;
     private String pageSeparatorTemplate;
@@ -143,6 +150,28 @@ public class DownloadService {
         Path tempDir = Paths.get(System.getProperty("java.io.tmpdir"), "gendox-docs");
         Files.createDirectories(tempDir);
         return tempDir;
+    }
+
+    /** A missing or composite checksum requires verifying the downloaded bytes. */
+    public boolean matchesChecksum(String url, String sha256) {
+        if (s3 == null || !url.startsWith("s3://") || url.contains("?") || url.contains("#") || url.contains("%")) {
+            return false;
+        }
+        int slash = url.indexOf('/', 5);
+        if (slash < 0) {
+            return false;
+        }
+        var request = new GetObjectMetadataRequest(url.substring(5, slash), url.substring(slash + 1));
+        request.putCustomRequestHeader("x-amz-checksum-mode", "ENABLED");
+        try {
+            Object value = s3.getObjectMetadata(request).getRawMetadataValue("x-amz-checksum-sha256");
+            // Multipart checksums have a part-count suffix and cannot match the digest of the complete file.
+            return value instanceof String hash && hash.length() == 44
+                    && HexFormat.of().formatHex(Base64.getDecoder().decode(hash)).equals(sha256);
+        } catch (AmazonClientException | IllegalArgumentException e) {
+            logger.debug("Checksum unavailable, verifying downloaded bytes", e);
+            return false;
+        }
     }
 
     /**

@@ -1,8 +1,5 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.splitter.steps;
 
-import com.amazonaws.services.s3.AmazonS3;
-import com.amazonaws.services.s3.model.GetObjectMetadataRequest;
-import com.amazonaws.services.s3.model.ObjectMetadata;
 import com.knuddels.jtokkit.Encodings;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.DocumentInstance;
@@ -16,6 +13,9 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.step.StepExecution;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,7 +38,6 @@ import static org.mockito.Mockito.*;
 class DocumentSplitterProcessorTest {
 
     private final ProjectAgentService projectAgentService = mock(ProjectAgentService.class);
-    private final AmazonS3 s3 = mock(AmazonS3.class);
     private final DocumentDigitizationService digitizationService = mock(DocumentDigitizationService.class);
     private final DownloadService downloadService = mock(DownloadService.class);
     private final CryptographyUtils cryptographyUtils = mock(CryptographyUtils.class);
@@ -51,7 +51,7 @@ class DocumentSplitterProcessorTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        processor = new DocumentSplitterProcessor(projectAgentService, s3,
+        processor = new DocumentSplitterProcessor(projectAgentService,
                 digitizationService, downloadService, mock(GendoxAPIIntegrationService.class), cryptographyUtils,
                 mock(ApiKeyService.class), mock(OrganizationWebSiteService.class),
                 Encodings.newDefaultEncodingRegistry(), splitFileService);
@@ -85,23 +85,31 @@ class DocumentSplitterProcessorTest {
     }
 
     @Test
-    void aDocumentThatCouldNotBeReadIsNotTreatedAsUnchanged() throws Exception {
+    void anUnavailableDatabaseFailsImmediately() throws Exception {
         // null would mean "unchanged, nothing to do": the run would end COMPLETED and never look at it again
         reset(downloadService);
         when(downloadService.downloadToTemp(anyString(), anyString()))
-                .thenThrow(new GendoxException("DOWNLOAD_FAILED", "storage unavailable", HttpStatus.SERVICE_UNAVAILABLE));
+                .thenThrow(new DataAccessResourceFailureException("database unavailable"));
         processor.setProjectId(UUID.randomUUID().toString());
 
-        assertThrows(GendoxException.class, () -> processor.process(document));
+        assertThrows(DataAccessResourceFailureException.class, () -> processor.process(document));
     }
 
     @Test
-    void aDocumentWhoseSplittingFailedIsNotTreatedAsUnchanged() throws Exception {
+    void aBadDocumentDoesNotPreventTheNextOneFromSplitting() throws Exception {
         when(splitFileService.splitContent(any(), anyString()))
-                .thenThrow(new GendoxException("SPLIT_FAILED", "parser error", HttpStatus.INTERNAL_SERVER_ERROR));
+                .thenThrow(new GendoxException("SPLIT_FAILED", "parser error", HttpStatus.INTERNAL_SERVER_ERROR))
+                .thenReturn(List.of("a section"));
         processor.setProjectId(UUID.randomUUID().toString());
 
-        assertThrows(GendoxException.class, () -> processor.process(document));
+        assertNull(processor.process(document));
+        document.setId(UUID.randomUUID());
+        document.setDocumentSha256Hash(null);
+        assertNotNull(processor.process(document));
+        var step = mock(StepExecution.class);
+        when(step.getStatus()).thenReturn(BatchStatus.COMPLETED);
+        assertEquals("PARTIAL", processor.afterStep(step).getExitCode());
+        verify(step).setStatus(BatchStatus.FAILED);
     }
 
     @Test
@@ -150,11 +158,7 @@ class DocumentSplitterProcessorTest {
     @Test
     void matchingFullObjectChecksumAvoidsDownloadingAndDigitizing() throws Exception {
         digitizingAgent();
-        document.setRemoteUrl("s3://bucket/dir/book.pdf");
-        document.setDocumentSha256Hash("00".repeat(32));
-        ObjectMetadata metadata = new ObjectMetadata();
-        metadata.setHeader("x-amz-checksum-sha256", java.util.Base64.getEncoder().encodeToString(new byte[32]));
-        when(s3.getObjectMetadata(any(GetObjectMetadataRequest.class))).thenReturn(metadata);
+        when(downloadService.matchesChecksum(document.getRemoteUrl(), document.getDocumentSha256Hash())).thenReturn(true);
         assertNull(processor.process(document));
         verify(downloadService, never()).downloadToTemp(any(), any());
         verifyNoInteractions(digitizationService);
@@ -163,9 +167,7 @@ class DocumentSplitterProcessorTest {
     @Test
     void missingChecksumStillVerifiesTheFileAndSkipsUnchangedContent() throws Exception {
         digitizingAgent();
-        document.setRemoteUrl("s3://bucket/dir/book.pdf");
         document.setDocumentSha256Hash("hash-of-the-file");
-        when(s3.getObjectMetadata(any(GetObjectMetadataRequest.class))).thenReturn(new ObjectMetadata());
         assertNull(processor.process(document));
         verify(downloadService).downloadToTemp(eq(document.getRemoteUrl()), any());
         verifyNoInteractions(digitizationService);

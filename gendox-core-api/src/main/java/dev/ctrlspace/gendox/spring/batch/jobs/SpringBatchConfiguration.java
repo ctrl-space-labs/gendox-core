@@ -105,7 +105,7 @@ public class SpringBatchConfiguration implements ApplicationRunner {
     @Autowired
     private SplitterBatchService splitterBatchService;
 
-    /** Here and not in each job, so that no job can miss it. */
+    /** All jobs report liveness. Only jobs qualified with autoResume are restarted. */
     @PostConstruct
     void followJobsWhileTheyRun() {
         jobs.forEach(job -> ((AbstractJob) job).registerJobExecutionListener(runningJobs));

@@ -25,7 +25,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  * Job that reads all the document section in a period and create embeddings for them
  */
 @Configuration
-@ComponentScan(basePackageClasses = {DocumentInstanceReader.class})
+@ComponentScan(basePackageClasses = DocumentInstanceSectionReader.class)
 public class TrainingJobConfig {
 
     @Value("${gendox.batch-jobs.document-training.job.name}")
@@ -66,7 +66,7 @@ public class TrainingJobConfig {
         StepBuilder documentTrainingStepBuilder = new StepBuilder(documentTrainingStepName, jobRepository);
 
         return documentTrainingStepBuilder
-                .<TrainingSection, SectionEmbeddingDTO>chunk(chunkSize, platformTransactionManager) // Write in chunks of 10
+                .<TrainingSection, SectionEmbeddingDTO>chunk(chunkSize, platformTransactionManager)
                 .reader(documentInstanceSectionReader)
                 .processor(documentInstanceSectionProcessor)
                 .writer(documentSectionEmbeddingWriter)
