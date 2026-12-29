@@ -56,7 +56,7 @@ public class TempFileCleanupListener implements StepExecutionListener {
 
         // Use a DirectoryStream with a glob to only iterate matching files
         try (DirectoryStream<Path> stream =
-                     Files.newDirectoryStream(tempDir, prefix + "*")) {
+                     Files.newDirectoryStream(tempDir, prefix + "-*")) {
 
             for (Path path : stream) {
                 try {

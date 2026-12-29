@@ -7,15 +7,18 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.PageText;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.TaskAnswerProcessor;
+import org.apache.pdfbox.filter.MissingImageReaderException;
 import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.springframework.batch.core.configuration.annotation.StepScope;
 import org.springframework.batch.infrastructure.item.ItemProcessor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -196,6 +199,13 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
                 }
             } catch (InvalidPasswordException e) {
                 logger.warn("Skipping password-protected PDF {}", documentInstance.getId());
+                return null;
+            } catch (IOException e) {
+                if (!(NestedExceptionUtils.getMostSpecificCause(e) instanceof MissingImageReaderException missing)) {
+                    throw e;
+                }
+                logger.error("Cannot decode document {} pages {}-{}: {}",
+                        documentInstance.getId(), first + 1, last + 1, missing.getMessage());
                 return null;
             }
 

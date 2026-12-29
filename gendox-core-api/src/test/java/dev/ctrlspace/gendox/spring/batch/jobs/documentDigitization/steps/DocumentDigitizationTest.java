@@ -4,7 +4,9 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.PageText;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskDocumentMetadataDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
+import org.apache.pdfbox.filter.MissingImageReaderException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
@@ -14,6 +16,8 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -103,6 +107,33 @@ class DocumentDigitizationTest {
         when(downloads.getFileExtension(anyString())).thenReturn("pdf");
         when(downloads.isPagedFormat("pdf")).thenReturn(true);
         return processor;
+    }
+
+    @Test
+    void cleanupLeavesOtherJobsWithTheSameLeadingDigitsAlone(@TempDir Path temp) throws Exception {
+        when(downloads.getTempDir()).thenReturn(temp);
+        Path own = Files.createFile(temp.resolve("digitization-instance-id-1-document.pdf"));
+        Path other = Files.createFile(temp.resolve("digitization-instance-id-12-document.pdf"));
+        new TempFileCleanupListener(downloads).afterStep(new StepExecution(1L, "digitize", job));
+        assertThat(own).doesNotExist();
+        assertThat(other).exists();
+    }
+
+    @Test
+    void missingImageDecoderLeavesTheRangeUnansweredAndContinues() throws Exception {
+        var processor = processor();
+        when(downloads.printDocumentPages(any(), any(), any()))
+                .thenThrow(new IOException("Cannot draw image", new MissingImageReaderException("JPEG2000")))
+                .thenReturn(List.of("page1", "page2"));
+        assertThat(processor.process(input())).isNull();
+        verifyNoInteractions(digitization);
+
+        when(digitization.digitizePage(any(), any(), any(), any(), any(), anyInt(), anyInt(), any(), any()))
+                .thenReturn("ok");
+        assertThat(processor.process(input()).getNewAnswers()).hasSize(2);
+        var step = new StepExecution(1L, "digitize", job);
+        step.setStatus(BatchStatus.COMPLETED);
+        assertThat(processor.afterStep(step).getExitCode()).isEqualTo("PARTIAL");
     }
 
     @Test

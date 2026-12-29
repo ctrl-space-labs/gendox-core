@@ -62,7 +62,7 @@ import java.util.concurrent.Semaphore;
 public class DownloadService {
 
     // Rendering keeps several full-size RGB buffers per worker. Model calls use a separate executor.
-    private final Semaphore pageRenderers = new Semaphore(2, true);
+    private final Semaphore pageRenderers = new Semaphore(8, true);
     private final ExcelFileReader excelFileReader;
     private final DocxFileReader docxFileReader;
     private final DocFileReader docFileReader;
