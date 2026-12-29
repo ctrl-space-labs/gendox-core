@@ -149,6 +149,7 @@ class PdfPageImageExportTest {
                 new DefaultResourceLoader(),
                 imageUtils,
                 "Page %s\n",
+                2,
                 new ExcelFileReader(),
                 new DocxFileReader(),
                 new DocFileReader(),

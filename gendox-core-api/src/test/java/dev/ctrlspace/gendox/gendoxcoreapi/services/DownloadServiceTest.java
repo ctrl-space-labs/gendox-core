@@ -4,20 +4,22 @@ import com.knuddels.jtokkit.Encodings;
 import com.knuddels.jtokkit.api.EncodingRegistry;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.DocPageToImageOptions;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.ImageUtils;
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.WordToPdfConverter;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.readers.DocFileReader;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.readers.DocxFileReader;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.readers.ExcelFileReader;
+import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.readers.PptxFileReader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 
@@ -35,11 +37,16 @@ public class DownloadServiceTest {
     Logger logger = LoggerFactory.getLogger(this.getClass());
 
 
-    @InjectMocks
     private DownloadService downloadService;
 
     @Mock
     private ImageUtils imageUtils;
+
+    @BeforeEach
+    void setUp() {
+        downloadService = new DownloadService(new DefaultResourceLoader(), imageUtils, "Page %s\n", 2,
+                new ExcelFileReader(), new DocxFileReader(), new DocFileReader(), new PptxFileReader(), new WordToPdfConverter());
+    }
 
     @Test
     void readDocxContent_SampleDocx() throws Exception {

@@ -107,7 +107,7 @@ class AgentFileToolsTest {
     @Test
     void viewPagePrintsThePageAsAnImageAndRefusesAPageTheDocumentDoesNotHave() throws Exception {
         DownloadService downloadService = new DownloadService(new DefaultResourceLoader(), new ImageUtils(mock(DownloadService.class)),
-                "Page %s\n", new ExcelFileReader(), new DocxFileReader(), new DocFileReader(), new PptxFileReader(), new WordToPdfConverter());
+                "Page %s\n", 2, new ExcelFileReader(), new DocxFileReader(), new DocFileReader(), new PptxFileReader(), new WordToPdfConverter());
         DocumentInstance report = file("report.docx");
         report.setRemoteUrl("classpath:/test-data/word-docs/file-sample_100kB.docx");
         report.setNumberOfPages(downloadService.countDocumentPages(report.getRemoteUrl()));

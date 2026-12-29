@@ -62,7 +62,7 @@ import java.util.concurrent.Semaphore;
 public class DownloadService {
 
     // Rendering keeps several full-size RGB buffers per worker. Model calls use a separate executor.
-    private final Semaphore pageRenderers = new Semaphore(8, true);
+    private final Semaphore pageRenderers;
     private final ExcelFileReader excelFileReader;
     private final DocxFileReader docxFileReader;
     private final DocFileReader docFileReader;
@@ -84,6 +84,7 @@ public class DownloadService {
     public DownloadService(ResourceLoader resourceLoader,
                            ImageUtils imageUtils,
                            @Value("${gendox.documents.page-separator-template}") String pageSeparatorTemplate,
+                           @Value("${gendox.documents.concurrent-page-renderers}") int concurrentPageRenderers,
                            ExcelFileReader excelFileReader,
                            DocxFileReader docxFileReader,
                            DocFileReader docFileReader,
@@ -92,6 +93,7 @@ public class DownloadService {
         this.resourceLoader = resourceLoader;
         this.imageUtils = imageUtils;
         this.pageSeparatorTemplate = pageSeparatorTemplate;
+        this.pageRenderers = new Semaphore(concurrentPageRenderers, true);
         this.excelFileReader = excelFileReader;
         this.docxFileReader = docxFileReader;
         this.docFileReader = docFileReader;
