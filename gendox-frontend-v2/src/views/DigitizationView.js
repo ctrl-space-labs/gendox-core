@@ -222,14 +222,13 @@ const DigitizationView = () => {
   // ---------- list actions ----------
   const ask = spec => setConfirm(spec)
   const supported = (docs ?? []).filter(d => !d.unsupported)
-  const missingPages = (docs ?? []).reduce((n, d) => n + (d.unsupported ? 0 : Math.max(0, d.pages - d.done)), 0)
+
+  const digitizeLabel = selected.size ? `Digitize selected (${selected.size})` : 'Digitize missing pages'
 
   const digitizeMissing = () =>
     ask({
       title: selected.size ? `Digitize ${plural(selected.size, 'document')}?` : 'Digitize missing pages?',
-      text: selected.size
-        ? 'Missing pages of the selected documents are digitized. Pages already done are kept.'
-        : 'Missing pages of every document are digitized. Pages already done are kept.',
+      text: 'Only missing pages within each document’s saved page range are digitized. Existing text is kept.',
       label: 'Digitize',
       danger: false,
       onOk: () => generate({ documentNodeIds: [...selected], reGenerateExistingAnswers: false })
@@ -238,7 +237,7 @@ const DigitizationView = () => {
   const digitizeAll = () =>
     ask({
       title: selected.size ? `Digitize ${plural(selected.size, 'document')} again?` : 'Digitize everything again?',
-      text: 'Existing text for the requested pages is deleted first. Pages that fail will be blank.',
+      text: 'Existing text within each document’s saved page range is deleted first. Pages that fail will be blank.',
       label: selected.size ? 'Digitize again' : 'Digitize all',
       onOk: () => generate({ documentNodeIds: [...selected], reGenerateExistingAnswers: true })
     })
@@ -394,9 +393,9 @@ const DigitizationView = () => {
                 </label>
                 <span className='sp' />
                 <div className='split-btn'>
-                  <button className='btn s primary' onClick={digitizeMissing} disabled={job.running || !supported.length}>
+                  <button className='btn s primary' aria-label={digitizeLabel} onClick={digitizeMissing} disabled={job.running || !supported.length}>
                     <Sparkles className='lucide' />
-                    <span className='hide-l'>{selected.size ? `Digitize selected (${selected.size})` : 'Digitize missing pages'}</span>
+                    <span className='hide-l'>{digitizeLabel}</span>
                   </button>
                   <Menu
                     align='right'
@@ -412,7 +411,7 @@ const DigitizationView = () => {
                       <span>
                         <b>Digitize missing pages</b>
                         <span className='faint sm'>
-                          {missingPages ? `${plural(missingPages, 'page')} on this page of the list. ` : ''}Done pages are kept.
+                          Keeps existing text and uses saved page ranges.
                         </span>
                       </span>
                     </button>
@@ -420,7 +419,7 @@ const DigitizationView = () => {
                       <RefreshCw className='lucide' />
                       <span>
                         <b>{selected.size ? 'Digitize the selected again' : 'Digitize everything again'}</b>
-                        <span className='faint sm'>Replaces the text of every page.</span>
+                        <span className='faint sm'>Replaces text within saved page ranges.</span>
                       </span>
                     </button>
                   </Menu>

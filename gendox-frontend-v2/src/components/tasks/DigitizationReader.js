@@ -276,7 +276,10 @@ const DigitizationReader = ({ doc, tab, ctx }) => {
   const streamRef = useRef(null)
   const find = query.trim().length > 1 ? query.trim() : ''
 
-  const loadPages = () =>
+  // Regeneration can replace every answer without changing the count. Refresh when the job ends too.
+  useEffect(() => {
+    if (doc.unsupported) return
+    let cancelled = false
     taskService
       .getTaskNodesByCriteria(
         organizationId,
@@ -288,6 +291,7 @@ const DigitizationReader = ({ doc, tab, ctx }) => {
         ALL
       )
       .then(response => {
+        if (cancelled) return
         const map = new Map()
         for (const node of response.data?.content ?? []) {
           map.set(node.nodeValue?.order, { text: node.nodeValue?.message || '', updatedAt: node.updatedAt ?? node.createdAt })
@@ -295,23 +299,15 @@ const DigitizationReader = ({ doc, tab, ctx }) => {
         setPages(map)
       })
       .catch(error => {
+        if (cancelled) return
         toast.error(getErrorMessage(error))
         setPages(new Map())
       })
 
-  useEffect(() => {
-    setPages(null)
-    setFrom(1)
-    setQuery('')
-    if (!doc.unsupported) loadPages()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.id])
-
-  // while it is being digitized, pages appear as they are done
-  useEffect(() => {
-    if (busy && !doc.unsupported) loadPages()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy, doc.done])
+    return () => {
+      cancelled = true
+    }
+  }, [organizationId, projectId, taskId, doc.id, doc.unsupported, doc.done, busy])
 
   const last = Math.max(doc.pages || 0, ...(pages ? [...pages.keys()] : [0]))
   const stateOf = n => (pages?.has(n) ? 'done' : busy ? 'running' : 'missing')
@@ -342,18 +338,24 @@ const DigitizationReader = ({ doc, tab, ctx }) => {
     }
   }
 
+  const firstPage = doc.pageFrom ?? 1
+  const lastPage = doc.pageTo ?? doc.pages
+  const requestedPages = !doc.pageFrom && !doc.pageTo
+    ? 'all pages'
+    : firstPage === lastPage ? `page ${firstPage}` : `pages ${firstPage}–${lastPage || 'end'}`
+
   const digitize = again =>
     ask(
       again
         ? {
             title: `Digitize ${doc.name} again?`,
-            text: 'Existing text for the requested pages is deleted first. Pages that fail will be blank.',
+            text: `Existing text for ${requestedPages} is deleted first. Pages that fail will be blank.`,
             label: 'Digitize again',
             onOk: () => generate({ documentNodeIds: [doc.id], reGenerateExistingAnswers: true })
           }
         : {
-            title: doc.pages ? `Digitize ${plural(Math.max(0, doc.pages - doc.done), 'missing page')}?` : 'Digitize missing pages?',
-            text: 'Pages already done are kept.',
+            title: 'Digitize missing pages?',
+            text: `Check ${requestedPages} and keep existing text. Only missing pages will be digitized.`,
             label: 'Digitize',
             danger: false,
             onOk: () => generate({ documentNodeIds: [doc.id], reGenerateExistingAnswers: false })
@@ -540,7 +542,7 @@ const DigitizationReader = ({ doc, tab, ctx }) => {
                 </button>
                 <button className='mi' data-close-menu onClick={() => digitize(true)}>
                   <RefreshCw className='lucide' />
-                  Digitize every page again
+                  Digitize {requestedPages} again
                 </button>
               </Menu>
             </div>
