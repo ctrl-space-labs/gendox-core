@@ -125,7 +125,7 @@ public class DocumentInstanceSectionReader extends GendoxJpaPageReader<DocumentI
         if (criteria.getProjectId() == null) {
             return null;
         }
-        return projectAgentService.getAgentByProjectId(UUID.fromString(criteria.getProjectId()));
+        return projectAgentService.getTrainingAgentByProjectId(UUID.fromString(criteria.getProjectId()));
     }
 
     private String loadTemplate(UUID templateId) {

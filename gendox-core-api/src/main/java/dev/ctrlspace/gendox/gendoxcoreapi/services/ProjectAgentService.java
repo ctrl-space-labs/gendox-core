@@ -109,6 +109,10 @@ public class ProjectAgentService {
         return projectAgentRepository.findByProjectId(projectId);
     }
 
+    public ProjectAgent getTrainingAgentByProjectId(UUID projectId) {
+        return projectAgentRepository.findTrainingAgentByProjectId(projectId);
+    }
+
     public Boolean isPublicAgent(UUID projectId) {
         return projectAgentRepository.existsByProjectIdAndPrivateAgentIsFalse(projectId);
     }

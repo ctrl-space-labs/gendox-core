@@ -18,6 +18,11 @@ public interface ProjectAgentRepository extends JpaRepository<ProjectAgent, UUID
     @EntityGraph(attributePaths = {"project", "semanticSearchModel", "completionModel", "documentSplitterType", "aiTools"})
     ProjectAgent findByProjectId(UUID projectId);
 
+    // Resolve the embedding settings before parallel workers leave the reader's Hibernate session.
+    @EntityGraph(attributePaths = {"project", "semanticSearchModel.aiModelProvider",
+            "semanticSearchModel.modelTierType", "semanticSearchModel.apiType"})
+    ProjectAgent findTrainingAgentByProjectId(UUID projectId);
+
     //is public agent
     Boolean existsByProjectIdAndPrivateAgentIsFalse(UUID projectId);
 
