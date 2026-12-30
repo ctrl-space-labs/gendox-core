@@ -4,8 +4,9 @@ import com.amazonaws.AmazonClientException;
 import com.amazonaws.services.s3.AmazonS3;
 import com.amazonaws.services.s3.model.GetObjectMetadataRequest;
 
-import com.fasterxml.uuid.Generators;
+import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.DocumentDownloadException;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
+import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.ProcessingFailures;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.DocPageToImageOptions;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.PageText;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.ImageUtils;
@@ -51,6 +52,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -194,18 +196,17 @@ public class DownloadService {
     public Path downloadToTemp(String documentUrl, @Nullable String prefix) throws GendoxException, IOException {
         Resource resource = openResource(documentUrl);
 
-        String fullPath = resource.getFilename();
-        String fileName = StringUtils.getFilename(fullPath);
-        if (fileName == null || fileName.isBlank()) {
-            fileName = Generators.timeBasedEpochGenerator().generate() + ".tmp";
-        }
-
-        if (StringUtils.hasText(prefix)) {
-            fileName = prefix + "-" + fileName;
+        String fileName = StringUtils.getFilename(resource.getFilename());
+        String namePrefix = StringUtils.hasText(prefix) ? prefix + "-" : "";
+        // Leave space for the suffixes added during DOCX conversion, and reuse the same name on every chunk.
+        if (!StringUtils.hasText(fileName) || (namePrefix + fileName).getBytes(StandardCharsets.UTF_8).length > 200) {
+            String extension = getFileExtension(fileName);
+            fileName = UUID.nameUUIDFromBytes(documentUrl.getBytes(StandardCharsets.UTF_8))
+                    + (extension == null ? ".tmp" : extension);
         }
 
         Path tempDir = getTempDir();
-        Path tempFile = tempDir.resolve(fileName);
+        Path tempFile = tempDir.resolve(namePrefix + fileName);
 
         if (Files.exists(tempFile)) {
             logger.debug("Temp file already exists: {}", tempFile.toString());
@@ -219,6 +220,10 @@ public class DownloadService {
             logger.debug("Downloading temp file to: {}", tempFile.toString());
             Files.copy(in, partialFile, StandardCopyOption.REPLACE_EXISTING);
             Files.move(partialFile, tempFile, StandardCopyOption.REPLACE_EXISTING);
+        } catch (FileNotFoundException | NoSuchFileException missing) {
+            throw missing;
+        } catch (IOException failure) {
+            throw new DocumentDownloadException(failure);
         } finally {
             Files.deleteIfExists(partialFile);
         }
@@ -455,7 +460,7 @@ public class DownloadService {
      *
      * @param filePath path to the local PDF file (authoritative input for all I/O)
      * @param options  rendering options
-     * @return list of Base64-encoded JPEG strings, one per page in the requested range
+     * @return list of Base64-encoded JPEG strings, one per page in the requested range; null for a page that cannot be rendered
      * @throws GendoxException
      * @throws IOException
      */
@@ -470,53 +475,65 @@ public class DownloadService {
 
             for (int i = options.getPageFrom(); i <= options.getPageTo() ; i++) {
 
-                PDImageXObject scan = findScanToSendAsOriginal(doc.getPage(i), options);
-                if (scan != null) {
-                    String original = imageUtils.toBase64Original(scan);
-                    // null when the image cannot be sent as stored (e.g. JPEG 2000, CMYK); it is rendered instead
-                    if (original != null) {
-                        logger.debug("Page {}: original scan, {} bytes", i + 1, original.length());
-                        allPagesContent.add(original);
-                        continue;
+                try {
+                    allPagesContent.add(pdfPageToBase64(doc, renderer, i, options, filePath));
+                } catch (IOException | RuntimeException e) {
+                    if (ProcessingFailures.isCritical(e)) {
+                        throw e;
                     }
+                    logger.error("Doc: {} | Page {} cannot be rendered, skipping it: {}", filePath.getFileName(), i + 1, e.toString());
+                    allPagesContent.add(null);
                 }
-
-                BufferedImage img;
-
-                if (options.getRenderDPI() != null) {
-                    // legacy path (bigger memory): render with DPI
-                    img = renderer.renderImageWithDPI(i, options.getRenderDPI(), ImageType.RGB);
-                    // then optionally scale down
-                    img = imageUtils.scaleToMinSide(img, options.getMinSide());
-                } else {
-                    // new path (preferred): render directly at the pixel size you need
-                    float scale = imageUtils.computeScaleForMinSide(doc.getPage(i), options.getMinSide());
-                    renderer.setSubsamplingAllowed(true);
-                    img = renderer.renderImage(i, scale, ImageType.RGB);
-                    int w = img.getWidth();
-                    int h = img.getHeight();
-                    int minSide = Math.min(w, h);
-
-                    if (minSide > 768) {
-                        logger.warn(
-                                "Doc: {} | Page {}: shortest side is {}px (> 768). You may want to lower the render scale.",
-                                filePath.getFileName(), i, minSide
-                        );
-                    }
-                }
-
-                BufferedImage enhanced = imageUtils.enhanceForOCR(img, options.getImageContrast(), options.getImageBrightness(), options.getImageSharpen());
-                String dataUri = imageUtils.toBase64Jpeg(enhanced, options.getJpegQ());
-                img.flush();
-                enhanced.flush();
-
-
-                logger.debug("Page {}: {} bytes", i + 1, dataUri.length());
-                allPagesContent.add(dataUri);
             }
         }
 
         return allPagesContent;
+    }
+
+    private String pdfPageToBase64(PDDocument doc, PDFRenderer renderer, int i, DocPageToImageOptions options, Path filePath)
+            throws IOException {
+        PDImageXObject scan = findScanToSendAsOriginal(doc.getPage(i), options);
+        if (scan != null) {
+            String original = imageUtils.toBase64Original(scan);
+            // null when the image cannot be sent as stored (e.g. JPEG 2000, CMYK); it is rendered instead
+            if (original != null) {
+                logger.debug("Page {}: original scan, {} bytes", i + 1, original.length());
+                return original;
+            }
+        }
+
+        BufferedImage img;
+
+        if (options.getRenderDPI() != null) {
+            // legacy path (bigger memory): render with DPI
+            img = renderer.renderImageWithDPI(i, options.getRenderDPI(), ImageType.RGB);
+            // then optionally scale down
+            img = imageUtils.scaleToMinSide(img, options.getMinSide());
+        } else {
+            // new path (preferred): render directly at the pixel size you need
+            float scale = imageUtils.computeScaleForMinSide(doc.getPage(i), options.getMinSide());
+            renderer.setSubsamplingAllowed(true);
+            img = renderer.renderImage(i, scale, ImageType.RGB);
+            int w = img.getWidth();
+            int h = img.getHeight();
+            int minSide = Math.min(w, h);
+
+            if (minSide > 768) {
+                logger.warn(
+                        "Doc: {} | Page {}: shortest side is {}px (> 768). You may want to lower the render scale.",
+                        filePath.getFileName(), i, minSide
+                );
+            }
+        }
+
+        BufferedImage enhanced = imageUtils.enhanceForOCR(img, options.getImageContrast(), options.getImageBrightness(), options.getImageSharpen());
+        String dataUri = imageUtils.toBase64Jpeg(enhanced, options.getJpegQ());
+        img.flush();
+        enhanced.flush();
+
+
+        logger.debug("Page {}: {} bytes", i + 1, dataUri.length());
+        return dataUri;
     }
 
 

@@ -9,10 +9,17 @@ import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.readers.DocFileReader;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.readers.DocxFileReader;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.readers.ExcelFileReader;
 import dev.ctrlspace.gendox.gendoxcoreapi.utils.document.readers.PptxFileReader;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -20,16 +27,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.DefaultResourceLoader;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.net.URL;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.FileSystemException;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 public class DownloadServiceTest {
@@ -104,38 +113,49 @@ public class DownloadServiceTest {
 
 
     @Test
-    void pdfToBase64Pages_readAll() throws Exception {
-
-        // Use the classloader to get the resource
-        ClassLoader classLoader = DownloadService.class.getClassLoader();
-        URL resourceUrl = classLoader.getResource("HECROS1764.pdf");
-
-        if (resourceUrl == null) {
-            throw new FileNotFoundException("Resource not found");
+    void pdfToBase64Pages_corruptImage_skipsOnlyThatPage(@TempDir Path temp) throws Exception {
+        Path pdf = temp.resolve("corrupt-page-2.pdf");
+        try (PDDocument doc = new PDDocument()) {
+            doc.addPage(new PDPage());
+            PDPage corrupt = new PDPage();
+            doc.addPage(corrupt);
+            doc.addPage(new PDPage());
+            PDImageXObject image = new PDImageXObject(doc, new ByteArrayInputStream(new byte[]{1, 2, 3}),
+                    COSName.DCT_DECODE, 100, 100, 8, PDDeviceRGB.INSTANCE);
+            try (PDPageContentStream content = new PDPageContentStream(doc, corrupt)) {
+                content.drawImage(image, 0, 0, 300, 300);
+            }
+            doc.save(pdf.toFile());
         }
+        DownloadService service = new DownloadService(new DefaultResourceLoader(), new ImageUtils(null), "Page %s\n", 2,
+                new ExcelFileReader(), new DocxFileReader(), new DocFileReader(), new PptxFileReader(), new WordToPdfConverter());
 
-        // Get the file path (works only if running from IDE or unpacked classes)
-        File file = new File(resourceUrl.toURI());
+        List<String> pages = service.pdfToBase64Pages(pdf, DocPageToImageOptions.builder().minSide(100).build());
 
-        Resource resource = new FileSystemResource(file);
-
-        DocPageToImageOptions options = DocPageToImageOptions.builder()
-                .build();
-
-        options.setMinSide(1024);
-        options.setPageFrom(10);
-        options.setPageTo(20);
-
-
-
-//        List<String> printedPages = downloadService.pdfToBase64Pages(resource, options);
-
-//        assertEquals(printedPages.size(),  10, "Expected 10 pages in the PDF document");
-
-
+        assertEquals(3, pages.size());
+        assertNotNull(pages.get(0));
+        assertNull(pages.get(1));
+        assertNotNull(pages.get(2));
     }
 
+    @Test
+    void renderingContinuesAfterAPageErrorButPropagatesDiskErrors(@TempDir Path temp) throws Exception {
+        Path pdf = temp.resolve("test.pdf");
+        try (PDDocument doc = new PDDocument()) {
+            doc.addPage(new PDPage());
+            doc.addPage(new PDPage());
+            doc.save(pdf.toFile());
+        }
+        when(imageUtils.enhanceForOCR(any(), anyFloat(), anyFloat(), anyFloat())).thenAnswer(call -> call.getArgument(0));
+        when(imageUtils.computeScaleForMinSide(any(), anyInt())).thenReturn(0.1f);
+        when(imageUtils.toBase64Jpeg(any(), anyFloat()))
+                .thenThrow(new IOException("damaged page"))
+                .thenReturn("second")
+                .thenThrow(new UncheckedIOException(new FileSystemException("disk full")));
+        var options = DocPageToImageOptions.builder().build();
 
-
-
+        var pages = downloadService.pdfToBase64Pages(pdf, options);
+        assertEquals(java.util.Arrays.asList(null, "second"), pages);
+        assertThrows(UncheckedIOException.class, () -> downloadService.pdfToBase64Pages(pdf, options));
+    }
 }

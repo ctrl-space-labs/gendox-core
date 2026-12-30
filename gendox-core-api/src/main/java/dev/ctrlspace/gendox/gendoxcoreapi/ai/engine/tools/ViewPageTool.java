@@ -85,9 +85,13 @@ public class ViewPageTool extends DefinedToolHandler {
             if (downloadService.isImageFile(downloadService.getFileExtension(url))) {
                 return downloadService.readDocumentImageToBase64(url);
             }
-            return downloadService.printDocumentPages(url, downloadService.downloadToTemp(url, prefix),
+            String image = downloadService.printDocumentPages(url, downloadService.downloadToTemp(url, prefix),
                     DocPageToImageOptions.builder().minSide(1024).imageSharpen(0f).pageFrom(pageIndex).pageTo(pageIndex).build())
                     .getFirst();
+            if (image == null) {
+                throw new IOException("Page " + (pageIndex + 1) + " cannot be rendered");
+            }
+            return image;
         } catch (IOException e) {
             throw new GendoxException("PAGE_NOT_PRINTED", "The page could not be printed.", HttpStatus.INTERNAL_SERVER_ERROR);
         } finally {

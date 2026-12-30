@@ -16,6 +16,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -48,10 +50,9 @@ public class DocumentDigitizationReader extends GendoxJpaPageReader<TaskDocument
 
     @Override
     protected Page<TaskDocumentMetadataDTO> getPageFromRepository(Pageable pageable) throws GendoxException {
-        Page<TaskDocumentMetadataDTO> documentsPage = taskNodeService.getTaskDocumentMetadataByCriteria(
-                criteria,
-                pageable
-        );
+        // Keep all task nodes for a file together, even across database pages.
+        pageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by("documentId", "id"));
+        Page<TaskDocumentMetadataDTO> documentsPage = taskNodeService.getTaskDocumentMetadataByCriteria(criteria, pageable);
 
         List<UUID> ids = documentsPage.stream().filter(doc -> doc.getDocumentInstance() != null)
                 .map(TaskDocumentMetadataDTO::getTaskNodeId).toList();

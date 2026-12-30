@@ -137,7 +137,11 @@ public class EmbeddingService {
     @Transactional(rollbackOn = GendoxException.class)
     public void saveSectionEmbedding(EmbeddingResponse response, UUID projectId, UUID sectionId, UUID modelId,
                                      UUID organizationId, String hash) throws GendoxException {
-        var existing = groupForUpdate(projectId, sectionId, null);
+        if (embeddingGroupRepository.lockSection(sectionId, projectId).isEmpty()) {
+            logger.info("Section {} was deleted during training, skipping it", sectionId);
+            return;
+        }
+        var existing = embeddingGroupRepository.findBySectionIdOrMessageId(sectionId, null);
         if (existing.isEmpty()) {
             insertEmbedding(response, projectId, null, sectionId, modelId, organizationId, hash);
             return;

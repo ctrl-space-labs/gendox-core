@@ -113,6 +113,20 @@ class DocumentSplitterProcessorTest {
     }
 
     @Test
+    void unreadableScanKeepsItsHashAndSectionsAndTheNextDocumentRuns() throws Exception {
+        digitizingAgent();
+        when(digitizationService.digitizeDocumentToText(any(), any(), anyString(), any()))
+                .thenThrow(new GendoxException("DOCUMENT_UNREADABLE", "no pages", HttpStatus.UNPROCESSABLE_ENTITY))
+                .thenReturn("readable");
+
+        assertNull(processor.process(document));
+        assertEquals("hash-of-the-last-split", document.getDocumentSha256Hash());
+        verifyNoInteractions(splitFileService);
+        document.setId(UUID.randomUUID());
+        assertNotNull(processor.process(document));
+    }
+
+    @Test
     void aRunForOneProjectDigitizesTheDocumentsOfAnAgentThatDigitizes() throws Exception {
         // A single project lookup supplies both the settings and the project.
         UUID projectId = UUID.randomUUID();

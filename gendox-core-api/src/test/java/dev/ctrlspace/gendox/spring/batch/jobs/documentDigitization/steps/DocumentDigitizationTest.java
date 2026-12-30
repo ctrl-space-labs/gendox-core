@@ -4,7 +4,6 @@ import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.PageText;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.TaskDocumentMetadataDTO;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
-import org.apache.pdfbox.filter.MissingImageReaderException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.batch.core.BatchStatus;
@@ -12,12 +11,19 @@ import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.step.StepExecution;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -75,6 +81,8 @@ class DocumentDigitizationTest {
         assertThat(reader.read().getDigitizedPages()).containsExactly(26);
         assertThat(reader.read().getDigitizedPages()).containsExactly(26);
         assertThat(reader.read().getPageFrom()).isEqualTo(46);
+        verify(nodes).getTaskDocumentMetadataByCriteria(any(), argThat(page ->
+                page.getSort().equals(Sort.by("documentId", "id"))));
         assertThat(reader.read()).isNull();
         verify(nodes).getDigitizedPages(any(), eq(List.of(node.getId())));
     }
@@ -112,6 +120,7 @@ class DocumentDigitizationTest {
     @Test
     void cleanupLeavesOtherJobsWithTheSameLeadingDigitsAlone(@TempDir Path temp) throws Exception {
         when(downloads.getTempDir()).thenReturn(temp);
+        doCallRealMethod().when(downloads).deleteTempFiles(anyString());
         Path own = Files.createFile(temp.resolve("digitization-instance-id-1-document.pdf"));
         Path other = Files.createFile(temp.resolve("digitization-instance-id-12-document.pdf"));
         new TempFileCleanupListener(downloads).afterStep(new StepExecution(1L, "digitize", job));
@@ -120,27 +129,115 @@ class DocumentDigitizationTest {
     }
 
     @Test
-    void missingImageDecoderLeavesTheRangeUnansweredAndContinues() throws Exception {
+    void oneDownloadAcrossRangesAndNodesThenReleaseBeforeTheNextBook(@TempDir Path temp) throws Exception {
         var processor = processor();
-        when(downloads.printDocumentPages(any(), any(), any()))
-                .thenThrow(new IOException("Cannot draw image", new MissingImageReaderException("JPEG2000")))
-                .thenReturn(List.of("page1", "page2"));
-        assertThat(processor.process(input())).isNull();
-        verifyNoInteractions(digitization);
+        ResourceLoader storage = mock(ResourceLoader.class);
+        Resource first = mock(Resource.class);
+        Resource second = mock(Resource.class);
+        when(storage.getResource("test.pdf")).thenReturn(first);
+        when(storage.getResource("other/test.pdf")).thenReturn(second);
+        String name = "x".repeat(200) + ".pdf";
+        when(first.getFilename()).thenReturn(name);
+        when(second.getFilename()).thenReturn(name);
+        when(first.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[]{1}));
+        when(second.getInputStream()).thenAnswer(call -> {
+            assertThat(temp).isDirectoryNotContaining("glob:**.pdf");
+            return new ByteArrayInputStream(new byte[]{2});
+        });
+        DownloadService files = spy(new DownloadService(storage, null, "", 2, null, null, null, null, null));
+        doReturn(temp).when(files).getTempDir();
+        doReturn(List.of("page")).when(files).printDocumentPages(any(), any(), any());
+        setField(processor, "downloadService", files);
 
+        var range = input();
+        document.setId(node.getDocumentId());
+        document.setNumberOfPages(161);
+        range.setPageTo(80);
+        processor.process(range);
+        range.setPageFrom(81);
+        range.setPageTo(160);
+        processor.process(range);
+        range.setPageFrom(161);
+        range.setPageTo(161);
+        range.setDigitizedPages(Set.of(161));
+        processor.process(range);
+        node.setId(UUID.randomUUID());
+        range.setDigitizedPages(Set.of());
+        processor.process(range);
+        verify(first, times(1)).getInputStream();
+
+        document.setRemoteUrl("other/test.pdf");
+        document.setId(UUID.randomUUID());
+        node.setDocumentId(document.getId());
+        processor.process(range);
+        verify(second).getInputStream();
+        new TempFileCleanupListener(files).afterStep(new StepExecution(1L, "digitize", job));
+        assertThat(temp).isEmptyDirectory();
+    }
+
+    @Test
+    void parallelWorkersLeaveFilesForStepCleanup() throws Exception {
+        var processor = processor();
+        setField(processor, "documentWorkers", 2);
+        var range = input();
+        document.setId(UUID.randomUUID());
+        processor.process(range);
+        document.setId(UUID.randomUUID());
+        processor.process(range);
+        verify(downloads, never()).deleteTempFiles(any());
+    }
+
+    @Test
+    void failedDownloadsStopTheStepButAMissingBookDoesNot(@TempDir Path temp) throws Exception {
+        var processor = processor();
+        ResourceLoader storage = mock(ResourceLoader.class);
+        Resource book = mock(Resource.class);
+        when(storage.getResource("test.pdf")).thenReturn(book);
+        when(book.getFilename()).thenReturn("test.pdf");
+        when(book.getInputStream()).thenThrow(new java.io.FileNotFoundException("missing"))
+                .thenThrow(new IOException("disk full"));
+        DownloadService files = spy(new DownloadService(storage, null, "", 2, null, null, null, null, null));
+        doReturn(temp).when(files).getTempDir();
+        setField(processor, "downloadService", files);
+
+        assertThat(processor.process(input())).isNull();
+        assertThatThrownBy(() -> processor.process(input())).isInstanceOf(IOException.class)
+                .hasStackTraceContaining("disk full");
+        assertThat(temp).isEmptyDirectory();
+    }
+
+    @Test
+    void databaseOutageDuringPageCompletionStopsTheJob() throws Exception {
+        var processor = processor();
+        when(digitization.digitizePage(any(), any(), any(), any(), any(), anyInt(), anyInt(), any(), any()))
+                .thenThrow(new DataAccessResourceFailureException("database unavailable"));
+        assertThatThrownBy(() -> processor.process(input())).hasRootCauseInstanceOf(DataAccessResourceFailureException.class);
+    }
+
+    @Test
+    void anUnreadablePageIsSkippedAndTheOthersAreDigitized() throws Exception {
+        var processor = processor();
+        when(downloads.printDocumentPages(any(), any(), any())).thenReturn(Arrays.asList(null, "page2"));
         when(digitization.digitizePage(any(), any(), any(), any(), any(), anyInt(), anyInt(), any(), any()))
                 .thenReturn("ok");
-        assertThat(processor.process(input()).getNewAnswers()).hasSize(2);
+        assertThat(processor.process(input()).getNewAnswers()).hasSize(1);
+        verify(digitization).digitizePage(any(), any(), any(), any(), any(), eq(1), eq(2), any(), eq("page2"));
         var step = new StepExecution(1L, "digitize", job);
         step.setStatus(BatchStatus.COMPLETED);
         assertThat(processor.afterStep(step).getExitCode()).isEqualTo("PARTIAL");
     }
 
     @Test
-    void renderingIoFailuresAreNotFilteredOut() throws Exception {
+    void anUnreadableDocumentIsSkippedButADiskErrorStopsTheJob() throws Exception {
         var processor = processor();
-        when(downloads.printDocumentPages(any(), any(), any())).thenThrow(new IOException("Disk full"));
-        assertThatThrownBy(() -> processor.process(input())).isInstanceOf(IOException.class);
+        when(downloads.printDocumentPages(any(), any(), any()))
+                .thenThrow(new IOException("Damaged PDF"))
+                .thenThrow(new FileSystemException("temp", null, "No space left on device"));
+        assertThat(processor.process(input())).isNull();
+        var step = new StepExecution(1L, "digitize", job);
+        step.setStatus(BatchStatus.COMPLETED);
+        assertThat(processor.afterStep(step).getExitCode()).isEqualTo("PARTIAL");
+        assertThatThrownBy(() -> processor.process(input())).isInstanceOf(FileSystemException.class);
     }
 
     @Test

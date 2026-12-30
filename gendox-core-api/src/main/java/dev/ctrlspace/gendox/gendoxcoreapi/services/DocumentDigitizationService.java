@@ -4,6 +4,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
+import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.ProcessingFailures;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxRuntimeException;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.CompletionRuntimeOverridesDTO;
@@ -338,6 +339,9 @@ public class DocumentDigitizationService {
                 for (int page = first; page <= last; page++) {
                     int index = page - first;
                     PageText text = index < texts.size() ? texts.get(index) : null;
+                    if (images.get(index) == null && (text == null || !StringUtils.hasText(text.text()))) {
+                        continue; // an unreadable page with no text to use instead
+                    }
                     batch.add(digitizeAsync(documentInstance, prompt, overrides, page, total,
                             text == null ? null : text.text(), text != null && hasTextLayer(text), images.get(index)));
                 }
@@ -354,7 +358,12 @@ public class DocumentDigitizationService {
             }
             appendPages(batch, output);
         }
-        return output.toString();
+        String text = output.toString();
+        if (!StringUtils.hasText(text)) {
+            throw new GendoxException("DOCUMENT_UNREADABLE", "No readable pages in document " + documentInstance.getId(),
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        return text;
     }
 
     // Keep at most one range of rendered pages per splitter worker while the model is busy.
@@ -371,10 +380,10 @@ public class DocumentDigitizationService {
             }
         }, asyncDigitizationLlmCompletionsExecutor).exceptionally(failure -> {
             logger.error("Failed to digitize page {} of document {}", index + 1, document.getId(), failure);
-            if (!StringUtils.hasText(text)) {
+            if (ProcessingFailures.isCritical(failure)) {
                 throw new CompletionException(failure);
             }
-            return text;
+            return StringUtils.hasText(text) ? text : null;
         });
     }
 

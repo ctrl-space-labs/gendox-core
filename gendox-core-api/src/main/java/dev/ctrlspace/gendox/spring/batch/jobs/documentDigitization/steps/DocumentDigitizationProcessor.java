@@ -1,20 +1,19 @@
 package dev.ctrlspace.gendox.spring.batch.jobs.documentDigitization.steps;
 
+import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxException;
 import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.GendoxRuntimeException;
+import dev.ctrlspace.gendox.gendoxcoreapi.exceptions.ProcessingFailures;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.DocPageToImageOptions;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.documents.PageText;
 import dev.ctrlspace.gendox.gendoxcoreapi.model.dtos.taskDTOs.*;
 import dev.ctrlspace.gendox.gendoxcoreapi.services.*;
 import dev.ctrlspace.gendox.spring.batch.jobs.common.TaskAnswerProcessor;
-import org.apache.pdfbox.filter.MissingImageReaderException;
-import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.springframework.batch.core.configuration.annotation.StepScope;
 import org.springframework.batch.infrastructure.item.ItemProcessor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.NestedExceptionUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +21,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -40,6 +40,10 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
 
     private Project project;
     private Task task;
+
+    @Value("${gendox.batch-jobs.document-digitization.job.thread-pool-size}")
+    private int documentWorkers = 1;
+    private String currentFilePrefix;
 
     @Autowired
     public DocumentDigitizationProcessor(TaskService taskService,
@@ -118,12 +122,21 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
         if (pagesToProcess.isEmpty()) {
             logger.info("Nothing to generate for documentNode {}: all pages in range [{}, {}] already have answers.",
                     documentNode.getId(), startPage + 1, endPage + 1);
-            return null; // ← early exit; no rendering done
+            return null;
         }
 
-        PageContent content = loadPageContent(documentInstance, pagesToProcess, task);
-        if (content == null) {
-            return answers(pagesToProcess.size(), List.of());
+        PageContent content;
+        try {
+            String extension = downloadService.getFileExtension(documentInstance.getRemoteUrl());
+            if (downloadService.isPagedFormat(extension)) {
+                Path file = downloadDocument(documentInstance);
+                content = loadPagedContent(documentInstance, pagesToProcess, file);
+            } else {
+                content = loadSingleDocument(documentInstance, extension);
+            }
+        } catch (Exception e) {
+            recordFailure(documentInstance.getId(), e); // rethrows the errors that must stop the job
+            return null;
         }
 
         String digitizationPrompt = DocumentDigitizationService.composeDigitizationPrompt(
@@ -158,60 +171,49 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
 
     private record PageContent(List<String> images, List<String> texts, int pageOffset) {}
 
-    /**
-     * Loads page images and/or text for the given document, routing by file type.
-     * Only the content types enabled on the task ({@link DocumentDigitizationService#shouldUsePrintedPage}
-     * / {@link DocumentDigitizationService#shouldUsePageText}) are loaded.
-     * The {@code pageOffset} in the returned record is the 0-based index of the first page in
-     * {@code images}, used to map an absolute page index to its position in the image list.
-     *
-     * Skip password-protected PDFs. An ordinary IOException can also mean storage failure and must propagate.
-     */
-    private @Nullable PageContent loadPageContent(DocumentInstance documentInstance,
-                                        List<Integer> pagesToProcess,
-                                        Task task) throws Exception {
-        String ext = downloadService.getFileExtension(documentInstance.getRemoteUrl());
+    // Serialize the cache check and download within this step. Rendering and model calls run outside the lock.
+    private synchronized Path downloadDocument(DocumentInstance document) throws GendoxException, IOException {
+        String prefix = TempFileCleanupListener.jobPrefix(stepExecution) + document.getId();
+        // Parallel workers can still be reading a previous file. In that case the step listener owns cleanup.
+        if (documentWorkers == 1 && !prefix.equals(currentFilePrefix)) {
+            if (currentFilePrefix != null) {
+                downloadService.deleteTempFiles(currentFilePrefix);
+            }
+            currentFilePrefix = prefix;
+        }
+        return downloadService.downloadToTemp(document.getRemoteUrl(), prefix);
+    }
+
+    private PageContent loadPagedContent(DocumentInstance documentInstance, List<Integer> pagesToProcess,
+                                         Path tempFilePath) throws Exception {
         boolean loadImages = DocumentDigitizationService.shouldUsePrintedPage(task);
         boolean loadTexts = DocumentDigitizationService.shouldUsePageText(task);
 
-        if (downloadService.isPagedFormat(ext)) {
-            Path tempFilePath = downloadService.downloadToTemp(
-                    documentInstance.getRemoteUrl(), "digitization-instance-id-" + stepExecution.getJobExecution().getJobInstance().getId());
-
-            int first = pagesToProcess.getFirst();
-            int last = pagesToProcess.getLast();
-            List<String> images = List.of();
-            List<String> texts = List.of();
-            try {
-                if (loadImages) {
-                    DocPageToImageOptions printOptions = DocPageToImageOptions.builder()
-                            .minSide(2560) // highest quality possible // TODO reevaluate how the digitization params are going to be passed, this is very expensive for some models
-                            .imageSharpen(0f)
-                            .pageFrom(first)
-                            .pageTo(last)
-                            .build();
-                    images = downloadService.printDocumentPages(documentInstance.getRemoteUrl(), tempFilePath, printOptions);
-                }
-
-                if (loadTexts) {
-                    texts = downloadService.readDocumentPageTexts(documentInstance.getRemoteUrl(), tempFilePath, first, last)
-                            .stream().map(PageText::text).toList();
-                }
-            } catch (InvalidPasswordException e) {
-                logger.warn("Skipping password-protected PDF {}", documentInstance.getId());
-                return null;
-            } catch (IOException e) {
-                if (!(NestedExceptionUtils.getMostSpecificCause(e) instanceof MissingImageReaderException missing)) {
-                    throw e;
-                }
-                logger.error("Cannot decode document {} pages {}-{}: {}",
-                        documentInstance.getId(), first + 1, last + 1, missing.getMessage());
-                return null;
-            }
-
-            return new PageContent(images, texts, first);
-
+        int first = pagesToProcess.getFirst();
+        int last = pagesToProcess.getLast();
+        List<String> images = List.of();
+        List<String> texts = List.of();
+        if (loadImages) {
+            DocPageToImageOptions printOptions = DocPageToImageOptions.builder()
+                    .minSide(2560)
+                    .imageSharpen(0f)
+                    .pageFrom(first)
+                    .pageTo(last)
+                    .build();
+            images = downloadService.printDocumentPages(documentInstance.getRemoteUrl(), tempFilePath, printOptions);
         }
+
+        if (loadTexts) {
+            texts = downloadService.readDocumentPageTexts(documentInstance.getRemoteUrl(), tempFilePath, first, last)
+                    .stream().map(PageText::text).toList();
+        }
+
+        return new PageContent(images, texts, first);
+    }
+
+    private PageContent loadSingleDocument(DocumentInstance documentInstance, String ext) throws Exception {
+        boolean loadImages = DocumentDigitizationService.shouldUsePrintedPage(task);
+        boolean loadTexts = DocumentDigitizationService.shouldUsePageText(task);
 
         if (downloadService.isImageFile(ext)) {
             List<String> images = loadImages
@@ -237,6 +239,9 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
                 return null; // the pages already started are saved, the rest are left for the next run
             }
             int index = pageIndex - pageOffset;
+            if (index < pageImages.size() && pageImages.get(index) == null) {
+                return null; // the page could not be rendered: skip it
+            }
             String pageImage = index < pageImages.size() ? pageImages.get(index) : null;
             String pageText = index < pageTexts.size() ? pageTexts.get(index) : null;
 
@@ -275,6 +280,9 @@ public class DocumentDigitizationProcessor extends TaskAnswerProcessor implement
         }, asyncDigitizationLlmCompletionsExecutor)
         .handle((newPage, throwable) -> {
             if (throwable != null) {
+                if (ProcessingFailures.isCritical(throwable)) {
+                    throw new CompletionException(throwable);
+                }
                 logger.error("Failed to get completion for docNode {}, page {}: ",
                         documentNode.getId(), pageIndex + 1, throwable);
                 return null;
